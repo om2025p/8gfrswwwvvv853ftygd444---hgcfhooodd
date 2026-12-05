@@ -3,6 +3,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>🖥 کانال‌یاب PC — جستجوی کانال‌های تلگرام</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0a0e14">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="application-name" content="کانال‌یاب PC">
 <style>
 :root{--bg:#0a0e14;--panel:#0f1620;--card:#121a24;--line:#1e2a38;--fg:#e6edf3;--mut:#8b9bb0;
       --acc:#2ecc71;--acc2:#7fd7ff;--warn:#f0c419;--rose:#ff7b93}
@@ -82,6 +86,8 @@ td.num{font-variant-numeric:tabular-nums;text-align:center;color:#cfe6ff}
     <span id="cnt">—</span>
     <button class="tbtn" id="btnCsv">⬇ CSV</button>
     <button class="tbtn" id="btnClear">✕ پاک‌کردن فیلترها</button>
+    <button class="tbtn" id="btnInstall" hidden title="نصب به‌عنوان اپ ویندوز">📥 نصب اپ</button>
+    <a class="tbtn" href="https://github.com/om2025p/8gfrswwwvvv853ftygd444---hgcfhooodd/releases/latest" target="_blank" rel="noopener" title="دانلود نسخهٔ نصبی ویندوز (exe)">⬇ اپ ویندوز</a>
     <a class="tbtn" href="./" title="نسخهٔ وب موبایل">📱 وب</a>
   </header>
   <aside>
@@ -338,6 +344,30 @@ function scrollToSel(){
   const top = sel*ROWH, bot = top+ROWH;
   if (top < tw.scrollTop) tw.scrollTop = top;
   else if (bot > tw.scrollTop + tw.clientHeight) tw.scrollTop = bot - tw.clientHeight;
+}
+
+/* ---------- PWA ---------- */
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault(); installEvt = e;
+  const b = document.getElementById('btnInstall'); if (b) b.hidden = false;
+});
+window.addEventListener('appinstalled', () => {
+  const b = document.getElementById('btnInstall'); if (b) b.hidden = true;
+});
+document.getElementById('btnInstall').onclick = async () => {
+  if (!installEvt) return;
+  installEvt.prompt();
+  try { await installEvt.userChoice; } catch (e) {}
+  installEvt = null;
+  document.getElementById('btnInstall').hidden = true;
+};
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    if (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+  });
 }
 
 /* ---------- boot ---------- */
