@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>🖥 کانال‌یاب PC — جستجوی کانال‌های تلگرام</title>
+<style>
+:root{--bg:#0a0e14;--panel:#0f1620;--card:#121a24;--line:#1e2a38;--fg:#e6edf3;--mut:#8b9bb0;
+      --acc:#2ecc71;--acc2:#7fd7ff;--warn:#f0c419;--rose:#ff7b93}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font-family:Vazirmatn,system-ui,Tahoma,sans-serif;overflow:hidden}
+#app{display:grid;grid-template-columns:230px 1fr;grid-template-rows:56px 1fr;height:100%}
+header{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:0 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+.brand{font-weight:700;font-size:15px;color:#7ef0a8;white-space:nowrap}
+.brand small{color:var(--mut);font-weight:400;font-size:11.5px;margin-inline-start:6px}
+#q{flex:1;max-width:620px;background:var(--card);border:1px solid var(--line);color:var(--fg);
+   border-radius:10px;padding:10px 14px;font:inherit;font-size:13.5px}
+#q:focus{outline:none;border-color:rgba(46,204,113,.55);box-shadow:0 0 0 3px rgba(46,204,113,.12)}
+.kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:1px 6px;font-size:10.5px;color:var(--mut)}
+#cnt{color:var(--mut);font-size:12px;white-space:nowrap}
+.tbtn{background:var(--card);border:1px solid var(--line);color:var(--fg);border-radius:9px;padding:8px 12px;
+      font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.tbtn:hover{border-color:rgba(46,204,113,.5);color:#7ef0a8}
+.tbtn.on{color:#7ef0a8;border-color:rgba(46,204,113,.55);background:rgba(46,204,113,.12)}
+aside{background:var(--panel);border-inline-end:1px solid var(--line);padding:12px 10px;overflow:auto}
+.side-h{font-size:10.5px;color:var(--mut);letter-spacing:.5px;margin:12px 8px 6px}
+.navi{display:flex;align-items:center;gap:8px;width:100%;text-align:start;background:none;border:0;color:var(--fg);
+      padding:9px 10px;border-radius:9px;font:inherit;font-size:13px;cursor:pointer}
+.navi:hover{background:rgba(255,255,255,.04)}
+.navi.on{background:rgba(46,204,113,.14);color:#7ef0a8}
+.navi b{margin-inline-start:auto;font-size:11.5px;color:var(--mut);font-weight:600}
+.fbox{display:grid;gap:8px;padding:6px 8px}
+.fbox label{font-size:11px;color:var(--mut)}
+.fbox input,.fbox select{width:100%;background:var(--card);border:1px solid var(--line);color:var(--fg);
+      border-radius:8px;padding:7px 9px;font:inherit;font-size:12px}
+.frow{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+main{display:grid;grid-template-columns:1fr 320px;min-height:0}
+.tablewrap{overflow:auto;min-height:0;position:relative}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+thead th{position:sticky;top:0;z-index:2;background:#0d141d;color:var(--mut);font-weight:600;font-size:11.5px;
+         text-align:start;padding:9px 10px;border-bottom:1px solid var(--line);cursor:pointer;user-select:none;white-space:nowrap}
+thead th:hover{color:var(--fg)}
+thead th.act{color:#7ef0a8}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:rgba(255,255,255,.035)}
+tbody tr.sel{background:rgba(46,204,113,.12)}
+td{padding:7px 10px;border-bottom:1px solid rgba(30,42,56,.6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:340px}
+td.mono{font-family:ui-monospace,Menlo,monospace;direction:ltr;text-align:left;color:#9fd7ff}
+td.num{font-variant-numeric:tabular-nums;text-align:center;color:#cfe6ff}
+.ghost{height:0}
+.spacer{display:block}
+#empty{padding:60px;text-align:center;color:var(--mut)}
+.detail{background:var(--panel);border-inline-start:1px solid var(--line);padding:14px;overflow:auto}
+.detail h2{font-size:14px;margin:0 0 10px;color:#7ef0a8}
+.drow{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px dashed rgba(30,42,56,.8);font-size:12px}
+.drow span:first-child{color:var(--mut)}
+.drow span:last-child{max-width:190px;overflow-wrap:anywhere;text-align:end}
+.drow .mono{direction:ltr;font-family:ui-monospace,Menlo,monospace}
+.acts{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.acts a,.acts button{flex:1;text-align:center;text-decoration:none;background:rgba(46,204,113,.14);color:#7ef0a8;
+      border:1px solid rgba(46,204,113,.45);border-radius:9px;padding:9px;font:inherit;font-size:12.5px;cursor:pointer}
+.acts .alt{background:rgba(127,215,255,.1);color:var(--acc2);border-color:rgba(127,215,255,.4)}
+.hint{color:var(--mut);font-size:11px;line-height:1.9;margin-top:16px}
+#load{position:fixed;inset:0;background:rgba(6,9,13,.94);display:flex;align-items:center;justify-content:center;
+      flex-direction:column;gap:14px;z-index:50}
+#load .bar{width:260px;height:6px;background:#16202c;border-radius:99px;overflow:hidden}
+#load .bar i{display:block;height:100%;width:30%;background:linear-gradient(90deg,#2ecc71,#7fd7ff);border-radius:99px;
+      animation:sweep 1.1s infinite}
+@keyframes sweep{0%{margin-inline-start:-30%}100%{margin-inline-start:100%}}
+#load p{color:var(--mut);font-size:12.5px;margin:0}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:#1d2a39;border-radius:9px}
+::-webkit-scrollbar-thumb:hover{background:#27384a}
+@media(max-width:1100px){#app{grid-template-columns:64px 1fr}aside .side-h,aside .fbox,.navi span.lbl,.navi b{display:none}
+  main{grid-template-columns:1fr}.detail{display:none}}
+</style></head><body>
+<div id="load"><div class="brand" style="font-size:18px">🖥 کانال‌یاب PC</div><div class="bar"><i></i></div><p id="loadtxt">بارگذاری بانک کانال‌ها…</p></div>
+<div id="app">
+  <header>
+    <div class="brand">🖥 کانال‌یاب <small>PC</small></div>
+    <input id="q" placeholder="جستجو در نام، یوزرنیم، آیدی…  ( / )" autocomplete="off">
+    <span id="cnt">—</span>
+    <button class="tbtn" id="btnCsv">⬇ CSV</button>
+    <button class="tbtn" id="btnClear">✕ پاک‌کردن فیلترها</button>
+    <a class="tbtn" href="./" title="نسخهٔ وب موبایل">📱 وب</a>
+  </header>
+  <aside>
+    <div class="side-h">نماها</div>
+    <button class="navi on" data-view="all"><span class="lbl">📚 همه</span><b id="cAll">—</b></button>
+    <button class="navi" data-view="fresh"><span class="lbl">🆕 ۲۴ ساعت اخیر</span><b id="cFresh">—</b></button>
+    <button class="navi" data-view="small"><span class="lbl">🐣 کوچک‌ها (≤۱۵)</span><b id="cSmall">—</b></button>
+    <button class="navi" data-view="khaterat"><span class="lbl">📔 خاطرات</span><b id="cKh">—</b></button>
+    <button class="navi" data-view="life"><span class="lbl">🌍 زندگی و سفر</span><b id="cLife">—</b></button>
+    <button class="navi" data-view="mine"><span class="lbl">🪞 مال من</span><b id="cMine">—</b></button>
+    <button class="navi" data-view="people"><span class="lbl">👤 آدم‌ها</span><b id="cPpl">—</b></button>
+    <button class="navi" data-view="fav"><span class="lbl">★ ستاره‌ها</span><b id="cFav">0</b></button>
+    <div class="side-h">فیلترها</div>
+    <div class="fbox">
+      <label>عضو — از</label><input id="fmin" type="number" min="0" placeholder="0">
+      <label>عضو — تا</label><input id="fmax" type="number" min="0" placeholder="∞">
+      <label>نوع</label>
+      <select id="fkind"><option value="">همه</option><option value="channel">channel</option><option value="group">group</option>
+        <option value="bot">bot</option><option value="user">user</option><option value="unknown">unknown</option></select>
+      <label>زبان</label>
+      <select id="flang"><option value="">همه</option></select>
+      <div class="frow">
+        <button class="tbtn" id="fHandle" title="فقط کانال‌های یوزرنیم‌دار">@ دارد</button>
+        <button class="tbtn" id="fFav" title="فقط ستاره‌دارها">★</button>
+      </div>
+    </div>
+    <div class="side-h">راهنما</div>
+    <div class="hint">/ جستجو · Esc پاک‌کردن<br>↑ ↓ حرکت · Enter بازکردن<br>S ستاره‌کردن</div>
+  </aside>
+  <main>
+    <div class="tablewrap" id="tw">
+      <table><thead><tr>
+        <th data-s="n">نام</th><th data-s="h">یوزرنیم</th><th data-s="m">عضو</th>
+        <th data-s="g">زبان</th><th data-s="k">نوع</th><th data-s="a">تاریخ</th><th>لینک</th>
+      </tr></thead><tbody id="tb"></tbody></table>
+      <div id="empty" style="display:none">نتیجه‌ای با این فیلترها نیست.</div>
+    </div>
+    <div class="detail" id="detail">
+      <h2>جزئیات کانال</h2>
+      <div id="dbody"><div class="hint">یک ردیف را انتخاب کن.</div></div>
+    </div>
+  </main>
+</div>
+<script src="data.js"></script>
+<script>
+(function(){
+'use strict';
+const K = window.KCOLS || [], D = window.KDATA || [];
+const ix = {}; K.forEach((k,i)=>ix[k]=i);
+const g = (r,k)=>r[ix[k]];
+const $ = s => document.querySelector(s);
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => Number(n||0).toLocaleString('fa-IR');
+const BIG = 1e12;
+
+const KH_KW = ["خاطره","خاطرات","دفترچه","دلنوشته","یادداشت","روزنگار","diary","memories","خاطره ها"];
+const LIFE_KW = ["سفر","مسافرت","تور","هتل","کمپر","کوهنوردی","ماه عسل","عروسی","بارداری","زوج","دنیای من","زندگی من",
+  "travel","trip","honeymoon","wedding","journey","camping"];
+const MINE_KW = ["خودم","موضوع من","ماله من","مال منه","مال من","مالِ من","کانالم","کانال منه","کانال خودم",
+  "شخصی خودم","خصوصی خودم","برای خودم","مخصوص خودم","تنها خودم","only me","my own","for me only","mine only",
+  "just me","personal only","my private","privado","solo mio","kendim"];
+const PPL_KW = ["شیما","شيماء","شيما","shima","shimaa","shymaa","sheima","مصطفی","مصطفى","mostafa","مسیحا","masiha",
+  "پیمان","پيمان","peyman","payman","عکسام","عکسهام","aksam","aks_ham"];
+const NOISE = ["لینکدونی","فیلترشکن","usdt","فالوور","تبلیغات","اخبار فوری"];
+
+const has = (r,list)=>{const t=(g(r,'n')+' '+g(r,'h')).toLowerCase();return list.some(k=>t.includes(k))};
+const noise = r => {const t=(g(r,'n')+' '+g(r,'c')).toLowerCase();return NOISE.some(k=>t.includes(k))};
+const freshCut = Date.now() - 24*3600e3;
+const isFresh = r => {const a=g(r,'a'); if(!a) return false; const t=Date.parse(String(a).replace(' ','T')); return t>=freshCut};
+const mem = r => Number(g(r,'m')||0);
+
+const VIEWS = {
+  all: r => true,
+  fresh: r => isFresh(r),
+  small: r => mem(r) <= 15,
+  khaterat: r => mem(r) <= 10 && has(r, KH_KW) && !noise(r),
+  life: r => has(r, LIFE_KW) && !noise(r),
+  mine: r => mem(r) <= 15 && has(r, MINE_KW) && !noise(r),
+  people: r => has(r, PPL_KW) && !noise(r),
+  fav: r => favs.has(key(r))
+};
+const key = r => String(g(r,'i')||'').trim() || String(g(r,'h')||'').replace(/^@/,'').toLowerCase() || String(g(r,'u')||'').toLowerCase();
+
+let favs = new Set(JSON.parse(localStorage.getItem('kp_favs')||'[]'));
+const saveFavs = ()=>localStorage.setItem('kp_favs', JSON.stringify([...favs]));
+let view = localStorage.getItem('kp_view') || 'all';
+let sortKey = localStorage.getItem('kp_sort') || 'm', sortDir = Number(localStorage.getItem('kp_dir')||-1);
+let onlyHandle = false, onlyFav = false;
+let rows = [], sel = -1, ROWH = 34;
+
+/* ---------- filtering ---------- */
+function filtered(){
+  const q = $('#q').value.trim().toLowerCase();
+  const min = Number($('#fmin').value||0), maxRaw = $('#fmax').value, max = maxRaw===''? Infinity : Number(maxRaw);
+  const kind = $('#fkind').value, lang = $('#flang').value;
+  const vf = VIEWS[view] || VIEWS.all;
+  const out = [];
+  for (let i=0;i<D.length;i++){
+    const r = D[i];
+    if (!vf(r)) continue;
+    const m = mem(r);
+    if (m < min || m > max) continue;
+    if (kind && g(r,'k') !== kind) continue;
+    if (lang && g(r,'g') !== lang) continue;
+    if (onlyHandle && !g(r,'h')) continue;
+    if (onlyFav && !favs.has(key(r))) continue;
+    if (q){
+      const n=(g(r,'n')||'').toLowerCase(), h=(g(r,'h')||'').toLowerCase(), id=String(g(r,'i')||'');
+      if (!n.includes(q) && !h.includes(q) && !id.includes(q)) continue;
+    }
+    out.push(r);
+  }
+  const k = sortKey, dir = sortDir;
+  out.sort((a,b)=>{
+    if (k==='m') return (mem(a)-mem(b))*dir;
+    if (k==='a') return String(g(a,'a')||'').localeCompare(String(g(b,'a')||''))*dir;
+    if (k==='g') return String(g(a,'g')||'').localeCompare(String(g(b,'g')||''))*dir;
+    if (k==='k') return String(g(a,'k')||'').localeCompare(String(g(b,'k')||''))*dir;
+    if (k==='h') return String(g(a,'h')||'').localeCompare(String(g(b,'h')||''))*dir;
+    return String(g(a,'n')||'').localeCompare(String(g(b,'n')||''),'fa')*dir;
+  });
+  return out;
+}
+
+/* ---------- virtual table ---------- */
+const tw = $('#tw'), tb = $('#tb'), empty = $('#empty');
+let raf = 0;
+function render(){
+  if (!rows.length){ tb.innerHTML=''; empty.style.display='block'; $('#cnt').textContent='۰ نتیجه'; return; }
+  empty.style.display='none';
+  const h = tw.clientHeight, first = Math.max(0, Math.floor(tw.scrollTop/ROWH)-6);
+  const count = Math.ceil(h/ROWH)+12;
+  const slice = rows.slice(first, first+count);
+  const padTop = first*ROWH, padBottom = Math.max(0,(rows.length-(first+count))*ROWH);
+  let html = padTop ? '<tr class="ghost"><td colspan="7" style="padding:0;border:0"><div class="spacer" style="height:'+padTop+'px"></div></td></tr>' : '';
+  for (let j=0;j<slice.length;j++){
+    const r = slice[j], idx = first+j;
+    html += '<tr data-i="'+idx+'" class="'+(idx===sel?'sel':'')+'">'
+      + '<td title="'+esc(g(r,'n'))+'">'+esc(g(r,'n')||'—')+'</td>'
+      + '<td class="mono" title="'+esc(g(r,'h'))+'">'+esc(g(r,'h')||'—')+'</td>'
+      + '<td class="num">'+fmt(mem(r))+'</td>'
+      + '<td>'+esc(g(r,'g')||'—')+'</td>'
+      + '<td>'+esc(g(r,'k')||'—')+'</td>'
+      + '<td class="mono">'+esc(String(g(r,'a')||'').slice(0,10))+'</td>'
+      + '<td>'+(g(r,'u')?'<a class="mono" style="color:#7ef0a8" href="'+esc(g(r,'u'))+'" target="_blank" rel="noopener">بازکردن ↗</a>':'—')+'</td>'
+      + '</tr>';
+  }
+  if (padBottom) html += '<tr class="ghost"><td colspan="7" style="padding:0;border:0"><div class="spacer" style="height:'+padBottom+'px"></div></td></tr>';
+  tb.innerHTML = html;
+  $('#cnt').textContent = fmt(rows.length) + ' نتیجه از ' + fmt(D.length);
+}
+
+function apply(){
+  rows = filtered();
+  if (sel >= rows.length) sel = rows.length-1;
+  tw.scrollTop = 0;
+  render();
+  paintCounts();
+}
+const debounce = (fn,ms)=>{let t;return (...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),ms)}};
+
+/* ---------- detail ---------- */
+function detail(idx){
+  const r = rows[idx]; if (!r){ return; }
+  const k = key(r), isFav = favs.has(k);
+  const kv = [['نام', g(r,'n')||'—'],['یوزرنیم', g(r,'h')||'—'],['آیدی', g(r,'i')||'—'],
+    ['عضو', fmt(mem(r))],['زبان', g(r,'g')||'—'],['نوع', g(r,'k')||'—'],
+    ['منبع', g(r,'s')||'—'],['ثبت', g(r,'a')||'—'],['کانسپت', g(r,'ct')||'—'],['دسته', g(r,'c')||'—']];
+  $('#dbody').innerHTML = kv.map(([a,b])=>{
+    const mono = /یوزرنیم|آیدی|منبع|ثبت/.test(a);
+    return '<div class="drow"><span>'+a+'</span><span class="'+(mono?'mono':'')+'">'+esc(b)+'</span></div>';
+  }).join('')
+  + '<div class="acts">'
+  + (g(r,'u')?'<a href="'+esc(g(r,'u'))+'" target="_blank" rel="noopener">بازکردن در تلگرام ↗</a>':'')
+  + '<button class="alt" id="dStar">'+(isFav?'★ حذف ستاره':'☆ ستاره')+'</button>'
+  + '<button class="alt" id="dCopy">⧉ کپی لینک</button>'
+  + '</div>';
+  const st = $('#dStar');
+  if (st) st.onclick = ()=>{ isFav?favs.delete(k):favs.add(k); saveFavs(); apply(); detail(idx); };
+  const cp = $('#dCopy');
+  if (cp) cp.onclick = ()=>{ const u = g(r,'u')||('https://t.me/'+String(g(r,'h')||'').replace(/^@/,'')); navigator.clipboard?.writeText(u); cp.textContent='✓ کپی شد'; };
+}
+
+/* ---------- counts ---------- */
+function paintCounts(){
+  const c = {all:D.length, fresh:0, small:0, khaterat:0, life:0, mine:0, people:0};
+  for (const r of D){
+    if (isFresh(r)) c.fresh++;
+    const m = mem(r);
+    if (m<=15) c.small++;
+    if (m<=10 && has(r,KH_KW) && !noise(r)) c.khaterat++;
+    if (has(r,LIFE_KW) && !noise(r)) c.life++;
+    if (m<=15 && has(r,MINE_KW) && !noise(r)) c.mine++;
+    if (has(r,PPL_KW) && !noise(r)) c.people++;
+  }
+  $('#cAll').textContent=fmt(c.all); $('#cFresh').textContent=fmt(c.fresh); $('#cSmall').textContent=fmt(c.small);
+  $('#cKh').textContent=fmt(c.khaterat); $('#cLife').textContent=fmt(c.life); $('#cMine').textContent=fmt(c.mine);
+  $('#cPpl').textContent=fmt(c.people); $('#cFav').textContent=fmt(favs.size);
+}
+
+/* ---------- CSV ---------- */
+$('#btnCsv').onclick = ()=>{
+  const head = ['name','handle','id','members','language','kind','added_at','url'];
+  const lines = [head.join(',')];
+  const cap = Math.min(rows.length, 100000);
+  for (let i=0;i<cap;i++){
+    const r = rows[i];
+    const cells = [g(r,'n'),g(r,'h'),g(r,'i'),mem(r),g(r,'g'),g(r,'k'),g(r,'a'),g(r,'u')]
+      .map(v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"');
+    lines.push(cells.join(','));
+  }
+  const blob = new Blob(['\ufeff'+lines.join('\n')], {type:'text/csv;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'kanalyab-' + view + '-' + new Date().toISOString().slice(0,10) + '.csv';
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
+};
+
+/* ---------- events ---------- */
+$('#q').addEventListener('input', debounce(apply, 180));
+['#fmin','#fmax','#fkind','#flang'].forEach(s=>$(s).addEventListener('input', debounce(apply, 150)));
+$('#fHandle').onclick = e => { onlyHandle=!onlyHandle; e.currentTarget.classList.toggle('on',onlyHandle); apply(); };
+$('#fFav').onclick = e => { onlyFav=!onlyFav; e.currentTarget.classList.toggle('on',onlyFav); apply(); };
+$('#btnClear').onclick = ()=>{ $('#q').value=''; $('#fmin').value=''; $('#fmax').value=''; $('#fkind').value=''; $('#flang').value='';
+  onlyHandle=onlyFav=false; $('#fHandle').classList.remove('on'); $('#fFav').classList.remove('on'); apply(); };
+document.querySelectorAll('.navi').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.navi').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on'); view=b.dataset.view; localStorage.setItem('kp_view',view); sel=-1; apply();
+});
+document.querySelectorAll('thead th[data-s]').forEach(th=>th.onclick=()=>{
+  const k = th.dataset.s;
+  if (sortKey===k) sortDir*=-1; else { sortKey=k; sortDir = (k==='m'||k==='a') ? -1 : 1; }
+  localStorage.setItem('kp_sort',sortKey); localStorage.setItem('kp_dir',sortDir);
+  document.querySelectorAll('thead th').forEach(x=>x.classList.remove('act'));
+  th.classList.add('act'); apply();
+});
+tw.addEventListener('scroll', ()=>{ if(!raf) raf=requestAnimationFrame(()=>{raf=0;render()}); });
+tb.addEventListener('click', e=>{
+  const tr = e.target.closest('tr[data-i]'); if(!tr) return;
+  sel = Number(tr.dataset.i); render(); detail(sel);
+});
+window.addEventListener('resize', ()=>{ if(!raf) raf=requestAnimationFrame(()=>{raf=0;render()}); });
+document.addEventListener('keydown', e=>{
+  if (e.key==='/' && document.activeElement!==$('#q')){ e.preventDefault(); $('#q').focus(); $('#q').select(); return; }
+  if (e.key==='Escape'){ $('#q').value=''; apply(); $('#q').blur(); return; }
+  if (document.activeElement && document.activeElement.tagName==='INPUT') return;
+  if (e.key==='ArrowDown'||e.key==='j'){ e.preventDefault(); if(sel<rows.length-1){sel++; scrollToSel(); render(); detail(sel);} }
+  else if (e.key==='ArrowUp'||e.key==='k'){ e.preventDefault(); if(sel>0){sel--; scrollToSel(); render(); detail(sel);} }
+  else if (e.key==='Enter' && sel>=0){ const r=rows[sel]; const u=g(r,'u'); if(u) window.open(u,'_blank','noopener'); }
+  else if ((e.key==='s'||e.key==='S') && sel>=0){ const k=key(rows[sel]); favs.has(k)?favs.delete(k):favs.add(k); saveFavs(); apply(); detail(sel); }
+});
+function scrollToSel(){
+  const top = sel*ROWH, bot = top+ROWH;
+  if (top < tw.scrollTop) tw.scrollTop = top;
+  else if (bot > tw.scrollTop + tw.clientHeight) tw.scrollTop = bot - tw.clientHeight;
+}
+
+/* ---------- boot ---------- */
+function boot(){
+  const langs = new Set();
+  for (const r of D){ const l=g(r,'g'); if(l) langs.add(l); }
+  const sel2 = $('#flang');
+  [...langs].sort().forEach(l=>{ const o=document.createElement('option'); o.value=l; o.textContent=l; sel2.appendChild(o); });
+  document.querySelectorAll('.navi').forEach(b=>b.classList.toggle('on', b.dataset.view===view));
+  document.querySelectorAll('thead th').forEach(x=>{ if(x.dataset.s===sortKey) x.classList.add('act'); });
+  apply();
+  $('#load').style.display='none';
+  if (window.innerWidth>=1100 && rows.length) { sel=0; render(); detail(0); }
+}
+if (!D.length){ $('#loadtxt').textContent='داده‌ای بارگذاری نشد (data.js)'; }
+else { try{ boot(); } catch(err){ $('#loadtxt').textContent='خطا: '+err.message; console.error(err); } }
+})();
+</script>
+</body></html>
