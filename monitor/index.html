@@ -1422,7 +1422,8 @@
                 8: "pharma_kian_history",
                 9: "baharan_history",
                 10: "abadan_history",
-                11: "ghasalem_history"
+                11: "ghasalem_history",
+                12: "datam_history"
             };
             const peakKeys = {
                 1: "gold_peakNumber",
@@ -1435,7 +1436,8 @@
                 8: "pharma_kian_peakNumber",
                 9: "baharan_peakNumber",
                 10: "abadan_peakNumber",
-                11: "ghasalem_peakNumber"
+                11: "ghasalem_peakNumber",
+                12: "datam_peakNumber"
             };
             const historyKey = historyKeys[appId];
             let historyRaw = localStorage.getItem(historyKey);
@@ -1531,7 +1533,8 @@
             8: "pharma_kian_history",
             9: "baharan_history",
             10: "abadan_history",
-            11: "ghasalem_history"
+            11: "ghasalem_history",
+            12: "datam_history"
         };
 
         function parseMonitorRawNumber(rawValue, fallbackStr) {
@@ -1559,7 +1562,7 @@
             let today = 0;
             const perApp = {};
 
-            for (let appId = 1; appId <= 11; appId++) {
+            for (let appId = 1; appId <= 12; appId++) {
                 let history = [];
                 try { history = JSON.parse(localStorage.getItem(MONITOR_HISTORY_KEYS[appId])) || []; } catch (e) {}
                 let appTotal = 0;
@@ -1636,7 +1639,8 @@
                 8: "pharma_kian_history",
                 9: "baharan_history",
                 10: "abadan_history",
-                11: "ghasalem_history"
+                11: "ghasalem_history",
+                12: "datam_history"
             };
             const historyKey = historyKeys[appId];
             let historyRaw = localStorage.getItem(historyKey);
@@ -1704,7 +1708,8 @@
                 8: "pharma_kian_history",
                 9: "baharan_history",
                 10: "abadan_history",
-                11: "ghasalem_history"
+                11: "ghasalem_history",
+                12: "datam_history"
             };
             const peakKeys = {
                 1: "gold_peakNumber",
@@ -1717,12 +1722,13 @@
                 8: "pharma_kian_peakNumber",
                 9: "baharan_peakNumber",
                 10: "abadan_peakNumber",
-                11: "ghasalem_peakNumber"
+                11: "ghasalem_peakNumber",
+                12: "datam_peakNumber"
             };
 
             const processedAppsPerDay = {};
 
-            for (let appId = 1; appId <= 11; appId++) {
+            for (let appId = 1; appId <= 12; appId++) {
                 const historyKey = historyKeys[appId];
                 let historyRaw = localStorage.getItem(historyKey);
                 let history = [];
@@ -2054,10 +2060,20 @@
             try {
                 if (app11Raw) {
                     let parsed = JSON.parse(app11Raw);
-                    app11Data = parsed.percents || [];
+                    app11Data = Array.isArray(parsed) ? parsed : (parsed.percents || []);
                 }
             } catch(e) {}
             result.push({ id: 11, title: "ثبت درصد 11", data: app11Data });
+
+            let app12Raw = localStorage.getItem("datam_percents");
+            let app12Data = [];
+            try {
+                if (app12Raw) {
+                    let parsed = JSON.parse(app12Raw);
+                    app12Data = Array.isArray(parsed) ? parsed : (parsed.percents || []);
+                }
+            } catch(e) {}
+            result.push({ id: 12, title: "ثبت درصد 12", data: app12Data });
 
             cachedAppsPercentData = result;
             return result;
@@ -3058,7 +3074,7 @@
         // امضای داده: اگر هیچ رکورد جدیدی ثبت نشده باشد، تحلیل کش‌شده دوباره لود می‌شود.
         function buildMonitorAnalysisSignature(cum) {
             const parts = [];
-            for (let appId = 1; appId <= 11; appId++) {
+            for (let appId = 1; appId <= 12; appId++) {
                 let history = [];
                 try { history = JSON.parse(localStorage.getItem(MONITOR_HISTORY_KEYS[appId])) || []; } catch (e) {}
                 const last = getNewestPercentItem(history);
@@ -4271,7 +4287,7 @@ ${dayBlocksHtml}
           ];
 
           /* ===== بکاپ جداول «مدیریت رشد» (IndexedDB) ===== */
-        const GROWTH_APPS = ['gold1','gold3','gold5','gold6','gold8','gold9','gold10','gold11'];
+        const GROWTH_APPS = ['gold1','gold3','gold5','gold6','gold8','gold9','gold10','gold11','gold12'];
 
         async function existingGrowthDbs() {
             if (!indexedDB.databases) return GROWTH_APPS.map(function (a) { return 'GrowthDB_' + a; });
@@ -4849,7 +4865,8 @@ ${dayBlocksHtml}
                 { keys: ['pharma_kian_percents', 'pharma_kian_notes'], name: 'ثبت درصد ۸', isUnifiedObj: true },
                 { keys: ['baharan_percents', 'baharan_notes'], name: 'ثبت درصد ۹ (سهم غبهار)', isUnifiedObj: true },
                 { keys: ['abadan_percents', 'abadan_notes'], name: 'ثبت درصد ۱۰ (آبادا)', isUnifiedObj: true },
-                { keys: ['ghasalem_percents', 'ghasalem_notes'], name: 'ثبت درصد ۱۱ (غسالم)', isUnifiedObj: true }
+                { keys: ['ghasalem_percents', 'ghasalem_notes'], name: 'ثبت درصد ۱۱ (غسالم)', isUnifiedObj: true },
+                { keys: ['datam_percents', 'datam_notes'], name: 'ثبت درصد ۱۲ (داتام)', isUnifiedObj: true }
             ];
 
             appNoteSources.forEach(app => {
