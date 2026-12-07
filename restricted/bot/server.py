@@ -5,6 +5,7 @@ session is never opened twice (Telegram rejects that with AUTH_KEY_DUPLICATED).
 """
 
 import asyncio
+import re
 import glob
 import os
 import sys
@@ -23,6 +24,9 @@ os.chdir(BASE_DIR)
 
 SERVER_TOKEN = os.environ.get("SERVER_TOKEN", "").strip()
 PORT = int(os.environ.get("PORT", "8080"))
+
+SERVER_BUILD = "2026-11-27-zip3"
+SERVER_FEATURES = {"channel_dump", "channel_zip", "gallery", "zip_upload"}
 
 app = FastAPI(title="Download Shield Server")
 
@@ -99,6 +103,8 @@ async def health():
         "status": _state["status"],
         "job": _state["job"],
         "clients": _clients_ready,
+        "build": SERVER_BUILD,
+        "features": sorted(SERVER_FEATURES),
     }
 
 
@@ -117,9 +123,21 @@ async def logs(since: int = 0, x_auth_token: str = Header(default="")):
     return {"ok": True, "next": total, "lines": lines}
 
 
+CHANNEL_LINK_RE = re.compile(
+    r"^https?://(?:t|telegram)\.me/(?:\+[\w-]+|joinchat/[\w-]+|[A-Za-z0-9_]{4,})/?$", re.I
+)
+
+
 @app.post("/api/download")
 async def api_download(payload: dict, x_auth_token: str = Header(default="")):
     _check(x_auth_token)
+    url = str((payload or {}).get("url") or "").strip().split("?")[0].rstrip("/")
+    if url and CHANNEL_LINK_RE.match(url):
+        # A bare channel link has no message to download; be truthful instead of a fake success.
+        raise HTTPException(
+            status_code=400,
+            detail="این لینک یک «کانال» است، نه یک پیام. از تب «دانلود کانال» (/api/channel) استفاده کنید.",
+        )
     return _start_job("download", payload)
 
 
@@ -133,6 +151,21 @@ async def api_gallery(payload: dict, x_auth_token: str = Header(default="")):
 async def api_zip(payload: dict, x_auth_token: str = Header(default="")):
     _check(x_auth_token)
     return _start_job("zip", payload)
+
+
+@app.post("/api/channel")
+async def api_channel(payload: dict, x_auth_token: str = Header(default="")):
+    _check(x_auth_token)
+    return _start_job("channel", payload)
+
+
+@app.post("/api/channel/reset")
+async def api_channel_reset(payload: dict = None, x_auth_token: str = Header(default="")):
+    _check(x_auth_token)
+    import download_single
+
+    cleared = download_single.reset_channel_state((payload or {}).get("link") or None)
+    return {"ok": True, "cleared": cleared}
 
 
 @app.post("/api/cancel")
@@ -169,6 +202,11 @@ _JOB_ENV_KEYS = (
     "SORT_MODE",
     "CUSTOM_DB_BASE",
     "IS_DISCOVERY_MODE",
+    "CHANNEL_DUMP_MODE",
+    "CHANNEL_LIMIT",
+    "CHANNEL_LEAVE",
+    "CHANNEL_ZIP_MODE",
+    "CHANNEL_ZIP_MAX_MB",
 )
 
 
@@ -223,6 +261,24 @@ async def _run_job(job, payload):
                 import zip_extractor
 
                 await zip_extractor.main()
+            elif job == "channel":
+                url = str(payload.get("url", ""))
+                os.environ["TELEGRAM_LINK"] = url
+                os.environ["CHANNEL_DUMP_MODE"] = "true"
+                os.environ["CHANNEL_LIMIT"] = str(payload.get("limit") or "1000")
+                os.environ["CHANNEL_LEAVE"] = (
+                    "false" if payload.get("keepMembership") else "true"
+                )
+                os.environ["CHANNEL_ZIP_MODE"] = (
+                    "true" if payload.get("zipMode") else "false"
+                )
+                os.environ["CHANNEL_ZIP_MAX_MB"] = str(payload.get("zipMaxMB") or "2048")
+                os.environ["TARGET_CHANNEL"] = str(
+                    payload.get("targetChannel") or "-1003757877147"
+                )
+                import download_single
+
+                await download_single.main_download()
             else:
                 raise ValueError("unknown job: " + str(job))
 
