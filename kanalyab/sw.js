@@ -1,6 +1,6 @@
 /* کانال‌یاب PC — سرویس‌ورکر: پوسته کش می‌شود، دادهٔ سنگین تازه نگه داشته می‌شود */
-const SHELL = 'kanalyab-shell-v3';
-const DATA = 'kanalyab-data-v3';
+const SHELL = 'kanalyab-shell-v4';
+const DATA = 'kanalyab-data-v4';
 const SHELL_FILES = [
   './pc.html', './index.html', './manifest.webmanifest',
   './icon-192.png', './icon-512.png',
