@@ -1,6 +1,6 @@
-/* کانال‌یاب PC — سرویس‌ورکر: پوسته کش می‌شود، دادهٔ سنگین تازه نگه داشته می‌شود */
-const SHELL = 'kanalyab-shell-v4';
-const DATA = 'kanalyab-data-v4';
+/* کانال‌یاب — سرویس‌ورکر v5: داده و HTML شبکه-اول، دارایی‌ها کش-اول */
+const SHELL = 'kanalyab-shell-v5';
+const DATA = 'kanalyab-data-v5';
 const SHELL_FILES = [
   './pc.html', './index.html', './manifest.webmanifest',
   './icon-192.png', './icon-512.png',
@@ -28,12 +28,17 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
 
-  if (/\/data\.js$/.test(url.pathname)) {
+  const isHtml = req.destination === 'document' || /\.html$/.test(url.pathname);
+  if (/\/data\.js$/.test(url.pathname) || isHtml) {
     e.respondWith((async () => {
-      const cache = await caches.open(DATA);
-      const hit = await cache.match(req);
-      const net = fetch(req).then(res => { if (res.ok) cache.put(req, res.clone()); return res; }).catch(() => hit);
-      return hit || net;
+      const cache = await caches.open(isHtml ? SHELL : DATA);
+      try {
+        const res = await fetch(req, {cache: 'no-store'});
+        if (res.ok) cache.put(req, res.clone());
+        return res;
+      } catch {
+        return (await cache.match(req, {ignoreSearch: true})) || Response.error();
+      }
     })());
     return;
   }
@@ -47,9 +52,7 @@ self.addEventListener('fetch', e => {
     }
     try {
       const res = await fetch(req);
-      if (res.ok && (req.destination === 'document' || /\.(html|js|css|png|webmanifest)$/.test(url.pathname))) {
-        cache.put(req, res.clone());
-      }
+      if (res.ok) cache.put(req, res.clone());
       return res;
     } catch (err) {
       const fallback = await cache.match('./pc.html');
