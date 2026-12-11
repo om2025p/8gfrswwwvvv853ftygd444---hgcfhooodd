@@ -29,7 +29,7 @@ self.addEventListener('fetch', e => {
   if (url.origin !== location.origin) return;
 
   const isHtml = req.destination === 'document' || /\.html$/.test(url.pathname);
-  if (/\/data\.js$/.test(url.pathname)) {
+  if (/\/data\.js$/.test(url.pathname) || /\/found-\d+\.js$/.test(url.pathname)) {
     e.respondWith((async () => {
       const cache = await caches.open(DATA);
       const hit = await cache.match(req, {ignoreSearch: true});

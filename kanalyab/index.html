@@ -2,9 +2,9 @@
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8">
-<script src="data.js?v=202612110331" async></script>
+<script src="found-0.js?v=202612110343" async></script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>کانال‌های پیدا شده — 227,398</title>
+<title>کانال‌های پیدا شده — 227,703</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#2AABEE">
@@ -179,7 +179,7 @@ html,body{max-width:100%;overflow-x:clip}
 <body>
 <header>
   <div class="hrow">
-    <div class="brand">🎯 کانال‌یاب <small id="mcount">227,398 کانال</small></div>
+    <div class="brand">🎯 کانال‌یاب <small id="mcount">227,703 کانال</small></div>
     <div class="clock" id="clock" title="ساعت به وقت ایران">—</div>
     <details class="catmenu">
       <summary>📂 دسته‌بندی‌ها</summary>
@@ -468,7 +468,6 @@ let DATA = [];
 function hydrateData(){
   const C = window.KCOLS || [];
   DATA = (window.KDATA || []).map(r => { const o = {}; for (let k = 0; k < C.length; k++) o[C[k]] = r[k]; return o; });
-  window.KDATA = null;
 }
 let NEWDAY = "2026-12-11";
 const grid = document.getElementById('grid');
@@ -512,7 +511,7 @@ const normLetter = s => (s || '')
 const firstLetter = c => normLetter((c.n || c.h || '').replace(/^@/, ''));
 const sentinel = document.getElementById('sentinel');
 const toastEl = document.getElementById('toast');
-let view = DATA.slice(), shown = 0, STEP = 60, io = null, booting = true;
+let view = DATA.slice(), shown = 0, STEP = 200, io = null, booting = true;
 const FAVKEY = 'kanalyab_favs';
 let favs = new Set(JSON.parse(localStorage.getItem(FAVKEY) || '[]'));
 let favOnly = false;
@@ -620,7 +619,25 @@ function card(c){
   return d;
 }
 
+function loadNextChunk(){
+  const n = window.KCHUNK_LOADED || 0;
+  if (n >= (window.KCHUNKS || 0)) return;
+  const s = document.createElement('script');
+  s.src = 'found-' + n + '.js?v=' + (window.KVER || '');
+  s.onload = () => {
+    const C = window.KCOLS || [];
+    const raw = (window.KDATA || []).slice(DATA.length);
+    for (const r of raw) { const o = {}; for (let k = 0; k < C.length; k++) o[C[k]] = r[k]; DATA.push(o); }
+    if (view.length === DATA.length - raw.length) view = DATA.slice();
+    renderMore();
+  };
+  s.onerror = () => { sentinel.textContent = 'خطا در بارگذاری'; };
+  document.head.appendChild(s);
+}
+
 function renderMore(){
+  if (shown >= view.length && view.length === DATA.length &&
+      (window.KCHUNK_LOADED || 0) < (window.KCHUNKS || 0)) { loadNextChunk(); return; }
   const frag = document.createDocumentFragment();
   const end = Math.min(shown + STEP, view.length);
   for (let k = shown; k < end; k++) frag.appendChild(card(view[k]));
