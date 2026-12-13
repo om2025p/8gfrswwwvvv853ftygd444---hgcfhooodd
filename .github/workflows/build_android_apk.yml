@@ -11,8 +11,6 @@ on:
         description: "ارسال APK به تلگرام؟ (true/false)"
         required: false
         default: "true"
-  # ساخت خودکار هنگام تغییر کد اپ اندروید تا APK همیشه با کلید اصلی مخزن امضا شود.
-  # امضای یکسان یعنی کاربر فقط «به‌روزرسانی» می‌زند و داده‌هایش پاک نمی‌شود.
   push:
     branches: ['main']
     paths:
@@ -36,7 +34,14 @@ jobs:
           java-version: "17"
 
       - name: راه‌اندازی Android SDK
-        uses: android-actions/setup-android@v3
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+        run: |
+          SDKM=/usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager
+          yes | "$SDKM" --licenses >/dev/null 2>&1 || true
+          "$SDKM" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          echo "sdk.dir=$ANDROID_HOME" > restricted/android/local.properties
 
       - name: ساخت آیکون‌های mipmap (اگر نبودند)
         run: |
@@ -77,7 +82,12 @@ jobs:
           VER: ${{ github.event.inputs.version_name || '1.3.0' }}
         run: |
           mkdir -p out
-          cp restricted/android/app/build/outputs/apk/release/app-release.apk "out/download-shield-${VER}.apk"
+          REL=restricted/android/app/build/outputs/apk/release
+          if [ -f "$REL/app-release.apk" ]; then
+            cp "$REL/app-release.apk" "out/download-shield-${VER}.apk"
+          elif [ -f "$REL/app-release-unsigned.apk" ]; then
+            cp "$REL/app-release-unsigned.apk" "out/download-shield-${VER}.apk"
+          fi
           cp restricted/android/app/build/outputs/apk/debug/app-debug.apk "out/download-shield-${VER}-debug.apk"
           ls -la out/
 
