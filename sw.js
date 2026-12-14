@@ -1,4 +1,4 @@
-const CACHE_NAME = 'emarat-portal-v159';
+const CACHE_NAME = 'emarat-portal-v160';
 const ASSETS = [
   './tree-samples/m1.html',
   './tree-samples/m2.html',
@@ -17,6 +17,7 @@ const ASSETS = [
   './refresh-button.js',
   './growth-cloud.js',
   './price-import.js',
+  './monthly-bubbles.js',
   './usage-tracker.js',
   './backup-path.js',
   // Usage App
