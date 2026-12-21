@@ -629,6 +629,8 @@
         'baharan_': 'ثبت درصد ۹',
         'abadan_': 'ثبت درصد ۱۰',
         'ghasalem_': 'ثبت درصد ۱۱',
+        'shagdir_': 'ثبت درصد ۱۴',
+        'soleiman_': 'ثبت درصد ۱۵',
         'emarat_family_': 'شجره‌نامه',
         'emarat_usage_': 'ردپای من',
         'fundManager': 'واریز ماهیانه',
