@@ -631,6 +631,7 @@
         'ghasalem_': 'ثبت درصد ۱۱',
         'shagdir_': 'ثبت درصد ۱۴',
         'soleiman_': 'ثبت درصد ۱۵',
+        'pd_': 'نبرد پدافند ۸×۸',
         'emarat_family_': 'شجره‌نامه',
         'emarat_usage_': 'ردپای من',
         'fundManager': 'واریز ماهیانه',
