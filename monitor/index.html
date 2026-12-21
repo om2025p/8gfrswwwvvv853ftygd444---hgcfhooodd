@@ -1424,7 +1424,9 @@
                 10: "abadan_history",
                 11: "ghasalem_history",
                 12: "datam_history",
-                13: "abasia_history"
+                13: "abasia_history",
+                14: "shagdir_history",
+                15: "soleiman_history"
             };
             const peakKeys = {
                 1: "gold_peakNumber",
@@ -1439,7 +1441,9 @@
                 10: "abadan_peakNumber",
                 11: "ghasalem_peakNumber",
                 12: "datam_peakNumber",
-                13: "abasia_peakNumber"
+                13: "abasia_peakNumber",
+                14: "shagdir_peakNumber",
+                15: "soleiman_peakNumber"
             };
             const historyKey = historyKeys[appId];
             let historyRaw = localStorage.getItem(historyKey);
@@ -1537,7 +1541,9 @@
             10: "abadan_history",
             11: "ghasalem_history",
             12: "datam_history",
-            13: "abasia_history"
+            13: "abasia_history",
+            14: "shagdir_history",
+            15: "soleiman_history"
         };
 
         function parseMonitorRawNumber(rawValue, fallbackStr) {
@@ -1565,7 +1571,7 @@
             let today = 0;
             const perApp = {};
 
-            for (let appId = 1; appId <= 13; appId++) {
+            for (let appId = 1; appId <= 15; appId++) {
                 let history = [];
                 try { history = JSON.parse(localStorage.getItem(MONITOR_HISTORY_KEYS[appId])) || []; } catch (e) {}
                 let appTotal = 0;
@@ -1644,7 +1650,9 @@
                 10: "abadan_history",
                 11: "ghasalem_history",
                 12: "datam_history",
-                13: "abasia_history"
+                13: "abasia_history",
+                14: "shagdir_history",
+                15: "soleiman_history"
             };
             const historyKey = historyKeys[appId];
             let historyRaw = localStorage.getItem(historyKey);
@@ -1714,7 +1722,9 @@
                 10: "abadan_history",
                 11: "ghasalem_history",
                 12: "datam_history",
-                13: "abasia_history"
+                13: "abasia_history",
+                14: "shagdir_history",
+                15: "soleiman_history"
             };
             const peakKeys = {
                 1: "gold_peakNumber",
@@ -1729,12 +1739,14 @@
                 10: "abadan_peakNumber",
                 11: "ghasalem_peakNumber",
                 12: "datam_peakNumber",
-                13: "abasia_peakNumber"
+                13: "abasia_peakNumber",
+                14: "shagdir_peakNumber",
+                15: "soleiman_peakNumber"
             };
 
             const processedAppsPerDay = {};
 
-            for (let appId = 1; appId <= 13; appId++) {
+            for (let appId = 1; appId <= 15; appId++) {
                 const historyKey = historyKeys[appId];
                 let historyRaw = localStorage.getItem(historyKey);
                 let history = [];
@@ -2090,6 +2102,26 @@
                 }
             } catch(e) {}
             result.push({ id: 13, title: "ثبت درصد 13", data: app13Data });
+
+            let app14Raw = localStorage.getItem("shagdir_percents");
+            let app14Data = [];
+            try {
+                if (app14Raw) {
+                    let parsed = JSON.parse(app14Raw);
+                    app14Data = Array.isArray(parsed) ? parsed : (parsed.percents || []);
+                }
+            } catch(e) {}
+            result.push({ id: 14, title: "ثبت درصد 14 · شغدیر", data: app14Data });
+
+            let app15Raw = localStorage.getItem("soleiman_percents");
+            let app15Data = [];
+            try {
+                if (app15Raw) {
+                    let parsed = JSON.parse(app15Raw);
+                    app15Data = Array.isArray(parsed) ? parsed : (parsed.percents || []);
+                }
+            } catch(e) {}
+            result.push({ id: 15, title: "ثبت درصد 15 · سلیمان", data: app15Data });
 
             cachedAppsPercentData = result;
             return result;
@@ -3090,7 +3122,7 @@
         // امضای داده: اگر هیچ رکورد جدیدی ثبت نشده باشد، تحلیل کش‌شده دوباره لود می‌شود.
         function buildMonitorAnalysisSignature(cum) {
             const parts = [];
-            for (let appId = 1; appId <= 13; appId++) {
+            for (let appId = 1; appId <= 15; appId++) {
                 let history = [];
                 try { history = JSON.parse(localStorage.getItem(MONITOR_HISTORY_KEYS[appId])) || []; } catch (e) {}
                 const last = getNewestPercentItem(history);
@@ -4303,7 +4335,7 @@ ${dayBlocksHtml}
           ];
 
           /* ===== بکاپ جداول «مدیریت رشد» (IndexedDB) ===== */
-        const GROWTH_APPS = ['gold1','gold3','gold5','gold6','gold8','gold9','gold10','gold11','gold12','gold13'];
+        const GROWTH_APPS = ['gold1','gold3','gold5','gold6','gold8','gold9','gold10','gold11','gold12','gold13','gold14','gold15'];
 
         async function existingGrowthDbs() {
             if (!indexedDB.databases) return GROWTH_APPS.map(function (a) { return 'GrowthDB_' + a; });
@@ -4883,7 +4915,9 @@ ${dayBlocksHtml}
                 { keys: ['abadan_percents', 'abadan_notes'], name: 'ثبت درصد ۱۰ (آبادا)', isUnifiedObj: true },
                 { keys: ['ghasalem_percents', 'ghasalem_notes'], name: 'ثبت درصد ۱۱ (غسالم)', isUnifiedObj: true },
                 { keys: ['datam_percents', 'datam_notes'], name: 'ثبت درصد ۱۲ (داتام)', isUnifiedObj: true },
-                { keys: ['abasia_percents', 'abasia_notes'], name: 'ثبت درصد ۱۳ (آب)', isUnifiedObj: true }
+                { keys: ['abasia_percents', 'abasia_notes'], name: 'ثبت درصد ۱۳ (آب)', isUnifiedObj: true },
+                { keys: ['shagdir_percents', 'shagdir_notes'], name: 'ثبت درصد ۱۴ (شغدیر)', isUnifiedObj: true },
+                { keys: ['soleiman_percents', 'soleiman_notes'], name: 'ثبت درصد ۱۵ (سلیمان)', isUnifiedObj: true }
             ];
 
             appNoteSources.forEach(app => {
