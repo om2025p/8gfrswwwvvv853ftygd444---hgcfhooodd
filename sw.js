@@ -1,4 +1,4 @@
-const CACHE_NAME = 'emarat-portal-v163';
+const CACHE_NAME = 'emarat-portal-v164';
 const ASSETS = [
   './tree-samples/m1.html',
   './tree-samples/m2.html',
@@ -420,6 +420,15 @@ const ASSETS = [
   './gold15/assets/b02.webp',
   './gold15/assets/b03.webp',
   './gold15/assets/b04.webp',
+  // نبرد پدافند ۸×۸
+  './padafand/index.html',
+  './padafand/manifest.json',
+  './padafand/icon-192.png',
+  './padafand/icon-512.png',
+  './padafand/icon-192-maskable.png',
+  './padafand/icon-512-maskable.png',
+  './padafand/apple-touch-icon.png',
+  './padafand/favicon.ico',
   // Profit Calculator
   './profit-calculator/index.html',
   './profit-calculator/calc1.html',
