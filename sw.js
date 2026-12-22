@@ -1,4 +1,4 @@
-const CACHE_NAME = 'emarat-portal-v164';
+const CACHE_NAME = 'emarat-portal-v165';
 const ASSETS = [
   './tree-samples/m1.html',
   './tree-samples/m2.html',
@@ -422,6 +422,7 @@ const ASSETS = [
   './gold15/assets/b04.webp',
   // نبرد پدافند ۸×۸
   './padafand/index.html',
+  './padafand/three.module.js',
   './padafand/manifest.json',
   './padafand/icon-192.png',
   './padafand/icon-512.png',
