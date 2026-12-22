@@ -2645,6 +2645,9 @@
     document.getElementById("death-restart").addEventListener("click", respawnPlayer);
 
     let camYaw = -0.66, camPitch = 0.06;
+    const lbMoveVel = new THREE.Vector3();
+    const lbMoveWant = new THREE.Vector3();
+    let lbBobPhase = 0, lbBobAmp = 0, lbStepIdx = 0;
     let joyX = 0, joyY = 0;
     let editorMode = false, editorTool = "launcher";
 
@@ -2879,16 +2882,52 @@
         }
       }
 
+      fwd.set(-Math.sin(camYaw), 0, -Math.cos(camYaw));
+      right.set(Math.cos(camYaw), 0, -Math.sin(camYaw));
       if (!playerDead) {
-        fwd.set(-Math.sin(camYaw), 0, -Math.cos(camYaw));
-        right.set(Math.cos(camYaw), 0, -Math.sin(camYaw));
-        playerPos.addScaledVector(fwd, -joyY * 26 * dt);
-        playerPos.addScaledVector(right, joyX * 26 * dt);
+        if (battleMode) {
+          lbMoveWant.set(0, 0, 0).addScaledVector(fwd, -joyY * 3.4).addScaledVector(right, joyX * 3.4);
+          lbMoveVel.lerp(lbMoveWant, 1 - Math.exp(-dt * 8));
+        } else {
+          lbMoveWant.set(0, 0, 0).addScaledVector(fwd, -joyY * 26).addScaledVector(right, joyX * 26);
+          lbMoveVel.copy(lbMoveWant);
+        }
+        const nx = playerPos.x + lbMoveVel.x * dt;
+        const nz = playerPos.z + lbMoveVel.z * dt;
+        if (battleMode) {
+          if (lbBlocked(playerPos.x, playerPos.z)) {
+            playerPos.x = nx;
+            playerPos.z = nz;
+          } else {
+            if (!lbBlocked(nx, playerPos.z)) playerPos.x = nx;
+            if (!lbBlocked(playerPos.x, nz)) playerPos.z = nz;
+          }
+        } else {
+          playerPos.x = nx;
+          playerPos.z = nz;
+        }
         playerPos.x = THREE.MathUtils.clamp(playerPos.x, -PLAY_HALF, PLAY_HALF);
         playerPos.z = THREE.MathUtils.clamp(playerPos.z, -PLAY_HALF, PLAY_HALF);
+      } else {
+        lbMoveVel.multiplyScalar(Math.max(0, 1 - dt * 6));
       }
-      playerPos.y = getTerrainHeight(playerPos.x, playerPos.z) + (playerDead ? 1.1 : 2.4);
+
+      const lbSpd = Math.hypot(lbMoveVel.x, lbMoveVel.z);
+      if (battleMode && !playerDead && lbSpd > 0.3) {
+        lbBobPhase += dt * (3.1 + lbSpd * 0.95);
+        lbBobAmp = Math.min(1, lbBobAmp + dt * 3.2);
+        const stepIdx = Math.floor(lbBobPhase / Math.PI);
+        if (stepIdx !== lbStepIdx) { lbStepIdx = stepIdx; lbFootstep(lbSpd); }
+      } else {
+        lbBobAmp = Math.max(0, lbBobAmp - dt * 3.5);
+      }
+
+      playerPos.y = getTerrainHeight(playerPos.x, playerPos.z) + (playerDead ? 1.1 : battleMode ? 1.62 : 2.4);
       camera.position.copy(playerPos);
+      if (battleMode && lbBobAmp > 0.01) {
+        camera.position.addScaledVector(right, Math.sin(lbBobPhase) * 0.032 * lbBobAmp);
+        camera.position.y += (Math.sin(lbBobPhase * 2) - 0.35) * 0.03 * lbBobAmp;
+      }
       if (shake > 0) {
         shake = Math.max(0, shake - dt * 1.7);
         camera.position.x += (Math.random() - 0.5) * shake * 1.8;
@@ -2896,6 +2935,7 @@
         camera.position.z += (Math.random() - 0.5) * shake * 1.8;
       }
       camera.rotation.order = "YXZ"; camera.rotation.y = camYaw; camera.rotation.x = camPitch;
+      camera.rotation.z = battleMode ? Math.sin(lbBobPhase) * 0.009 * lbBobAmp : 0;
 
       // Searchlights sweep the sky (full 360 yaw, up to nearly vertical); at night only lit jets can be tracked
       const tSec = now * 0.001;
@@ -3764,7 +3804,8 @@
       const hpBar = createHPBar(1.05);
       hpBar.visible = false;
       lbRoot.add(hpBar);
-      const bloodBar = createHPBar(1.05);
+      const bloodBar = createHPBar(0.86);
+      bloodBar.scale.y = 0.62;
       bloodBar.visible = false;
       lbRoot.add(bloodBar);
       lbRoot.add(mesh);
@@ -4009,7 +4050,7 @@
       lbEnsureBloodPool(s);
       const hitP = new THREE.Vector3(s.pos.x, 1.05 + Math.random() * 0.5, s.pos.z);
       for (let i = 0; i < 4; i++) {
-        spawnParticle(hitP.clone(), new THREE.Vector3(lbRand(-1.2, 1.2), lbRand(0.4, 2.0), lbRand(-1.2, 1.2)), 0x8f1414, 0.16, 0.5, 1.8, 0.9);
+        spawnParticle(hitP.clone(), new THREE.Vector3(lbRand(-0.9, 0.9), lbRand(0.3, 1.4), lbRand(-0.9, 0.9)), 0x8f1414, 0.08, 0.16, 0.5, 0.75);
       }
       if (s.parts.head <= 0) { lbKill(s); return; }
       if (s.parts.torso <= 0) { lbKill(s); return; }
@@ -4029,9 +4070,9 @@
       lbEnsureBloodPool(s);
       s.poolSize = Math.min(2.8, s.poolSize + 0.6);
       s.pool.scale.setScalar(s.poolSize);
-      spawnParticle(s.pos.clone().add(new THREE.Vector3(0, 1, 0)), new THREE.Vector3(0, 0.5, 0), 0x8a1c1c, 0.5, 1.1, 2.2, 0.5);
+      spawnParticle(s.pos.clone().add(new THREE.Vector3(0, 1, 0)), new THREE.Vector3(0, 0.5, 0), 0x8a1c1c, 0.18, 0.24, 0.9, 0.45);
       for (let i = 0; i < 5; i++) {
-        spawnParticle(s.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), new THREE.Vector3(lbRand(-1.4, 1.4), lbRand(0.3, 1.6), lbRand(-1.4, 1.4)), 0x7d1111, 0.22, 0.7, 2.0, 0.85);
+        spawnParticle(s.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), new THREE.Vector3(lbRand(-1.2, 1.2), lbRand(0.3, 1.2), lbRand(-1.2, 1.2)), 0x7d1111, 0.09, 0.18, 0.6, 0.7);
       }
     }
 
@@ -4114,11 +4155,27 @@
       return false;
     }
 
+    function lbBlocked(x, z) {
+      for (const c of lbCovers) {
+        if (Math.abs(z - c.z) < c.thickness / 2 + 0.32 && Math.abs(x - c.x) < c.width / 2 + 0.28) return true;
+      }
+      return false;
+    }
+
+    function lbFootstep(spd) {
+      spawnParticle(
+        new THREE.Vector3(playerPos.x + lbRand(-0.16, 0.16), 0.08, playerPos.z + lbRand(-0.16, 0.16)),
+        new THREE.Vector3(lbRand(-0.25, 0.25), 0.42, lbRand(-0.25, 0.25)),
+        0xc9b184, 0.15, 0.4, 1.1, 0.45
+      );
+      playNoise(0.08, 260 + spd * 20, 80, 0.05);
+    }
+
     function lbPlaceBars(s) {
       const lying = !s.alive || s.downed || s.treating || s.evacuating;
-      const y = lying ? 0.9 : 1.95 + s.mesh.position.y;
-      s.hpBar.position.set(s.pos.x, y + 0.2, s.pos.z);
-      s.bloodBar.position.set(s.pos.x, y, s.pos.z);
+      const y = lying ? 0.82 : 1.95 + s.mesh.position.y;
+      s.hpBar.position.set(s.pos.x, y + 0.19, s.pos.z);
+      s.bloodBar.position.set(s.pos.x, y + 0.02, s.pos.z);
     }
 
     function lbBleedTick(s, dt) {
@@ -4967,7 +5024,7 @@
       const base = lbBases[side];
       if (!base) return;
       lbBaseView = side;
-      playerPos.set(base.entry.x, 2.2, base.entry.z);
+      playerPos.set(base.entry.x, 1.62, base.entry.z);
       camYaw = side === "ally" ? Math.PI : 0;
       camPitch = -0.06;
       if (lbEls.basePanel) lbEls.basePanel.classList.add("show");
@@ -5085,6 +5142,10 @@
 
       const xs = lbCoverX(Math.round(lbSettings.covers), lbSettings.width, lbSettings.gap, lbSettings.layout);
       lbAllyCenterX = xs[Math.floor(xs.length / 2)] || 0;
+      lbMoveVel.set(0, 0, 0);
+      lbBobPhase = 0;
+      lbBobAmp = 0;
+      lbStepIdx = 0;
       lbPrevStart.copy(startPos);
       startPos.set(lbAllyCenterX, 2.4, LB_CENTER_Z + LB_LINE_Z + 4);
       playerPos.copy(startPos);
@@ -5305,7 +5366,9 @@
       settings: () => Object.assign({}, lbSettings),
       set: (k, v) => { lbSettings[k] = v; lbSaveSettings(); lbApplyLive(k); },
       simulate: lbSimulate,
-      teleport: (x, z, yaw, pitch) => { playerPos.set(x, 2.4, z); camYaw = yaw; camPitch = pitch; },
+      teleport: (x, z, yaw, pitch) => { playerPos.set(x, 2.4, z); camYaw = yaw; camPitch = pitch; lbMoveVel.set(0, 0, 0); },
+      setJoy: (x, y) => { joyX = x; joyY = y; },
+      motion: () => ({ vx: +lbMoveVel.x.toFixed(2), vz: +lbMoveVel.z.toFixed(2), speed: +Math.hypot(lbMoveVel.x, lbMoveVel.z).toFixed(2), bobAmp: +lbBobAmp.toFixed(2), camY: +camera.position.y.toFixed(3), blocked: lbBlocked(playerPos.x, playerPos.z) }),
       enemies: () => lbUnits.filter((s) => s.side === "enemy" && s.alive && !s.downed).map((s) => ({ x: +s.pos.x.toFixed(2), z: +s.pos.z.toFixed(2), state: s.state, peek: +s.peek.toFixed(2) })),
       downedAlly: () => lbUnits.filter((s) => s.side === "ally" && s.downed).map((s) => ({ x: +s.pos.x.toFixed(2), z: +s.pos.z.toFixed(2), blood: Math.round(s.blood) })),
       aimAt: (x, z) => { const dx = x - playerPos.x, dz = z - playerPos.z; camYaw = Math.atan2(-dx, -dz); },
