@@ -9,6 +9,12 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="icon" href="favicon.ico" />
   <style>
+    #spec-open { position: fixed; right: 10px; top: 50%; transform: translateY(-50%); z-index: 55;
+      width: 44px; height: 44px; border-radius: 50%; display: none;
+      background: rgba(12,18,24,0.72); color: #cfe9f5; border: 1px solid rgba(120,190,230,0.45);
+      font-size: 19px; line-height: 1; cursor: pointer; }
+    body.mode-battle #spec-open { display: block; }
+    body.lb-spec #spec-open { display: none !important; }
     #lb-spec { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: none;
       flex-direction: column; align-items: center; gap: 4px; z-index: 60;
       font-family: inherit; direction: rtl; pointer-events: none; }
@@ -456,6 +462,7 @@
         <button id="rc-editor" class="rc-btn" style="grid-column: span 2;">🛠️ ادیتور نقشه: خاموش</button>
         <button id="rc-ranks" class="rc-btn" style="grid-column: span 2;">🏅 جدول درجه‌ها (۱ تا ۵۰)</button>
         <button id="lb-settings-btn" class="rc-btn lb-only">⚙️ تنظیمات میدان</button>
+        <button id="lb-spec-btn" class="rc-btn lb-only">👁 نمای بالا (V)</button>
         <button id="lb-restart-btn" class="rc-btn lb-only">🔄 شروع دوباره</button>
         <button id="lb-med-btn" class="rc-btn lb-only">🏥 پایگاه خودی</button>
         <button id="lb-med-enemy-btn" class="rc-btn lb-only">🏥 پایگاه دشمن</button>
@@ -489,6 +496,8 @@
     <div class="lb-base-head"><b>🏥 پایگاه پزشکی</b><button id="lb-base-close" class="rc-mini" title="بازگشت">✕</button></div>
     <div id="lb-base-body"></div>
   </div>
+
+  <button id="spec-open" title="نمای بالای دو‌بعدی">👁</button>
 
   <div id="lb-spec">
     <div class="spec-row">
@@ -4770,6 +4779,7 @@
     const lbBases = {};
     let lbTime = 0, lbAiAcc = 0, lbSoundCd = 0, lbEnded = false, lbResult = "", lbHudAcc = 0;
     let lbOrder = { ally: "hold", enemy: "hold" };
+    // ذخیرهٔ نیرو حذف شد: تعداد سرباز ثابت می‌ماند و کشته جایگزین ندارد
     let lbReserves = { ally: 0, enemy: 0 };
     let lbEvacCount = 0, lbTreatedCount = 0;
     let lbAdvance = 0, lbCmdT = 0, lbBaseView = null, lbPlayerKills = 0;
@@ -5330,18 +5340,8 @@
         const tm = lbMortars[side];
         if (!tm) continue;
         if (tm.state === "disabled") {
-          tm.disabledT -= dt;
-          for (const c of tm.crew) {
-            lbPoseCrouch({ mesh: c.mesh }, 0);
-            lbSnapFeet(c.mesh, true);
-          }
-          if (tm.disabledT <= 0) {
-            for (const o of lbSoft) if (o.owner === tm) lbReviveSoft(o);
-            for (const c of tm.crew) { c.mesh.rotation.z = 0; lbSnapFeet(c.mesh); }
-            tm.state = "idle";
-            tm.t = 8 + Math.random() * 8;
-            showToast(side === "ally" ? "🪖 خدمهٔ خمپارهٔ خودی جایگزین شد" : "🪖 خدمهٔ خمپارهٔ دشمن جایگزین شد");
-          }
+          // خدمه افتاده‌اند و جایگزینی در کار نیست
+          if (tm.shell) tm.shell.visible = false;
           continue;
         }
         if (tm.recoil > 0) tm.recoil = Math.max(0, tm.recoil - dt * 3.2);
@@ -5809,32 +5809,27 @@
             return e && e.alive;
           });
           if (!aliveMedic) {
-            o.team.state = "idle";
-            if (o.team.carrying && o.team.carrying.occupant === undefined) o.team.carrying = null;
-            o.team.reviveT = 42;
+            if (o.team.carrying) o.team.carrying = null;
+            o.team.down = true;
+            o.team.target = null;
           }
         }
-        showToast(o.side === "enemy" ? "🩸 پزشک دشمن از کار افتاد" : "🩸 پزشک خودی از کار افتاد — برانکاردها زمین‌گیر شدند");
+        showToast(o.side === "enemy"
+          ? "🩸 پزشک دشمن از کار افتاد — تیمشان دیگر جایگزین ندارد"
+          : "🩸 پزشک خودی از کار افتاد — برانکاردها برای همیشه زمین‌گیر شدند");
       } else if (o.kind === "crew" && o.owner) {
         const tm = o.owner;
         const anyAlive = lbSoft.some((q) => q.owner === tm && q.alive);
         if (!anyAlive) {
           tm.state = "disabled";
-          tm.disabledT = 46;
           tm.salvo = 0;
           if (tm.shell) tm.shell.visible = false;
-          showToast(o.side === "enemy" ? "💥 خدمهٔ خمپارهٔ دشمن از کار افتاد" : "💥 خدمهٔ خمپارهٔ خودی از کار افتاد");
+          showToast(o.side === "enemy"
+            ? "💥 خدمهٔ خمپارهٔ دشمن از کار افتاد — دیگر شلیک نمی‌کند"
+            : "💥 خدمهٔ خمپارهٔ خودی از کار افتاد — دیگر شلیک نمی‌کند");
         }
       }
     }
-    function lbReviveSoft(o) {
-      o.alive = true;
-      o.hp = o.max;
-      o.mesh.rotation.z = 0;
-      o.mesh.position.y = 0;
-      lbSnapFeet(o.mesh);
-    }
-
     function lbImpact(point, kind) {
       const spec = LB_SURFACE[kind] || LB_SURFACE.sand;
       for (let i = 0; i < spec.n; i++) {
@@ -6462,7 +6457,6 @@
       lbMedicalStep(dt);
       lbUpdateBeds(dt);
       lbUpdateStretchers(dt);
-      lbReinforceStep(dt);
       lbAdvanceStep(dt);
       if (!lbEnded) lbCheckEnd(dt);
     }
@@ -6964,15 +6958,7 @@
     function lbUpdateStretchers(dt) {
       const speed = 6 * lbSettings.evac;
       for (const st of lbStretchers) {
-        if (st.reviveT !== undefined) {
-          st.reviveT -= dt;
-          if (st.reviveT <= 0) {
-            st.reviveT = undefined;
-            for (const o of lbSoft) if (o.team === st) lbReviveSoft(o);
-            showToast(st.side === "ally" ? "🩺 برانکارددار تازه رسید" : "🩺 برانکارددار تازه‌نفس دشمن رسید");
-          }
-          continue;
-        }
+        if (st.down) continue;   // پزشک‌ها افتادند: این تیم دیگر کسی را نمی‌برد
         if (st.state === "idle") {
           let best = null, bd = Infinity;
           for (const s of lbUnits) {
@@ -7201,27 +7187,6 @@
         if (!s.alive || !s.downed || s.treating) continue;
         s.blood = Math.max(0, s.blood - s.bleed * dt);
         if (s.blood <= 0) lbKill(s);
-      }
-    }
-
-    function lbReinforceStep(dt) {
-      for (const side of ["ally", "enemy"]) {
-        if ((lbReserves[side] || 0) <= 0) continue;
-        const gap = lbUnits.find((s) => s.side === side && !s.replaced &&
-          ((!s.alive && s.deadT > 6) || (s.alive && (s.treating || s.evacuating) && s.goneT > 5)));
-        if (!gap) continue;
-        gap.replaced = true;
-        lbReserves[side] -= 1;
-        const s = lbCreateSoldier(side, gap.cover, gap.slot);
-        s.idx = gap.idx;
-        lbSeatSoldier(s, true);
-        const base = lbBases[side];
-        s.pos.set(s.mesh.position.x, 0, base.z + lbSideSign(side) * 3);
-        s.mesh.position.set(s.pos.x, 0, s.pos.z);
-        s.state = "move";
-        s.outPos = null;
-        s.outT = 0;
-        if (side === "ally") showToast("🪖 نیروی جایگزین به سنگر خالی رفت");
       }
     }
 
@@ -7537,7 +7502,7 @@
       startPos.set(lbAllyCenterX, 2.4, LB_CENTER_Z + lbSideSign("ally") * (LB_LINE_Z + 4));
       playerPos.copy(startPos);
       camYaw = 0; camPitch = 0.02;
-      lbReserves = { ally: Math.round(lbSettings.squad * 2.5), enemy: Math.round(lbSettings.squad * 2.5) };
+      lbReserves = { ally: 0, enemy: 0 };
       lbTime = 0; lbAiAcc = 0; lbCmdT = 0; lbEnded = false; lbResult = "";
       lbOrder = { ally: "hold", enemy: "hold" };
       lbAdvance = 0; lbPlayerKills = 0;
@@ -7915,6 +7880,7 @@
 
     function lbSetSpectate(on) {
       if (on === lbSpectate) return;
+      if (on && !battleMode) { showToast("نمای بالا فقط در میدان نبرد کار می‌کند"); return; }
       lbSpectate = on;
       document.body.classList.toggle("lb-spec", on);
       if (on) {
@@ -7957,15 +7923,38 @@
       lbSpecEls.t.textContent = Math.floor(lbTime / 60) + ":" + String(Math.floor(lbTime % 60)).padStart(2, "0");
     }
 
+    const lbPtrs = new Map();
+    let lbPinch = 0;
+    const lbPtrSpan = () => {
+      const [a, b] = [...lbPtrs.values()];
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    };
     renderer.domElement.addEventListener("pointerdown", (e) => {
       if (!lbSpectate) return;
-      lbSpec.dragging = true;
-      lbSpec.lx = e.clientX;
-      lbSpec.ly = e.clientY;
-      if (renderer.domElement.setPointerCapture) renderer.domElement.setPointerCapture(e.pointerId);
+      lbPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (lbPtrs.size === 1) {
+        lbSpec.dragging = true;
+        lbSpec.lx = e.clientX;
+        lbSpec.ly = e.clientY;
+      } else if (lbPtrs.size === 2) {
+        lbSpec.dragging = false;
+        lbPinch = lbPtrSpan();
+      }
+      try { renderer.domElement.setPointerCapture(e.pointerId); } catch (err) { /* لمس شبیه‌سازی‌شده */ }
     });
     renderer.domElement.addEventListener("pointermove", (e) => {
-      if (!lbSpectate || !lbSpec.dragging) return;
+      if (!lbSpectate) return;
+      if (lbPtrs.has(e.pointerId)) lbPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (lbPtrs.size >= 2) {
+        const d = lbPtrSpan();
+        if (lbPinch > 6 && d > 6) {
+          lbSpec.h = THREE.MathUtils.clamp(lbSpec.h * (lbPinch / d), 10, 80);
+          lbPinch = d;
+          lbSpecCamera();
+        }
+        return;
+      }
+      if (!lbSpec.dragging) return;
       const k = (lbSpec.h * 2) / Math.max(1, window.innerHeight);
       lbSpec.x -= (e.clientX - lbSpec.lx) * k;
       lbSpec.z -= (e.clientY - lbSpec.ly) * k;
@@ -7973,7 +7962,19 @@
       lbSpec.ly = e.clientY;
       lbSpecCamera();
     });
-    window.addEventListener("pointerup", () => { lbSpec.dragging = false; });
+    const lbPtrDrop = (e) => {
+      lbPtrs.delete(e.pointerId);
+      if (lbPtrs.size < 2) lbPinch = 0;
+      if (lbPtrs.size === 0) lbSpec.dragging = false;
+      else if (lbPtrs.size === 1) {
+        const p = [...lbPtrs.values()][0];
+        lbSpec.dragging = true;
+        lbSpec.lx = p.x;
+        lbSpec.ly = p.y;
+      }
+    };
+    renderer.domElement.addEventListener("pointerup", lbPtrDrop);
+    renderer.domElement.addEventListener("pointercancel", lbPtrDrop);
     window.addEventListener("wheel", (e) => {
       if (!lbSpectate) return;
       e.preventDefault();
@@ -7984,6 +7985,10 @@
     window.addEventListener("keyup", (e) => lbSpecKeys.delete(e.key.toLowerCase()));
     const lbSpecExit = document.getElementById("spec-exit");
     if (lbSpecExit) lbSpecExit.addEventListener("click", () => lbSetSpectate(false));
+    const lbSpecOpen = document.getElementById("spec-open");
+    if (lbSpecOpen) lbSpecOpen.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); lbSetSpectate(!lbSpectate); });
+    const lbSpecBtn = document.getElementById("lb-spec-btn");
+    if (lbSpecBtn) lbSpecBtn.addEventListener("click", () => lbSetSpectate(!lbSpectate));
 
     window.__lb = {
       stats: lbStats,
@@ -8010,7 +8015,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-23.8", tag: "v3.5" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-23.9", tag: "v3.6" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
