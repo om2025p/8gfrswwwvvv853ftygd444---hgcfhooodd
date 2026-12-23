@@ -281,7 +281,21 @@
     #lb-base-panel.show { display: flex; }
     .lb-base-head { display: flex; justify-content: space-between; align-items: center; color: #7fd4ff; font-size: 12px; }
     #lb-base-body { font-size: 11px; color: #cfe0ea; line-height: 1.9; }
-  </style>
+    /* جدول درجه‌های رزمی */
+  #rank-modal { position: fixed; inset: 0; display: none; z-index: 70; padding: 14px; overflow: auto;
+    background: rgba(5,9,13,.9); color: #e8f0f5; font-family: inherit; }
+  #rank-modal.show { display: block; }
+  #rank-modal .rm-card { max-width: 760px; margin: 0 auto; background: #111a22; border: 1px solid #263644;
+    border-radius: 14px; padding: 12px 14px 16px; }
+  #rank-modal .rm-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  #rank-modal .rm-head b { color: #7fd4ff; font-size: 14px; }
+  #rank-modal .rm-tier { font-size: 10px; color: #9fb4c6; margin: 8px 0 4px; }
+  #rank-modal .rm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 5px; }
+  #rank-modal .rm-item { display: flex; gap: 6px; align-items: center; padding: 3px 6px; border-radius: 8px;
+    background: #17212b; font-size: 11px; }
+  #rank-modal .rm-lvl { min-width: 22px; text-align: center; font-weight: 700; font-size: 11px; }
+  #rank-modal .rm-dot { width: 8px; height: 8px; border-radius: 2px; flex: 0 0 8px; }
+</style>
 </head>
 <body>
   <div id="hint">جوستیک چپ: حرکت<br>لمس صفحه: چرخش دوربین<br>در حالت ادیتور: لمس زمین = ساخت<br>سالن شیب‌دار ۴۰۰×۴۰۰ — سقف ۵۰۰ متر<br>⛶ تمام صفحه (F) | ⌄ جمع پنل (H) | 🌙 شب/روز (N)<br>جنگنده‌ها: اول پدافند، بعد تاکسی، آخر تو<br>💥 شلیک: دکمه قرمز یا Space — آرپی‌جی از جعبه مهمات، رگبار از سنگر</div>
@@ -311,6 +325,19 @@
     </div>
   </div>
 
+  <div id="rank-modal">
+    <div class="rm-card">
+      <div class="rm-head">
+        <b>🏅 درجه‌های رزمی — ۱ تا ۵۰</b>
+        <button id="rm-close" class="menu-btn" style="width:auto;padding:6px 12px;font-size:12px;">بستن</button>
+      </div>
+      <div class="rm-note" style="font-size:11px;color:#9fb4c6;line-height:1.7;">
+        هر واحد با هر اصابت و انهدام تجربه می‌گیرد. درجه، مهارت خدمه را بالا می‌برد:
+        دقت، سرعت بازآماد، برد درگیری و چابکی — نه جان و زره.
+      </div>
+      <div id="rank-grid-body"></div>
+    </div>
+  </div>
   <div id="menu" class="show">
     <div class="menu-card">
       <div class="menu-title">نبرد پدافند ۸×۸</div>
@@ -347,6 +374,8 @@
         <div class="rc-row" id="row-jets"><span>جنگنده:</span><b id="rc-jets" style="color:#ffd166;">0</b></div>
         <div class="rc-row" id="row-kills"><span>ساقط‌شده:</span><b id="rc-kills" style="color:#ff7b7b;">0</b></div>
         <div class="rc-row" id="row-defense"><span>پدافند:</span><b id="rc-units" style="color:#7fd4ff;">0</b></div>
+        <div class="rc-row" id="row-vet"><span>درجهٔ ما:</span><b id="rc-rank" style="color:#ffd166;">▮ سرباز 1</b></div>
+        <div class="rc-row" id="row-vet-foe"><span>درجهٔ دشمن:</span><b id="rc-rank-foe" style="color:#ff9f43;">▮ سرباز 1</b></div>
         <div class="rc-row" id="row-threat"><span>تهدید:</span><b id="rc-threat" style="color:#ff9f43;">1</b></div>
         <div class="rc-row" id="row-next"><span>بعدی:</span><b id="rc-next" style="color:#ffd166;">60s</b></div>
         <div class="rc-row" id="row-lights"><span>نورافکن:</span><b id="rc-lights" style="color:#9ad7ff;">0</b></div>
@@ -372,6 +401,7 @@
         <button id="rc-goto" class="rc-btn">📍 موشک‌انداز</button>
         <button id="rc-taxi" class="rc-btn">🚕 تاکسی</button>
         <button id="rc-editor" class="rc-btn" style="grid-column: span 2;">🛠️ ادیتور نقشه: خاموش</button>
+        <button id="rc-ranks" class="rc-btn" style="grid-column: span 2;">🏅 جدول درجه‌ها (۱ تا ۵۰)</button>
         <button id="lb-settings-btn" class="rc-btn lb-only">⚙️ تنظیمات میدان</button>
         <button id="lb-restart-btn" class="rc-btn lb-only">🔄 شروع دوباره</button>
         <button id="lb-med-btn" class="rc-btn lb-only">🏥 پایگاه خودی</button>
@@ -864,6 +894,144 @@
       wrecks.push({ mesh: jet.mesh, pos: new THREE.Vector3(x, y, z), life: 9, smoke: 0 });
     }
 
+    // ---------- درجه و تجربهٔ رزمی (۱ تا ۵۰) ----------
+    const RANK_NAMES = [
+      "سرباز", "سرباز ارشد", "سرجوخه", "گروهبان سوم", "گروهبان دوم", "گروهبان یکم", "استوار دوم", "استوار یکم", "استوار", "افسر جزء",
+      "ستوان سوم", "ستوان دوم", "ستوان یکم", "سروان", "سرگرد", "سرهنگ دوم", "سرهنگ", "سرتیپ دوم", "سرتیپ", "سرلشکر",
+      "سپهبد", "ارتشبد", "سپهسالار", "پهلوان", "جهان‌پهلوان", "سام", "زال", "گرشاسب", "فرامرز", "رستم",
+      "آرش کمانگیر", "کاوه آهنگر", "فریدون", "سیاوش", "سهراب", "اسفندیار", "گردآفرید", "تهمینه", "بانو گشسپ", "کیخسرو",
+      "افراسیاب‌شکن", "دیوبند", "اژدهاکش", "کشورگشا", "پیل‌افکن", "تورانی‌شکن", "اسطوره", "اسطورهٔ ملی", "جاودان", "افسانه"
+    ];
+    const RANK_TIER_COLOR = [0xd08a4a, 0xc9d3dc, 0xffd166, 0x64e3ff, 0xc58bff];
+    const RANK_TIER_NAME = ["پایور", "افسر", "امیر", "پهلوان", "اسطوره"];
+    const RANK_MAX = 50;
+    // آستانهٔ تجربهٔ تجمعی: رشد آرام تا رده‌های بالا (تجربهٔ جنگ واقعی)
+    const RANK_XP = (() => {
+      const a = [0];
+      for (let r = 1; r <= RANK_MAX; r++) a.push(a[r - 1] + Math.round(4 * Math.pow(r, 1.35)));
+      return a;
+    })();
+    const VET_KEY = "padafand_vet_v1";
+    const vetStore = (() => { try { return JSON.parse(localStorage.getItem(VET_KEY) || "{}") || {}; } catch (e) { return {}; } })();
+    function vetSave() { try { localStorage.setItem(VET_KEY, JSON.stringify(vetStore)); } catch (e) {} }
+    function rankOfXP(xp) { let r = 1; while (r < RANK_MAX && xp >= RANK_XP[r]) r++; return r; }
+    function rankName(l) { return RANK_NAMES[Math.max(0, Math.min(RANK_MAX - 1, (l | 0) - 1))]; }
+    function rankTier(l) { return Math.min(4, Math.floor((l - 1) / 10)); }
+    function rankColorCss(l) { return "#" + RANK_TIER_COLOR[rankTier(l)].toString(16).padStart(6, "0"); }
+
+    // درجه مهارت خدمه را بالا می‌برد، نه جان و زره را: دقت، سرعت بازآماد، برد، چابکی
+    function vetStats(l) {
+      const s = Math.max(0, l - 1);
+      return {
+        disp: 1 - Math.min(0.20, 0.0040 * s),
+        rate: 1 - Math.min(0.18, 0.0037 * s),
+        track: 1 + Math.min(0.35, 0.0072 * s),
+        range: 340 + Math.min(60, 1.2 * s),
+        aim: 1 - Math.min(0.55, 0.011 * s),
+        agi: 1 + Math.min(0.30, 0.006 * s),
+        speed: 1 + Math.min(0.12, 0.0025 * s)
+      };
+    }
+
+    // نشان درجه: یک خط برای پایوران، دو خط برای افسران، ستاره برای امرا، ستارهٔ حلقه‌دار برای پهلوانان، ستارهٔ بال‌دار برای اسطوره‌ها
+    function drawInsignia(g, tier, cx, cy, w, col) {
+      g.save();
+      g.strokeStyle = col; g.fillStyle = col;
+      g.lineWidth = 6; g.lineJoin = "round"; g.lineCap = "round";
+      if (tier <= 1) {
+        const n = tier === 0 ? 1 : 2;
+        for (let i = 0; i < n; i++) {
+          const y = cy + (i - (n - 1) / 2) * 17;
+          g.beginPath();
+          g.moveTo(cx - w / 2, y + 9); g.lineTo(cx, y - 9); g.lineTo(cx + w / 2, y + 9);
+          g.stroke();
+        }
+        g.restore();
+        return;
+      }
+      const star = (r) => {
+        g.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const a = -Math.PI / 2 + i * Math.PI / 5;
+          const rr = (i % 2) ? r * 0.45 : r;
+          if (i === 0) g.moveTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+          else g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+        }
+        g.closePath(); g.fill();
+      };
+      if (tier === 2) star(w / 2);
+      else if (tier === 3) {
+        star(w / 2 - 3);
+        g.lineWidth = 4;
+        g.beginPath(); g.arc(cx, cy, w / 2 + 6, 0, Math.PI * 2); g.stroke();
+      } else {
+        star(w / 2 - 2);
+        g.lineWidth = 4;
+        g.beginPath();
+        g.moveTo(cx - w / 2 - 18, cy + 8);
+        g.quadraticCurveTo(cx, cy - 30, cx + w / 2 + 18, cy + 8);
+        g.stroke();
+        g.beginPath();
+        g.moveTo(cx - w / 2 - 18, cy + 8); g.lineTo(cx - w / 2 - 26, cy + 18);
+        g.moveTo(cx + w / 2 + 18, cy + 8); g.lineTo(cx + w / 2 + 26, cy + 18);
+        g.lineWidth = 3; g.stroke();
+      }
+      g.restore();
+    }
+
+    const rankTexCache = new Map();
+    function rankBadgeTexture(l) {
+      if (rankTexCache.has(l)) return rankTexCache.get(l);
+      const c = document.createElement("canvas"); c.width = 256; c.height = 112;
+      const g = c.getContext("2d");
+      const col = rankColorCss(l);
+      g.fillStyle = "rgba(8,12,16,0.78)";
+      if (g.roundRect) { g.beginPath(); g.roundRect(6, 6, 244, 100, 16); g.fill(); }
+      else g.fillRect(6, 6, 244, 100);
+      g.strokeStyle = col; g.lineWidth = 4; g.strokeRect(8, 8, 240, 96);
+      drawInsignia(g, rankTier(l), 48, 50, 34, col);
+      g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillStyle = col;
+      g.font = "bold 38px system-ui, Tahoma, sans-serif";
+      g.fillText(String(l), 118, 48);
+      g.font = "20px system-ui, Tahoma, sans-serif";
+      g.fillStyle = "#dfe9f2";
+      g.fillText(rankName(l), 128, 88);
+      const tex = new THREE.CanvasTexture(c);
+      rankTexCache.set(l, tex);
+      return tex;
+    }
+    function refreshBadge(e) {
+      if (!e.mesh || e.badgeY === undefined) return;
+      if (!e.badge) {
+        e.badge = new THREE.Sprite(new THREE.SpriteMaterial({ map: rankBadgeTexture(e.lvl), transparent: true, depthWrite: false }));
+        const sc = e.badgeScale || 1;
+        e.badge.scale.set(5.2 * sc, 2.3 * sc, 1);
+        e.badge.position.set(0, e.badgeY, 0);
+        e.mesh.add(e.badge);
+      } else {
+        e.badge.material.map = rankBadgeTexture(e.lvl);
+        e.badge.material.needsUpdate = true;
+      }
+    }
+    // درجهٔ شروع از تجربهٔ تیپ (ذخیره‌شده) می‌آید: جانشین‌ها با کادر باتجربه وارد می‌شوند
+    function initVet(e, kind) {
+      e.kind = kind;
+      e.lvl = Math.max(1, Math.min(RANK_MAX, vetStore[kind] || 1));
+      e.xp = RANK_XP[e.lvl - 1];
+      return e;
+    }
+    function addXP(e, amount) {
+      if (!e || e.lvl === undefined || e.lvl >= RANK_MAX) return;
+      e.xp = (e.xp || 0) + amount;
+      const nl = rankOfXP(e.xp);
+      if (nl <= e.lvl) return;
+      e.lvl = nl;
+      if (e.kind && (vetStore[e.kind] || 1) < nl) { vetStore[e.kind] = nl; vetSave(); }
+      if (e.applyVet) e.applyVet();
+      refreshBadge(e);
+    }
+
     // ---------- Defense Units (Visible 8x8 Launcher & AA Gun) ----------
     const units = [];
     function createLauncherMesh() {
@@ -920,13 +1088,25 @@
       const hpBar = createHPBar(3.2);
       hpBar.position.set(0, type === "launcher" ? 4.4 : 3.2, 0);
       mesh.add(hpBar);
-      units.push({
+      const u = {
         type, mesh, hpBar,
         pos: mesh.position,
         hp: maxHp, maxHp,
         cooldown: Math.random() * 1.2,
-        yaw: 0
-      });
+        // برد مؤثر درگیری: ۲×۲۳ میلی‌متری تا ~۳۴۰ واحد (حدود ۳.۵ کیلومتر مقیاس بازی)
+        range: type === "launcher" ? 240 : 340,
+        yaw: 0, pitch: 0
+      };
+      initVet(u, type === "launcher" ? "launcher" : "aa");
+      u.applyVet = () => {
+        const v = vetStats(u.lvl);
+        u.dispMul = v.disp; u.rateMul = v.rate; u.trackMul = v.track; u.aimErr = v.aim;
+        u.range = type === "launcher" ? 240 : v.range;
+      };
+      u.applyVet();
+      u.badgeY = type === "launcher" ? 6.2 : 4.8;
+      refreshBadge(u);
+      units.push(u);
     }
     addUnit("launcher", 0, 0);
     addUnit("aa", 22, -14);
@@ -1283,12 +1463,18 @@
       hpBar.position.set(0, 3.5, 0);
       mesh.add(hpBar);
       scene.add(mesh);
-      tanks.push({
+      const tk = {
         mesh, hpBar, pos: mesh.position, vel: new THREE.Vector3(),
         hp: iraqi ? 110 : 24, maxHp: iraqi ? 110 : 24, hullYaw: 0, turretYaw: 0, iraqi,
         cooldown: 1 + Math.random() * 2, dead: false,
         formX: x, rank: 0, assault: iraqi, moving: 0
-      });
+      };
+      initVet(tk, iraqi ? "tank_ir" : "tank");
+      tk.applyVet = () => { const v = vetStats(tk.lvl); tk.spreadMul = v.aim; tk.rateMul = v.rate; };
+      tk.applyVet();
+      tk.badgeY = 5.0; tk.badgeScale = 0.9;
+      refreshBadge(tk);
+      tanks.push(tk);
     }
 
     // ---------- Field latrines (soldiers answer nature's call) ----------
@@ -1500,11 +1686,17 @@
       mesh.add(hpBar);
       scene.add(mesh);
       const hp0 = slot ? 18 : 4;
-      soldiers.push({
+      const sd = {
         mesh, hpBar, pos: mesh.position, hp: hp0, maxHp: hp0, cooldown: 1.2, walk: 0, slot, atSlot: !slot,
         act: "guard", actT: 2 + Math.random() * 6, goal: null, after: null, latIdx: -1,
         phase: Math.random() * 6.28, cig: null, chatWith: null, baseY: undefined
-      });
+      };
+      initVet(sd, "soldier");
+      sd.applyVet = () => { const v = vetStats(sd.lvl); sd.aimErr = v.aim; sd.rateMul = v.rate; };
+      sd.applyVet();
+      sd.badgeY = 2.7; sd.badgeScale = 0.62;
+      refreshBadge(sd);
+      soldiers.push(sd);
     }
 
     function damageTank(t, amount) {
@@ -1560,14 +1752,14 @@
       mesh.position.copy(start); scene.add(mesh);
       const aim = target.clone();
       const shotDist = start.distanceTo(aim);
-      const spread = (kind === "s" ? 3.4 : kind === "b" ? 4.2 : 3.6) * (0.5 + shotDist / 110);
+      const spread = (kind === "s" ? 3.4 : kind === "b" ? 4.2 : 3.6) * (0.5 + shotDist / 110) * (t.spreadMul || 1);
       aim.x += (Math.random() - 0.5) * spread;
       aim.z += (Math.random() - 0.5) * spread;
       aim.y += (Math.random() - 0.5) * 1.7;
       const dir = aim.sub(start).normalize();
       shells.push({
         mesh, pos: start, vel: dir.multiplyScalar(95), kind, age: 0,
-        dmg: kind === "b" ? 10 : kind === "p" ? 30 : 8
+        dmg: kind === "b" ? 10 : kind === "p" ? 30 : 8, owner: t
       });
       spawnParticle(start.clone(), new THREE.Vector3(0, 1.2, 0), 0xffd08a, 1.1, 0.25, 3, 0.9);
       playNoise(0.35, 420, 90, Math.max(0.04, 0.45 - camera.position.distanceTo(start) / 320));
@@ -1578,10 +1770,10 @@
       const mesh = new THREE.Mesh(rocketGeo, rocketMat);
       mesh.position.copy(start); scene.add(mesh);
       const wild = Math.random() < 0.3;
-      const off = wild ? 6 + Math.random() * 6 : 1.1 + Math.random() * 1.6;
+      const off = (wild ? 6 + Math.random() * 6 : 1.1 + Math.random() * 1.6) * (s.aimErr || 1);
       const aim = tank.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2 * off, 1.2 + (Math.random() - 0.5) * 1.3, (Math.random() - 0.5) * 2 * off));
       const dir = aim.sub(start).normalize();
-      rockets.push({ mesh, pos: start, vel: dir.multiplyScalar(55), target: wild ? null : tank, tank, dmg: 5, age: 0, st: 0, aim });
+      rockets.push({ mesh, pos: start, vel: dir.multiplyScalar(55), target: wild ? null : tank, tank, dmg: 5, age: 0, st: 0, aim, owner: s });
       spawnParticle(start.clone(), new THREE.Vector3(0, 1, 0), 0xd8dce0, 0.8, 0.5, 2.5, 0.8);
       playNoise(0.4, 300, 80, Math.max(0.03, 0.35 - camera.position.distanceTo(start) / 320));
     }
@@ -2380,7 +2572,7 @@
       const hpBar = createHPBar(5.5);
       hpBar.position.set(0, 3.2, 0);
       mesh.add(hpBar);
-      jets.push({
+      const j = {
         mesh, hpBar, pos: p,
         vel: new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(48),
         speed: 46 + Math.random() * 12,
@@ -2389,7 +2581,16 @@
         bank: 0, hp: 3, maxHp: 3, dying: false, st: 0, ct: 0,
         fireCd: 2 + Math.random() * 2,
         heavyCd: 16 + Math.random() * 10
-      });
+      };
+      initVet(j, "jet");
+      j.applyVet = () => {
+        const v = vetStats(j.lvl);
+        j.agiMul = v.agi; j.speedMul = v.speed; j.aimErr = v.aim;
+      };
+      j.applyVet();
+      j.badgeY = 4.6; j.badgeScale = 0.85;
+      refreshBadge(j);
+      jets.push(j);
     }
     for (let i = 0; i < 3; i++) spawnJet();
 
@@ -2414,19 +2615,55 @@
       mesh.position.copy(start); scene.add(mesh);
       const aim = target.pos.clone();
       if (blind) aim.add(new THREE.Vector3((Math.random() - 0.5) * 90, (Math.random() - 0.5) * 60, (Math.random() - 0.5) * 90));
+      else {
+        // خدمهٔ باتجربه خطای نشانه‌روی کمتری دارند
+        const e = 3.4 * (fromUnit.aimErr || 1);
+        aim.x += (Math.random() - 0.5) * 2 * e;
+        aim.y += (Math.random() - 0.5) * e;
+        aim.z += (Math.random() - 0.5) * 2 * e;
+      }
       const dir = new THREE.Vector3().subVectors(aim, start).normalize(); dir.y += 0.3; dir.normalize();
-      rockets.push({ mesh, pos: start, vel: dir.multiplyScalar(42), target, aim, blind, age: 0, st: 0 });
+      rockets.push({ mesh, pos: start, vel: dir.multiplyScalar(42), target, aim, blind, age: 0, st: 0, owner: fromUnit });
       playNoise(0.7, 240, 75, Math.max(0.05, 0.4 - camera.position.distanceTo(start) / 350));
+    }
+
+    // ---------- AA ballistics (realistic fire-control solution) ----------
+    const AA_SPEED = 185;        // سرعت دهانهٔ مؤثر گلوله (واحد/ثانیه)
+    const AA_GRAVITY = 9.8;      // افت گرانش روی مسیر گلوله
+    const AA_FUSE_R = 9;         // شعاع مؤثر فیوز مجاورتی (قطعات ترکش)
+    const AA_DISP = 0.021;       // پراکندگی واقعی توپ: خطای زاویه‌ای به نسبت برد
+    const AA_LIFE = 2.6;
+    const AA_LEAD_ITER = 3;
+
+    // حل تکراری نقطهٔ تلاقی: هدف در آینده کجاست و گلوله با چه زمانی به آن می‌رسد
+    function aaInterceptPoint(start, target) {
+      const aim = new THREE.Vector3();
+      let t = start.distanceTo(target.pos) / AA_SPEED;
+      for (let i = 0; i < AA_LEAD_ITER; i++) {
+        aim.copy(target.pos).addScaledVector(target.vel, t);
+        aim.y += 0.5 * AA_GRAVITY * t * t;          // جبران افت گلوله
+        t = start.distanceTo(aim) / AA_SPEED;
+      }
+      return aim;
     }
 
     function fireAABullet(fromUnit, target, blind = false) {
       const mesh = new THREE.Mesh(tracerGeo, aaMat);
       const start = fromUnit.pos.clone().add(new THREE.Vector3(0, 1.8, 0));
       mesh.position.copy(start); scene.add(mesh);
-      const lead = target.pos.clone().addScaledVector(target.vel, start.distanceTo(target.pos) / 145);
-      if (blind) lead.add(new THREE.Vector3((Math.random() - 0.5) * 120, (Math.random() - 0.5) * 90, (Math.random() - 0.5) * 120));
-      const vel = lead.sub(start).normalize().multiplyScalar(145);
-      bullets.push({ mesh, pos: start, vel, friendly: true, age: 0 });
+      const lead = aaInterceptPoint(start, target);
+      const dist = start.distanceTo(lead);
+      if (blind) {
+        lead.add(new THREE.Vector3((Math.random() - 0.5) * 120, (Math.random() - 0.5) * 90, (Math.random() - 0.5) * 120));
+      } else {
+        // پراکندگی سلاح: خطای تصادفی تقریباً متناسب با برد
+        const spread = AA_DISP * (fromUnit.dispMul || 1) * dist;
+        lead.x += (Math.random() + Math.random() + Math.random() - 1.5) * spread;
+        lead.y += (Math.random() + Math.random() + Math.random() - 1.5) * spread;
+        lead.z += (Math.random() + Math.random() + Math.random() - 1.5) * spread;
+      }
+      const vel = lead.sub(start).normalize().multiplyScalar(AA_SPEED);
+      bullets.push({ mesh, pos: start, vel, friendly: true, age: 0, maxLife: blind ? 3.2 : AA_LIFE, owner: fromUnit });
       playNoise(0.12, 900, 300, Math.max(0.02, 0.2 - camera.position.distanceTo(start) / 300));
     }
 
@@ -2435,8 +2672,13 @@
       mesh.scale.setScalar(1.6);
       const start = jet.pos.clone().add(new THREE.Vector3(0, -1, 0));
       mesh.position.copy(start); scene.add(mesh);
-      const vel = targetPos.clone().sub(start).normalize().multiplyScalar(78);
-      bullets.push({ mesh, pos: start, vel, friendly: false, age: 0 });
+      const aim = targetPos.clone();
+      const e = 3.4 * (jet.aimErr || 1);
+      aim.x += (Math.random() - 0.5) * 2 * e;
+      aim.y += (Math.random() - 0.5) * 2 * e;
+      aim.z += (Math.random() - 0.5) * 2 * e;
+      const vel = aim.sub(start).normalize().multiplyScalar(78);
+      bullets.push({ mesh, pos: start, vel, friendly: false, age: 0, owner: jet });
     }
 
     // ---------- Forbidden Heavy Missile (banned weapon) ----------
@@ -2717,6 +2959,9 @@
     const elJets = document.getElementById("rc-jets");
     const elKills = document.getElementById("rc-kills");
     const elUnits = document.getElementById("rc-units");
+    const elRank = document.getElementById("rc-rank");
+    const elRankFoe = document.getElementById("rc-rank-foe");
+    let lastBestOwn = 0, lastBestFoe = 0;
     const elThreat = document.getElementById("rc-threat");
     const elNext = document.getElementById("rc-next");
     const elWarn = document.getElementById("missile-warn");
@@ -2974,12 +3219,12 @@
             u.cooldown -= dt;
             if (u.cooldown <= 0) {
               if (u.type === "launcher") { fireRocket(u, nearest); u.cooldown = 3.2 + Math.random(); }
-              else if (minD < 240) { fireAABullet(u, nearest); u.cooldown = 0.25; }
+              else if (minD < u.range) { fireAABullet(u, nearest); u.cooldown = 0.25; }
             }
           } else {
             u.yaw += dt * 0.45;
             u.cooldown -= dt;
-            if (u.cooldown <= 0 && minD < 260) {
+            if (u.cooldown <= 0 && minD < u.range) {
               if (u.type === "launcher") { fireRocket(u, nearest, true); u.cooldown = 5.5 + Math.random() * 3; }
               else { fireAABullet(u, nearest, true); u.cooldown = 0.9 + Math.random() * 0.6; }
             }
@@ -3159,14 +3404,14 @@
         let hit = false;
         if (sh.kind === "s") {
           for (let k = soldiers.length - 1; k >= 0; k--) {
-            if (soldiers[k].pos.distanceTo(sh.pos) < 2.8) { damageSoldier(soldiers[k], sh.dmg); hit = true; break; }
+            if (soldiers[k].pos.distanceTo(sh.pos) < 2.8) { damageSoldier(soldiers[k], sh.dmg); addXP(sh.owner, 4); hit = true; break; }
           }
         } else if (sh.kind === "b") {
           if (Math.hypot(sh.pos.x - baseObj.pos.x, sh.pos.z - baseObj.pos.z) < 7 && sh.pos.y < baseObj.pos.y + 8) {
-            damageBase(sh.dmg); hit = true;
+            damageBase(sh.dmg); addXP(sh.owner, 3); hit = true;
           }
         } else if (!playerDead && sh.pos.distanceTo(playerPos) < 3) {
-          damagePlayer(sh.dmg); hit = true;
+          damagePlayer(sh.dmg); addXP(sh.owner, 3); hit = true;
         }
         const groundY = getTerrainHeight(sh.pos.x, sh.pos.z);
         if (hit || sh.age > 4 || sh.pos.y <= groundY) {
@@ -3235,7 +3480,7 @@
           const tAlt = 165 + Math.sin(now * 0.0005 + i * 1.7) * 55 + (threatLevel - 1) * 8;
           des.y = THREE.MathUtils.clamp((tAlt - j.pos.y) * 0.02, -0.3, 0.3);
           des.normalize();
-          j.vel.normalize().lerp(des, dt * 1.4).normalize().multiplyScalar(j.speed * threatMul());
+          j.vel.normalize().lerp(des, dt * 1.4 * (j.agiMul || 1)).normalize().multiplyScalar(j.speed * threatMul() * (j.speedMul || 1));
           j.pos.addScaledVector(j.vel, dt);
           // sloped walls are solid: a jet can never slip through them
           const wall = innerHalfAt(j.pos.y) - 12;
@@ -3284,6 +3529,28 @@
       }
       elJets.textContent = String(jets.filter((j) => !j.dying).length);
 
+      let bestOwn = 1, bestFoe = 1;
+      for (const u of units) if ((u.lvl || 1) > bestOwn) bestOwn = u.lvl;
+      for (const sd of soldiers) if ((sd.lvl || 1) > bestOwn) bestOwn = sd.lvl;
+      for (const j of jets) if ((j.lvl || 1) > bestFoe) bestFoe = j.lvl;
+      for (const tk of tanks) if (tk.iraqi && (tk.lvl || 1) > bestFoe) bestFoe = tk.lvl;
+      if (bestOwn !== lastBestOwn) {
+        lastBestOwn = bestOwn;
+        if (elRank) {
+          elRank.textContent = String(bestOwn);
+          elRank.title = rankName(bestOwn) + " — درجهٔ " + bestOwn + " از " + RANK_MAX;
+          elRank.style.color = rankColorCss(bestOwn);
+        }
+      }
+      if (bestFoe !== lastBestFoe) {
+        lastBestFoe = bestFoe;
+        if (elRankFoe) {
+          elRankFoe.textContent = String(bestFoe);
+          elRankFoe.title = rankName(bestFoe) + " — درجهٔ " + bestFoe + " از " + RANK_MAX;
+          elRankFoe.style.color = rankColorCss(bestFoe);
+        }
+      }
+
       // Threat escalation every minute
       threatTimer += dt;
       if (threatTimer >= THREAT_INTERVAL) {
@@ -3311,11 +3578,16 @@
         let hit = false;
         for (const j of jets) {
           if (!j.dying && r.pos.distanceTo(j.pos) < 8) {
-            j.hp -= 2; spawnExplosion(r.pos.clone(), 1.1); if (j.hp <= 0) j.dying = true; hit = true; break;
+            j.hp -= 2; addXP(r.owner, 2);
+            spawnExplosion(r.pos.clone(), 1.1);
+            if (j.hp <= 0) { j.dying = true; addXP(r.owner, 40); }
+            hit = true; break;
           }
         }
         if (!hit && r.tank && !r.tank.dead && r.pos.distanceTo(r.tank.pos) < 6) {
           damageTank(r.tank, r.dmg || 4);
+          addXP(r.owner, 3);
+          if (r.tank.dead) addXP(r.owner, 40);
           spawnExplosion(r.pos.clone(), 1.3);
           hit = true;
         }
@@ -3331,12 +3603,21 @@
       // Update Bullets (AA & Jet shots)
       for (let i = bullets.length - 1; i >= 0; i--) {
         const b = bullets[i]; b.age += dt;
+        if (b.friendly) b.vel.y -= AA_GRAVITY * dt;   // مسیر بالستیک واقعی
         b.pos.addScaledVector(b.vel, dt); b.mesh.position.copy(b.pos);
         let hit = false;
         if (b.friendly) {
           for (const j of jets) {
-            if (!j.dying && b.pos.distanceTo(j.pos) < 6) {
-              j.hp -= 0.45; spawnExplosion(b.pos.clone(), 0.5); if (j.hp <= 0) j.dying = true; hit = true; break;
+            if (j.dying) continue;
+            const d = b.pos.distanceTo(j.pos);
+            if (d < AA_FUSE_R) {
+              // فیوز مجاورتی: آسیب متناسب با نزدیکی انفجار به هدف
+              const dmg = 0.62 * (1 - 0.55 * (d / AA_FUSE_R));
+              j.hp -= dmg;
+              addXP(b.owner, 3);
+              spawnExplosion(b.pos.clone(), 0.5);
+              if (j.hp <= 0) { j.dying = true; addXP(b.owner, 40); }
+              hit = true; break;
             }
           }
           if (!hit) {
@@ -3361,8 +3642,8 @@
         } else {
           for (let uIdx = units.length - 1; uIdx >= 0; uIdx--) {
             if (b.pos.distanceTo(units[uIdx].pos) < 3.5) {
-              units[uIdx].hp -= 1; spawnExplosion(b.pos.clone(), 0.8);
-              if (units[uIdx].hp <= 0) { scene.remove(units[uIdx].mesh); units.splice(uIdx, 1); }
+              units[uIdx].hp -= 1; addXP(b.owner, 3); spawnExplosion(b.pos.clone(), 0.8);
+              if (units[uIdx].hp <= 0) { addXP(b.owner, 40); scene.remove(units[uIdx].mesh); units.splice(uIdx, 1); }
               hit = true; break;
             }
           }
@@ -3401,10 +3682,11 @@
           if (!hit && !playerDead && b.pos.distanceTo(playerPos) < 2.8) {
             spawnExplosion(b.pos.clone(), 0.6);
             damagePlayer(9);
+            addXP(b.owner, 2);
             hit = true;
           }
         }
-        if (hit || b.age > 3.5 || b.pos.y <= getTerrainHeight(b.pos.x, b.pos.z)) {
+        if (hit || b.age > (b.maxLife || 3.5) || b.pos.y <= getTerrainHeight(b.pos.x, b.pos.z)) {
           if (!hit && !b.friendly && b.pos.y <= getTerrainHeight(b.pos.x, b.pos.z)) {
             createCrater(b.pos.x, b.pos.z, 2.5, 0.8);
             spawnExplosion(b.pos.clone(), 0.6);
@@ -3838,6 +4120,11 @@
       mesh.position.copy(s.pos);
       mesh.rotation.y = s.yaw;
       lbPoseCrouch(s, 0);
+      initVet(s, "lb");
+      s.applyVet = () => { s.accMul = 1 + Math.min(0.28, 0.0056 * (s.lvl - 1)); };
+      s.applyVet();
+      s.badgeY = 2.75; s.badgeScale = 0.6;
+      refreshBadge(s);
       lbUnits.push(s);
       return s;
     }
@@ -3988,7 +4275,7 @@
       const tgtPos = isPlayer ? playerPos : tgt.pos;
       const d = from.distanceTo(tgtPos);
       const base = lbSettings.accuracy;
-      const skill = 0.7 + s.p.accuracy * 0.6;
+      const skill = (0.7 + s.p.accuracy * 0.6) * (s.accMul || 1);
       const range = lbClamp(1.18 - d / 150, 0.32, 1.12);
       const sup = 1 - Math.min(0.62, s.suppress * 0.34);
       const inj = lbArmFactor(s);
@@ -4002,10 +4289,13 @@
         lbSpawnTracer(from, to, s.side);
         if (isPlayer) {
           damagePlayer(11 * lbSettings.injury * lbRand(0.7, 1.3));
+          addXP(s, 2);
           spawnParticle(to, new THREE.Vector3(0, 0.6, 0), 0x8a1c1c, 0.3, 0.5, 2.2, 0.6);
         } else {
           lbWound(tgt, lbPickPart(), 8 * lbSettings.injury * lbRand(0.75, 1.25));
           s.kills++;
+          addXP(s, 3);
+          if (!tgt.alive || tgt.downed) addXP(s, 25);
         }
       } else {
         // گلوله به دیوار کیسه شنی یا زمین می‌خورد
@@ -5458,6 +5748,29 @@
       b.addEventListener("click", () => startMode(b.dataset.mode));
     }
     document.getElementById("rc-home").addEventListener("click", openMenu);
+
+    // ---------- جدول درجه‌ها ----------
+    const rankModal = document.getElementById("rank-modal");
+    const rankGridBody = document.getElementById("rank-grid-body");
+    if (rankGridBody) {
+      let html = "";
+      for (let tier = 0; tier < 5; tier++) {
+        html += '<div class="rm-tier">ردهٔ ' + RANK_TIER_NAME[tier] +
+          " — درجهٔ " + (tier * 10 + 1) + " تا " + (tier * 10 + 10) + "</div>";
+        html += '<div class="rm-grid">';
+        for (let i = tier * 10; i < tier * 10 + 10; i++) {
+          html += '<div class="rm-item"><span class="rm-dot" style="background:' + rankColorCss(i + 1) + '"></span>' +
+            '<span class="rm-lvl" style="color:' + rankColorCss(i + 1) + '">' + (i + 1) + "</span><span>" + RANK_NAMES[i] + "</span></div>";
+        }
+        html += "</div>";
+      }
+      rankGridBody.innerHTML = html;
+    }
+    const btnRanks = document.getElementById("rc-ranks");
+    if (btnRanks && rankModal) btnRanks.addEventListener("click", () => rankModal.classList.toggle("show"));
+    const rmClose = document.getElementById("rm-close");
+    if (rmClose && rankModal) rmClose.addEventListener("click", () => rankModal.classList.remove("show"));
+    if (rankModal) rankModal.addEventListener("click", (e) => { if (e.target === rankModal) rankModal.classList.remove("show"); });
 
     const urlMode = new URLSearchParams(location.search).get("mode");
     if (urlMode === "air" || urlMode === "tank" || urlMode === "battle") {
