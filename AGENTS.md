@@ -3647,3 +3647,11 @@ PUT  /repos/{repo}/contents/{path}                → base64 از FileReader
 - `lbBaseDoctors(side)`: ۲ پزشک ثابت در `(±2.1, -0.4)` داخل چادر، `lbAddSoft({kind:"medic", team:null, base:true})`، جان ۶۰، کشته‌شدنی؛ انیمیشن کار در `lbAiStep`.
 - تریاژ: در `lbUpdateStretchers` شاخهٔ `back`، اگر `!t.alive` بیمار روی برانکارد کنار در رها می‌شود (`state:"dead"`) و به تخت نمی‌رود.
 - مهره‌های دو‌بعدی: `depthTest:false` + `g.renderOrder=20` تا سقف چادر پزشک‌ها را نپوشاند.
+
+## نسخهٔ v3.8 (شاخهٔ `feat/pose-studio`) — استودیوی پوز سرباز
+- کلید `P` یا دکمهٔ شناور `#pose-open` (🎛) → `lbPoseToggle()`؛ در حالت باز `body.pose-open` و `dt=0` (نبرد pause) و رندر روی `poseScene/poseCam`.
+- `lbApplyPose(mesh, p)` همان ۱۵ فیلد درجه‌ای را روی رگ بازی می‌نشاند: `hipL/hipR`, `kneeL/kneeR`, `chest`, `lean`, `twist`, `shoulderL/shoulderR`, `elbowL/elbowR`, `headPitch`, `headYaw`, `rifle`, `drop`.
+- `poseBook = { dir, poses[8] }` با ۸ جهت (هر ۴۵°)، `POSE_PRESETS` هشت‌تایی، `lbPoseExport/lbPoseImport` با ساختار `{version, kind:"pose-book", dirs:{...}, active}` و ذخیره در `localStorage["pd_pose_book_v1"]`.
+- زمین‌گیری خودکار: `lbPoseGround()` با `Box3.setFromObject` + `updateMatrixWorld(true)` و آفست پایدار `poseGroundOff` (وگرنه پوز خمیده شناور می‌ماند).
+- `lbPoseOverride` (دکمهٔ «اعمال روی سربازها») داخل `lbPoseCrouch` + `lbSnapFeet` اعمال می‌شود؛ آزمایشی است و با کلیک دوم برداشته می‌شود.
+- دوربین استودیو: درگ = چرخش، wheel = زوم، `setViewOffset` برای اینکه سرباز کنار پنل دیده شود؛ دکمهٔ ▾ پنل را جمع می‌کند.
