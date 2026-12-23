@@ -301,7 +301,7 @@
 </style>
 </head>
 <body>
-  <div id="hint">جوستیک چپ: حرکت<br>لمس صفحه: چرخش دوربین<br>در حالت ادیتور: لمس زمین = ساخت<br>سالن شیب‌دار ۴۰۰×۴۰۰ — سقف ۵۰۰ متر<br>⛶ تمام صفحه (F) | ⌄ جمع پنل (H) | 🌙 شب/روز (N)<br>جنگنده‌ها: اول پدافند، بعد تاکسی، آخر تو<br>💥 شلیک: دکمه قرمز یا Space — آرپی‌جی از جعبه مهمات، رگبار از سنگر</div>
+  <div id="hint">جوستیک چپ: حرکت<br>لمس صفحه: چرخش دوربین<br>در حالت ادیتور: لمس زمین = ساخت<br>سالن شیب‌دار ۴۰۰×۴۰۰ — سقف ۵۰۰ متر<br>⛶ تمام صفحه (F) | ⌄ جمع پنل (H) | 🌙 شب/روز (N) | 🔄 جبهه (F2)<br>جنگنده‌ها: اول پدافند، بعد تاکسی، آخر تو<br>💥 شلیک: دکمه قرمز یا Space — آرپی‌جی از جعبه مهمات، رگبار از سنگر</div>
 
   <div id="hurt"></div>
 
@@ -418,6 +418,7 @@
       </div>
       <div class="rc-btns">
         <button id="rc-night" class="rc-btn" style="grid-column: span 2;">🌙 تم شب: خاموش</button>
+        <button id="rc-side" class="rc-btn" style="grid-column: span 2;">🔄 جبهه: پدافند (ف۲)</button>
         <button id="rc-goto" class="rc-btn">📍 موشک‌انداز</button>
         <button id="rc-taxi" class="rc-btn">🚕 تاکسی</button>
         <button id="rc-editor" class="rc-btn" style="grid-column: span 2;">🛠️ ادیتور نقشه: خاموش</button>
@@ -1033,6 +1034,43 @@
         e.badge.material.needsUpdate = true;
       }
     }
+    let playerSide = "def";   // "def" = جبههٔ پدافند خودی، "atk" = جبههٔ مهاجم (سمت دشمن)
+
+    function isAirEntity(e) { return e.kind === "jet" || e.kind === "drone" || e.kind === "heli"; }
+
+    // نیروهای هم‌جبهه با بازیکن؛ فقط این‌ها از تعمیر میدانی بهره می‌برند
+    function isAlly(e) {
+      if (!e) return false;
+      if (e.side === "ally") return playerSide === "def";
+      if (e.side === "enemy") return playerSide === "atk";
+      if (isAirEntity(e)) return playerSide === "atk";
+      return playerSide === "def" ? !e.iraqi : !!e.iraqi;
+    }
+
+    // ارتقا جان را با «آب‌بندی» پر نمی‌کند: خدمه ۲.۴ ثانیه تعمیر میدانی می‌کند و
+    // در این مدت شلیک نمی‌کند؛ حداکثر نیمی از آسیب ترمیم می‌شود.
+    const FIELD_REPAIR_TIME = 2.4;
+    const FIELD_REPAIR_FRACTION = 0.5;
+    function startFieldRepair(e) {
+      if (!e || e.repairT > 0) return;
+      e.repairT = FIELD_REPAIR_TIME;
+      e.repairRate = (e.maxHp * FIELD_REPAIR_FRACTION) / FIELD_REPAIR_TIME;
+      showToast("🔧 ارتقا به «" + rankName(e.lvl) + "» — خدمه تعمیر میدانی می‌کند");
+    }
+    function tickFieldRepairs(dt) {
+      for (const list of [units, soldiers, tanks, jets]) {
+        for (const e of list) {
+          if (!(e.repairT > 0)) continue;
+          if (e.dead || e.dying) { e.repairT = 0; continue; }
+          e.repairT = Math.max(0, e.repairT - dt);
+          e.hp = Math.min(e.maxHp, e.hp + e.repairRate * dt);
+          if (Math.random() < dt * 9) {
+            spawnParticle(e.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.2, 1.3, (Math.random() - 0.5) * 1.2)), new THREE.Vector3(0, 1.5, 0), 0xffd166, 0.4, 1.1, 2.2, 0.4);
+          }
+        }
+      }
+    }
+
     function initVet(e, kind) {
       e.kind = kind;
       e.lvl = 1;
@@ -1047,6 +1085,7 @@
       e.lvl = nl;
       if (e.applyVet) e.applyVet();
       refreshBadge(e);
+      if (e.maxHp && e.hp < e.maxHp && isAlly(e)) startFieldRepair(e);
     }
 
     // ---------- Defense Units (Visible 8x8 Launcher & AA Gun) ----------
@@ -1211,6 +1250,16 @@
       refreshBadge(u);
       units.push(u);
       return u;
+    }
+
+    function damageDefenseUnit(u, amount) {
+      if (!u) return;
+      u.hp -= amount;
+      if (u.hp > 0) return;
+      spawnExplosion(u.pos.clone().add(new THREE.Vector3(0, 1.4, 0)), 1.7);
+      scene.remove(u.mesh);
+      const idx = units.indexOf(u);
+      if (idx !== -1) units.splice(idx, 1);
     }
 
     // رادار رهگیری: دقت و برد توپ‌های نزدیک را واقعاً بالا می‌برد (بدون شلیک)
@@ -2712,6 +2761,7 @@
         if (d < bestD) { bestD = d; best = t.mesh.position; }
       }
       if (best) return best;
+      if (playerSide === "atk") return null;   // در جبههٔ مهاجم، هواگردها هم‌پیمان بازیکن‌اند
       return playerDead ? null : playerPos;
     }
     // shared assets so respawned jets don't allocate new GPU buffers
@@ -2893,7 +2943,7 @@
       j.ct -= dt;
       if (j.ct <= 0) { j.ct = 0.5; spawnParticle(j.pos.clone(), new THREE.Vector3(0, -0.2, 0), 0x2a3036, 0.3, 1.0, 2.0, 0.3); }
       j.fireCd -= dt;
-      if (j.fireCd <= 0) {
+      if (j.fireCd <= 0 && !(j.repairT > 0)) {
         const tPos = pickJetTarget(j);
         if (tPos && j.pos.distanceTo(tPos) < (j.kind === "heli" ? 185 : 130)) {
           fireJetShot(j, tPos);
@@ -2959,7 +3009,7 @@
       return aim;
     }
 
-    function fireAABullet(fromUnit, target, blind = false) {
+    function fireAABullet(fromUnit, target, blind = false, vsGround = false) {
       const mesh = new THREE.Mesh(tracerGeo, aaMat);
       const start = fromUnit.pos.clone().add(new THREE.Vector3(0, 1.8, 0));
       mesh.position.copy(start); scene.add(mesh);
@@ -2975,7 +3025,7 @@
         lead.z += (Math.random() + Math.random() + Math.random() - 1.5) * spread;
       }
       const vel = lead.sub(start).normalize().multiplyScalar(AA_SPEED);
-      bullets.push({ mesh, pos: start, vel, friendly: true, age: 0, maxLife: blind ? 3.2 : AA_LIFE, owner: fromUnit, radar: blind ? null : fromUnit.radarUnit });
+      bullets.push({ mesh, pos: start, vel, friendly: true, age: 0, maxLife: blind ? 3.2 : AA_LIFE, owner: fromUnit, radar: blind ? null : fromUnit.radarUnit, vsGround });
       playNoise(0.12, 900, 300, Math.max(0.02, 0.2 - camera.position.distanceTo(start) / 300));
     }
 
@@ -3141,6 +3191,7 @@
 
     // ---------- Player Health & Death ----------
     const playerMaxHP = 100;
+    const playerContact = { pos: playerPos, vel: new THREE.Vector3(0, 0, 0) };
     let playerHP = playerMaxHP, playerDead = false, hurt = 0, invuln = 0;
     const elHp = document.getElementById("rc-hp");
     const elHpFill = document.getElementById("rc-hpfill");
@@ -3172,6 +3223,7 @@
     function damagePlayer(amount, pierce = false) {
       if (playerDead || invuln > 0) return;
       let mul = pierce ? 1 : coverFactor();
+      if (playerSide === "atk" && !pierce) mul = Math.min(mul, 0.45);
       if (battleMode && !pierce) mul = Math.min(mul, lbPlayerCover());
       playerHP = Math.max(0, playerHP - amount * mul);
       hurt = Math.min(1, hurt + 0.35 + 0.4 * mul);
@@ -3370,6 +3422,26 @@
     }
     btnNight.addEventListener("click", () => setNight(!nightMode));
 
+    const btnSide = document.getElementById("rc-side");
+    function setSide(next) {
+      if (next === playerSide) return;
+      playerSide = next;
+      const atk = next === "atk";
+      btnSide.textContent = atk ? "🔄 جبهه: مهاجم (F2)" : "🔄 جبهه: پدافند (F2)";
+      btnSide.classList.toggle("active", atk);
+      document.body.classList.toggle("side-atk", atk);
+      lastBestOwn = lastBestFoe = 0;
+      if (playerDead) respawnPlayer();
+      if (atk) {
+        elStatus.textContent = "تو مهاجمی";
+        elStatus.style.color = "#ff7b7b";
+        showToast("🔄 جبهه عوض شد: مهاجم — پدافند و پایگاه حالا دشمن تو هستند و هواگردها هم‌پیمان");
+      } else {
+        showToast("🔄 جبهه عوض شد: پدافند — دوباره از پایگاه دفاع می‌کنی");
+      }
+    }
+    btnSide.addEventListener("click", () => setSide(playerSide === "def" ? "atk" : "def"));
+
     // ---------- Fullscreen & Collapsible Panels ----------
     const store = {
       get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -3437,6 +3509,7 @@
       if (k === "f") toggleFullscreen();
       else if (k === "h") btnToggle.click();
       else if (k === "n") setNight(!nightMode);
+      else if (k === "f2") { e.preventDefault(); setSide(playerSide === "def" ? "atk" : "def"); }
       else if (k === " " || k === "enter") { e.preventDefault(); playerFire(); }
     });
     elFireBtn.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); playerFire(); });
@@ -3462,6 +3535,7 @@
       let dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000));
       if (menuOpen) dt = 0;
       lastT = now;
+      if (dt > 0) tickFieldRepairs(dt);
 
       if (invuln > 0) invuln = Math.max(0, invuln - dt);
       hurt = Math.max(0, hurt - dt * 1.5);
@@ -3584,11 +3658,18 @@
           if (u.mesh.userData.dish) u.mesh.userData.dish.rotation.y += dt * 1.6;
           continue;
         }
+        if (u.repairT > 0) { u.mesh.userData.turret.rotation.y = u.yaw; continue; }
         const rad = radarAssist(u);
         u.radarBoost = rad.boost; u.radarUnit = rad.unit;
         const rng = u.range * (1 + 0.14 * rad.boost);
         let nearest = null, minD = Infinity;
         for (const j of jets) { if (!j.dying) { const d = u.pos.distanceTo(j.pos); if (d < minD) { minD = d; nearest = j; } } }
+        let vsPlayer = false;
+        // توپ ضدهوایی با نشانه‌روی زمینی کند و کم‌برد است؛ موشک‌انداز و رادار اصلاً هدف زمینی نمی‌گیرند
+        if (playerSide === "atk" && !playerDead && u.type !== "launcher" && u.type !== "radar") {
+          const dp = u.pos.distanceTo(playerPos);
+          if (dp < minD && dp < 130) { minD = dp; nearest = playerContact; vsPlayer = true; }
+        }
         if (nearest) {
           const lit = isJetLit(nearest);
           let diff = Math.atan2(nearest.pos.x - u.pos.x, nearest.pos.z - u.pos.z) - u.yaw;
@@ -3608,9 +3689,9 @@
                 fireRocket(u, nearest);
                 u.cooldown = (3.2 + Math.random()) * (u.rateMul || 1);
               } else {
-                fireAABullet(u, nearest);
+                fireAABullet(u, nearest, false, vsPlayer);
                 // چهارلول ۱۴.۵mm نواخت بسیار بالا، نقطه‌زن کندتر، توپ ۲۳mm میانه
-                const rate = u.type === "quad" ? 0.115 : u.type === "point" ? 0.42 : 0.25;
+                const rate = vsPlayer ? 0.9 : u.type === "quad" ? 0.115 : u.type === "point" ? 0.42 : 0.25;
                 u.cooldown = rate * (u.rateMul || 1);
               }
             }
@@ -3620,7 +3701,7 @@
             if (u.cooldown <= 0 && minD < rng) {
               if (u.type === "launcher") { fireRocket(u, nearest, true); u.cooldown = 5.5 + Math.random() * 3; }
               else if (u.type === "quad") { fireAABullet(u, nearest, true); u.cooldown = 0.5 + Math.random() * 0.35; }
-              else { fireAABullet(u, nearest, true); u.cooldown = 0.9 + Math.random() * 0.6; }
+              else { fireAABullet(u, nearest, true, vsPlayer); u.cooldown = 0.9 + Math.random() * 0.6; }
             }
           }
           u.mesh.userData.turret.rotation.y = u.yaw;
@@ -3719,7 +3800,7 @@
           }
         }
         if (!fireTgt && !baseObj.dead) { fireTgt = baseObj.pos; fireKind = "b"; fireD = t.pos.distanceTo(baseObj.pos); }
-        if (!fireTgt && !playerDead) { fireTgt = playerPos; fireKind = "p"; fireD = t.pos.distanceTo(playerPos); }
+        if (!fireTgt && !playerDead && playerSide !== "atk") { fireTgt = playerPos; fireKind = "p"; fireD = t.pos.distanceTo(playerPos); }
         if (!fireTgt || (t.assault && t.startDelay > 0)) continue;
         const wantYaw = Math.atan2(fireTgt.x - t.pos.x, fireTgt.z - t.pos.z) - t.hullYaw;
         let dY = wantYaw - t.turretYaw;
@@ -3728,7 +3809,7 @@
         t.turretYaw += dY * Math.min(1, dt * 2.2);
         t.mesh.userData.turret.rotation.y = t.turretYaw;
         t.cooldown -= dt;
-        if (t.cooldown <= 0 && fireD < 150) { fireTankShell(t, fireTgt, fireKind); t.cooldown = 4.0 + Math.random() * 1.2; }
+        if (t.cooldown <= 0 && fireD < 150 && !(t.repairT > 0)) { fireTankShell(t, fireTgt, fireKind); t.cooldown = 4.0 + Math.random() * 1.2; }
       }
 
       const nowSec = performance.now() * 0.001;
@@ -3849,6 +3930,38 @@
             }
           }
         }
+        // جبههٔ مهاجم: آتش بازیکن روی پدافند، سنگر، سرباز مدافع و پایگاه اثر می‌گذارد
+        if (!hit && playerSide === "atk") {
+          for (let k = units.length - 1; k >= 0; k--) {
+            if (pr.pos.distanceTo(units[k].pos) < 6) {
+              damageDefenseUnit(units[k], pr.dmg * 2.2);
+              spawnExplosion(pr.pos.clone(), 1.3); hit = true; break;
+            }
+          }
+          if (!hit) {
+            for (let k = soldiers.length - 1; k >= 0; k--) {
+              if (pr.pos.distanceTo(soldiers[k].pos) < 6) {
+                damageSoldier(soldiers[k], pr.dmg * 3);
+                spawnExplosion(pr.pos.clone(), 1.2); hit = true; break;
+              }
+            }
+          }
+          if (!hit) {
+            for (let k = bunkers.length - 1; k >= 0; k--) {
+              const bk = bunkers[k];
+              if (Math.hypot(pr.pos.x - bk.pos.x, pr.pos.z - bk.pos.z) < bk.r + 1.2 && pr.pos.y - getTerrainHeight(pr.pos.x, pr.pos.z) < 3.5) {
+                bk.hp -= pr.dmg * 2.4;
+                spawnParticle(pr.pos.clone(), new THREE.Vector3(0, 2, 0), 0xcbbd93, 0.6, 0.6, 2, 0.85);
+                if (bk.hp <= 0) { scene.remove(bk.mesh); bunkers.splice(k, 1); }
+                hit = true; break;
+              }
+            }
+          }
+          if (!hit && !baseObj.dead && pr.pos.distanceTo(baseObj.pos) < 9) {
+            damageBase(7);
+            spawnExplosion(pr.pos.clone(), 1.6); hit = true;
+          }
+        }
         const prGround = getTerrainHeight(pr.pos.x, pr.pos.z);
         if (hit || pr.age > 4 || pr.pos.y <= prGround) {
           if (!hit && pr.pos.y <= prGround) { createCrater(pr.pos.x, pr.pos.z, 3.4, 1.0); spawnExplosion(pr.pos.clone(), 0.9); }
@@ -3856,7 +3969,8 @@
         }
       }
       elUnits.textContent = String(units.length);
-      elStatus.textContent = baseObj.dead ? "پایگاه سقوط کرد"
+      elStatus.textContent = baseObj.dead ? (playerSide === "atk" ? "پایگاه سقوط کرد — پیروزی مهاجم" : "پایگاه سقوط کرد")
+        : playerSide === "atk" ? "تو مهاجمی"
         : groundPhase ? "نبرد زمینی" : units.length > 0 ? "در حال دفاع" : "بدون پدافند!";
       elStatus.style.color = baseObj.dead ? "#ff7b7b" : groundPhase ? "#ffb066" : units.length > 0 ? "#7fd4ff" : "#ff7b7b";
 
@@ -3889,7 +4003,7 @@
           j.ct -= dt; if (j.ct <= 0) { j.ct = 0.08; spawnParticle(j.pos.clone(), new THREE.Vector3(0,0.2,0), 0xdce8f0, 0.35, 1.3, 2.0, 0.25); }
 
           j.fireCd -= dt;
-          if (j.fireCd <= 0) {
+          if (j.fireCd <= 0 && !(j.repairT > 0)) {
             const tPos = pickJetTarget(j);
             if (tPos && j.pos.distanceTo(tPos) < 260) {
               fireJetShot(j, tPos);
@@ -3925,10 +4039,13 @@
       elJets.textContent = String(jets.filter((j) => !j.dying).length);
 
       let bestOwn = 1, bestFoe = 1;
-      for (const u of units) if ((u.lvl || 1) > bestOwn) bestOwn = u.lvl;
-      for (const sd of soldiers) if ((sd.lvl || 1) > bestOwn) bestOwn = sd.lvl;
-      for (const j of jets) if ((j.lvl || 1) > bestFoe) bestFoe = j.lvl;
-      for (const tk of tanks) if (tk.iraqi && (tk.lvl || 1) > bestFoe) bestFoe = tk.lvl;
+      const atkSide = playerSide === "atk";
+      const takeOwn = (l) => { if (l > bestOwn) bestOwn = l; };
+      const takeFoe = (l) => { if (l > bestFoe) bestFoe = l; };
+      for (const u of units) (atkSide ? takeFoe : takeOwn)(u.lvl || 1);
+      for (const sd of soldiers) (atkSide ? takeFoe : takeOwn)(sd.lvl || 1);
+      for (const j of jets) (atkSide ? takeOwn : takeFoe)(j.lvl || 1);
+      for (const tk of tanks) (tk.iraqi === !atkSide ? takeFoe : takeOwn)(tk.lvl || 1);
       if (bestOwn !== lastBestOwn) {
         lastBestOwn = bestOwn;
         if (elRank) {
@@ -4035,6 +4152,12 @@
               }
             }
           }
+          if (!hit && playerSide === "atk" && !playerDead && b.pos.distanceTo(playerPos) < 2.8) {
+            spawnExplosion(b.pos.clone(), 0.5);
+            damagePlayer(b.vsGround ? 4 : 8, true);
+            addXP(b.owner, 2);
+            hit = true;
+          }
         } else {
           for (let uIdx = units.length - 1; uIdx >= 0; uIdx--) {
             if (b.pos.distanceTo(units[uIdx].pos) < 3.5) {
@@ -4075,7 +4198,7 @@
               }
             }
           }
-          if (!hit && !playerDead && b.pos.distanceTo(playerPos) < 2.8) {
+          if (!hit && !playerDead && playerSide !== "atk" && b.pos.distanceTo(playerPos) < 2.8) {
             spawnExplosion(b.pos.clone(), 0.6);
             damagePlayer(9);
             addXP(b.owner, 2);
