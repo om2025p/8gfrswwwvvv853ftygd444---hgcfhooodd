@@ -3585,3 +3585,13 @@ PUT  /repos/{repo}/contents/{path}                → base64 از FileReader
 - **سیو نسخه ۲**: `collectSave` حالا `battle` را هم می‌فرستد (`lbCollectBattle`/`lbApplyBattle` داخل IIFE و `window.__lb.collect/apply`). `applySave` نسخه ۱ و ۲ را می‌پذیرد؛ وضعیت هر سه حالت ذخیره می‌شود. `collectSave` پیش از `requestAnimationFrame` صدا زده می‌شود، پس `window.__lb` آماده است.
 - **تست**: هوک‌های `window.__lbDbg` (units/commanders/say/soldierBlocked/sprint/stamina/tracers/bubbles/focus/collect/apply) و `window.__dbg` (saveGame/applySave) در کپی تست؛ بررسی پا با `geometry.boundingBox.applyMatrix4(o.matrixWorld)`.
 
+
+### پالایش نبرد (نسخهٔ ۳) — نور، ژست، خمپاره، فرمانده، مجروح
+- **نور گلوله**: فلاش بزرگ حذف شد؛ فقط `spawnParticle` کوچک ۰.۱۲ / ۰.۰۴۵s در `lbSpawnTracer`. لرزش دوربین نبرد با ضریب ۰.۷ و `shake` انفجار خمپاره ۰.۴ / نارنجک ۰.۱۶.
+- **اثر اصابت همه‌جا**: `LB_SURFACE` + `lbImpact(point, kind)` + `lbRayEnd(from, to)` (اسلب‌تست سنگرها + زمین). هر شلیک تا اولین سطح کلیپ می‌شود؛ سنگرِ خودی (شعاع `thickness+2.4`) نادیده گرفته می‌شود تا گلولهٔ بازیکن به سنگر خودش نخورد.
+- **ژست خم**: مچ پا با `m.rotation.x = -0.12 - 2.15c` و زانو `-2θ` هم‌تراز شد؛ تفنگ `rifle.rotation.x = π/2` تا لوله هم‌راستای ساعد رو به جلو باشد.
+- **نوار جان**: `scale 0.58` و `lookAt(camera.position)` در `lbPlaceBars` (بدون این، از نمای طولی ناپدید/چشمک می‌شد).
+- **خمپاره‌انداز**: `lbBuildMortarTeam(side)` (لوله/دوپایه/مهمات/۲ خدمه، لوله با `rotation.x = -dirZ*0.55` به سمت دشمن)، `lbMortarMission(side)` + `lbMortarStep(dt)` با حالت‌های idle→setup→load→fire→pack؛ `lbLaunchMortar` از دهانهٔ لوله. راه‌اندازی خودکار در `lbUpdate` برای هر دو طرف (`lbMortarT`). در `lbTeardown` باید `lbMortars.ally/enemy = null` شود.
+- **پراکندگی**: `lbMortarTarget` سه ناحیه (نزدیک خط دشمن، زمین باز وسط، ۱۶–۴۲ متر پشت خط) + ۳۲٪ مستقیم روی سنگر؛ انفجار به سنگرهای تا شعاع+۲ آسیب می‌زند.
+- **فرمانده مسلسل‌دار**: مسلسل جای تفنگ (`rifle.visible=false`)، سنگر‌به‌سنگر بین سنگرهای ۶–۲۶ متری، رگبار ۶–۱۰ تیر (`lbCommanderShot`)، ترجیح کسی که هم‌جبهه‌ها را می‌زند (`lbCommanderTarget` → `score += 0.55`)، و کم‌کردن سرکوب هم‌رزم‌ها با `lbSay(cm, lbLine("rally"))`.
+- **کشیدن مجروح**: `lbDragStep(dt)` — مجروح خودش ۰.۳ m/s می‌خزد؛ هم‌رزم (جان >۵۵٪، نه در حال تیراندازی) با فاصلهٔ <۹ متر او را ۱.۰۵ m/s تا ۱۶ متری درمانگاه می‌کشد؛ واحدِ `s.dragging` از AI معمولی معاف است. خطوط جدید: `rally`, `drag`, `dragged`.
