@@ -3655,3 +3655,9 @@ PUT  /repos/{repo}/contents/{path}                → base64 از FileReader
 - زمین‌گیری خودکار: `lbPoseGround()` با `Box3.setFromObject` + `updateMatrixWorld(true)` و آفست پایدار `poseGroundOff` (وگرنه پوز خمیده شناور می‌ماند).
 - `lbPoseOverride` (دکمهٔ «اعمال روی سربازها») داخل `lbPoseCrouch` + `lbSnapFeet` اعمال می‌شود؛ آزمایشی است و با کلیک دوم برداشته می‌شود.
 - دوربین استودیو: درگ = چرخش، wheel = زوم، `setViewOffset` برای اینکه سرباز کنار پنل دیده شود؛ دکمهٔ ▾ پنل را جمع می‌کند.
+
+## نسخهٔ v3.9 — استودیوی پوز مستقل + کشیدن مفصل‌ها
+- **بدون هیچ دکمه/کلیدی داخل بازی**: `#pose-open` و کلید `P` حذف شدند. ورود فقط از محیط جدا: `pose.html` (ریدایرکت به `index.html?mode=pose`) یا خود `?mode=pose` → `body.pose-only` (منو پنهان) + `lbPoseToggle(true)`.
+- **کشیدن و رها کردن**: `lbPoseBuildHandles()` ده توپ نارنجی روی مفاصل می‌سازد (`hipL/R`, `kneeL/R`, `shoulderL/R`, `elbowL/R`, `chest`, `headPitch`). `lbPoseSyncHandles()` هر فریم با `getWorldPosition` جای‌گذاری می‌کند؛ `lbPosePick(e)` با `Raycaster` می‌گیرد.
+- درگ عمودی = خم/راست شدن (`0.55°/px` با `sign` مخصوص هر مفصل)، سر علاوه بر pitch با درگ افقی `headYaw` می‌گیرد؛ درگ روی فضای خالی = چرخش دوربین.
+- اسلایدرها به‌عنوان تنظیم دقیق باقی مانده‌اند و با درگ هم‌زمان آپدیت می‌شوند (`lbPoseSyncUI`).

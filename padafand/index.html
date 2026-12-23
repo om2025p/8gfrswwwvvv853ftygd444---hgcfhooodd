@@ -9,11 +9,6 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="icon" href="favicon.ico" />
   <style>
-    #pose-open { position: fixed; right: 10px; top: 76px; z-index: 60; width: 44px; height: 44px;
-      border-radius: 50%; border: 1px solid rgba(150,220,255,0.5); background: rgba(10,20,28,0.72);
-      color: #cfe9f5; font-size: 19px; line-height: 1; cursor: pointer; backdrop-filter: blur(4px); }
-    #pose-open:active { transform: scale(0.94); }
-    body.pose-open #pose-open { display: none; }
     #pose-ui { position: fixed; top: 8px; left: 8px; width: min(320px, 80vw); max-height: calc(100vh - 16px);
       overflow-y: auto; display: none; z-index: 70; direction: rtl; font-size: 12px;
       background: rgba(10,16,22,0.94); border: 1px solid rgba(120,190,230,0.4); border-radius: 12px;
@@ -33,6 +28,9 @@
       color: #9fe0b5; border: 1px solid rgba(120,190,230,0.35); border-radius: 6px; }
     #pose-ui .p-sec { border-top: 1px solid rgba(120,190,230,0.2); margin-top: 8px; padding-top: 6px; }
     #pose-ui.pose-min #pose-sliders, #pose-ui.pose-min .p-sec, #pose-ui.pose-min #pose-presets { display: none; }
+    body.pose-only #menu { display: none !important; }
+    #pose-ui .p-hint { font-size: 10.5px; color: #8fb6cc; line-height: 1.5; margin: 2px 0 6px; }
+    #pose-ui .p-hint b { color: #ffd166; }
     #pose-ui .p-sec > b { color: #ffd166; font-size: 11px; }
     #spec-open { position: fixed; right: 10px; top: 50%; transform: translateY(-50%); z-index: 55;
       width: 44px; height: 44px; border-radius: 50%; display: none;
@@ -3866,8 +3864,7 @@
     window.addEventListener("keydown", (e) => {
       if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
       const k = e.key.toLowerCase();
-      if (k === "p") { e.preventDefault(); lbPoseToggle(); }
-      else if (k === "f") toggleFullscreen();
+      if (k === "f") toggleFullscreen();
       else if (k === "h") btnToggle.click();
       else if (k === "n") setNight(!nightMode);
       else if (k === "f2") { e.preventDefault(); setSide(playerSide === "def" ? "atk" : "def"); }
@@ -8185,11 +8182,57 @@
       ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; poseScene.add(ring);
       poseDummy = createSoldierMesh(0x4d5a3f);
       poseScene.add(poseDummy);
+      lbPoseBuildHandles();
       const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.6, 3),
         new THREE.MeshBasicMaterial({ color: 0xff9f43 }));
       arrow.rotation.x = -Math.PI / 2;
       arrow.position.set(0, 0.02, 1.9);
       poseScene.add(arrow);
+    }
+
+    const poseHandles = [];
+    const poseRay = new THREE.Raycaster();
+    let poseDrag = null, poseDragStart = null;
+
+    function lbPoseBuildHandles() {
+      if (poseHandles.length || !poseDummy) return;
+      const u = poseDummy.userData;
+      const defs = [
+        ["hipL", u.legs[0], -1], ["hipR", u.legs[1], -1],
+        ["kneeL", u.knees[0], 1], ["kneeR", u.knees[1], 1],
+        ["shoulderL", u.arms[0], 1], ["shoulderR", u.arms[1], 1],
+        ["elbowL", u.elbows[0], -1], ["elbowR", u.elbows[1], -1],
+        ["chest", u.chest || u.torso, 1], ["headPitch", u.head, 1]
+      ];
+      for (const [key, node, sign] of defs) {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8),
+          new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.9, depthTest: false }));
+        m.renderOrder = 30;
+        m.userData = { key, node, sign };
+        poseScene.add(m);
+        poseHandles.push(m);
+      }
+    }
+
+    function lbPoseSyncHandles() {
+      if (!poseDummy) return;
+      poseDummy.updateMatrixWorld(true);
+      for (const h of poseHandles) {
+        h.userData.node.getWorldPosition(h.position);
+        h.scale.setScalar(h === poseDrag ? 1.55 : 1);
+        h.material.color.setHex(h === poseDrag ? 0x7dff9b : 0xffb347);
+      }
+    }
+
+    function lbPosePick(e) {
+      const r = renderer.domElement.getBoundingClientRect();
+      const ndc = new THREE.Vector2(
+        ((e.clientX - r.left) / r.width) * 2 - 1,
+        -((e.clientY - r.top) / r.height) * 2 + 1
+      );
+      poseRay.setFromCamera(ndc, poseCam);
+      const hit = poseRay.intersectObjects(poseHandles, false)[0];
+      return hit ? hit.object : null;
     }
 
     function lbPoseFrame(dt) {
@@ -8209,6 +8252,7 @@
         lbApplyPose(poseDummy, lbPoseNow());
         if (poseDirty) lbPoseGround();
         poseDummy.position.y += poseGroundOff;
+        lbPoseSyncHandles();
       }
     }
 
@@ -8228,6 +8272,12 @@
       preRow.className = "p-row";
       preRow.id = "pose-presets";
       wrap.appendChild(preRow);
+      const hint = document.createElement("div");
+      hint.className = "p-hint";
+      hint.innerHTML = 'روی <b>مفصل‌ها</b> (توپ‌های نارنجی) بکش: زانو، ران، شانه، آرنج، سینه، سر.<br>' +
+        'کشیدن <b>عمودی</b> = خم/راست شدن · سر: <b>افقی</b> = چپ/راست · با ▾ پنل را جمع کن.';
+      wrap.appendChild(hint);
+
       const slWrap = document.createElement("div");
       slWrap.id = "pose-sliders";
       wrap.appendChild(slWrap);
@@ -8385,13 +8435,6 @@
       lbPoseApplyDummy();
     }
 
-    const poseBtn = document.createElement("button");
-    poseBtn.id = "pose-open";
-    poseBtn.title = "استودیوی پوز سرباز (P)";
-    poseBtn.textContent = "🎛";
-    poseBtn.addEventListener("click", () => lbPoseToggle());
-    document.body.appendChild(poseBtn);
-
     function lbPoseToggle(on) {
       const want = on === undefined ? !poseOpen : !!on;
       if (want === poseOpen) return;
@@ -8408,23 +8451,48 @@
 
     renderer.domElement.addEventListener("pointerdown", (e) => {
       if (!poseOpen) return;
+      const h = lbPosePick(e);
+      if (h) {
+        poseDrag = h;
+        poseDragStart = { x: e.clientX, y: e.clientY, val: lbPoseNow()[h.userData.key] || 0, yaw: lbPoseNow().headYaw || 0 };
+        return;
+      }
       poseView.drag = true;
       poseView.lx = e.clientX;
       poseView.ly = e.clientY;
     });
     renderer.domElement.addEventListener("pointermove", (e) => {
-      if (!poseOpen || !poseView.drag) return;
+      if (!poseOpen) return;
+      if (poseDrag) {
+        const d = poseDrag.userData, p = lbPoseNow();
+        const fld = POSE_FIELDS.find((f) => f[0] === d.key);
+        let v = poseDragStart.val + (e.clientY - poseDragStart.y) * 0.55 * d.sign;
+        if (fld) v = THREE.MathUtils.clamp(v, fld[2], fld[3]);
+        p[d.key] = Math.round(v);
+        if (d.key === "headPitch") {
+          p.headYaw = Math.round(THREE.MathUtils.clamp(poseDragStart.yaw + (e.clientX - poseDragStart.x) * 0.55, -80, 80));
+        }
+        lbPoseSyncUI();
+        lbPoseApplyDummy();
+        return;
+      }
+      if (!poseView.drag) return;
       poseView.yaw -= (e.clientX - poseView.lx) * 0.01;
       poseView.pitch = THREE.MathUtils.clamp(poseView.pitch + (e.clientY - poseView.ly) * 0.006, -0.15, 1.1);
       poseView.lx = e.clientX;
       poseView.ly = e.clientY;
     });
-    window.addEventListener("pointerup", () => { poseView.drag = false; });
+    window.addEventListener("pointerup", () => { poseView.drag = false; poseDrag = null; });
     window.addEventListener("wheel", (e) => {
       if (!poseOpen) return;
       e.preventDefault();
       poseView.dist = THREE.MathUtils.clamp(poseView.dist * (1 + Math.sign(e.deltaY) * 0.1), 1.6, 9);
     }, { passive: false });
+
+    if (/[?&]mode=pose\b/.test(location.search)) {
+      document.body.classList.add("pose-only");
+      setTimeout(() => lbPoseToggle(true), 150);
+    }
 
     window.__lb = {
       stats: lbStats,
@@ -8451,7 +8519,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-23.11", tag: "v3.8" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-23.12", tag: "v3.9" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
