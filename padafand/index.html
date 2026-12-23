@@ -4674,6 +4674,15 @@
     function lbFlipSide() { return playerSide === "atk"; }
     function lbSideSign(side) { const b = side === "ally" ? 1 : -1; return lbFlipSide() ? -b : b; }
     function lbSideYaw(side) { return lbSideSign(side) > 0 ? Math.PI : 0; }
+    // وضعیت قرمز: بازیکن از خط دشمن گذشته یا به پایگاهشان نزدیک شده
+    let lbRedWas = false;
+    function lbEnemyLineZ() { return LB_CENTER_Z + lbSideSign("enemy") * LB_LINE_Z; }
+    function lbEnemyBaseZ() { return LB_CENTER_Z + lbSideSign("enemy") * (LB_LINE_Z + LB_MED_BEHIND); }
+    function lbRedAlert() {
+      if (playerDead) return false;
+      if ((playerPos.z - lbEnemyLineZ()) * lbSideSign("enemy") > 0) return true;
+      return Math.hypot(playerPos.x, playerPos.z - lbEnemyBaseZ()) < 26;
+    }
     const LB_CENTER_Z = 100;       // میدان نبرد دور از محوطه پدافند هوایی
     const LB_LINE_Z = 23;          // نیم‌فاصله دو خط مقدم = ۴۶ متر
     const LB_MED_BEHIND = 20;      // پایگاه پزشکی ۲۰ متر عقب‌تر از خط خودی
@@ -4712,6 +4721,9 @@
     const lbUnits = [];
     const lbTracers = [];
     const lbStretchers = [];
+    // اهداف نرم: پزشک‌های برانکارد و خدمهٔ خمپاره — این‌ها هم می‌خورند و می‌افتند
+    const lbSoft = [];
+    function lbAddSoft(o) { lbSoft.push(o); return o; }
     const lbBases = {};
     let lbTime = 0, lbAiAcc = 0, lbSoundCd = 0, lbEnded = false, lbResult = "", lbHudAcc = 0;
     let lbOrder = { ally: "hold", enemy: "hold" };
@@ -5115,8 +5127,8 @@
 
     // ---------- سلاح‌های نبرد پیاده: تفنگ، مسلسل، نارنجک ----------
     const LB_WEAPONS = {
-      rifle: { name: "تفنگ", mag: [8, 14], reserve: [5, 8], reload: [2.1, 3.8], dmg: 5.5, sup: 0.22, range: 155, jam: 0 },
-      mg: { name: "مسلسل", mag: [28, 45], reserve: [4, 6], reload: [4.2, 6.0], dmg: 4.2, sup: 0.55, range: 215, jam: 0.006 },
+      rifle: { name: "تفنگ", mag: [8, 14], reserve: [5, 8], reload: [2.1, 3.8], dmg: 8, sup: 0.22, range: 155, jam: 0 },
+      mg: { name: "مسلسل", mag: [28, 45], reserve: [4, 6], reload: [4.2, 6.0], dmg: 7, sup: 0.55, range: 215, jam: 0.006 },
       grenade: { name: "نارنجک", mag: [2, 4], reserve: [0, 2], reload: [5.0, 7.0], dmg: 16, sup: 0.8, range: 36, jam: 0 }
     };
 
@@ -5180,7 +5192,7 @@
       const crew = [];
       for (let i = 0; i < 2; i++) {
         const m = createSoldierMesh(side === "ally" ? 0x3d5233 : 0x8a6a2f);
-        m.position.set(i === 0 ? 0.86 : -0.86, 0, 0.12);
+        m.position.set(i === 0 ? -0.9 : 0.9, 0, 0.1);
         m.rotation.y = lbSideYaw(side) + (i === 0 ? -Math.PI / 2 : Math.PI / 2);
         if (m.userData.rifle) m.userData.rifle.visible = false;
         group.add(m);
@@ -5207,6 +5219,10 @@
         state: "idle", t: 4 + Math.random() * 6, salvo: 0, shotT: 0, waitT: 0, recoil: 0
       };
       lbMortars[side] = team;
+      crew.forEach((c, i) => lbAddSoft({
+        mesh: c.mesh, side, kind: "crew", hp: 50, max: 50, alive: true, owner: team, seat: i,
+        pos: new THREE.Vector3()
+      }));
       return team;
     }
 
@@ -5234,7 +5250,7 @@
       const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.2, 6, 5), new THREE.MeshStandardMaterial({ color: 0x22262a }));
       mesh.position.copy(from);
       scene.add(mesh);
-      lbArcs.push({ mesh, pos: from, vel: lbArcVelocity(from, to, T), t: 0, T, kind: "mortar", dmg: 12 });
+      lbArcs.push({ mesh, pos: from, vel: lbArcVelocity(from, to, T), t: 0, T, kind: "mortar", dmg: 20 });
       spawnParticle(from.clone(), new THREE.Vector3(0, 1.6, 0), 0xffd9a0, 0.45, 0.22, 2.4, 0.7);
       for (let i = 0; i < 4; i++) {
         spawnParticle(from.clone(), new THREE.Vector3(lbRand(-1.6, 1.6), lbRand(0.5, 2.2), lbRand(-1.6, 1.6)),
@@ -5250,7 +5266,7 @@
       if (!tm || tm.state !== "idle") return false;
       tm.state = "setup";
       tm.t = 2.6;
-      tm.salvo = 1 + Math.floor(Math.random() * 2);
+      tm.salvo = 2 + Math.floor(Math.random() * 2);
       const shooter = tm.crew[0];
       if (shooter.talkT <= 0) lbSay(shooter, side === "enemy" ? "خمپاره نصب شد، آماده!" : "خمپاره نصب شد — آتش پشتیبانی!", 4);
       showToast(side === "enemy"
@@ -5270,6 +5286,21 @@
       for (const side of ["ally", "enemy"]) {
         const tm = lbMortars[side];
         if (!tm) continue;
+        if (tm.state === "disabled") {
+          tm.disabledT -= dt;
+          for (const c of tm.crew) {
+            lbPoseCrouch({ mesh: c.mesh }, 0);
+            lbSnapFeet(c.mesh, true);
+          }
+          if (tm.disabledT <= 0) {
+            for (const o of lbSoft) if (o.owner === tm) lbReviveSoft(o);
+            for (const c of tm.crew) { c.mesh.rotation.z = 0; lbSnapFeet(c.mesh); }
+            tm.state = "idle";
+            tm.t = 8 + Math.random() * 8;
+            showToast(side === "ally" ? "🪖 خدمهٔ خمپارهٔ خودی جایگزین شد" : "🪖 خدمهٔ خمپارهٔ دشمن جایگزین شد");
+          }
+          continue;
+        }
         if (tm.recoil > 0) tm.recoil = Math.max(0, tm.recoil - dt * 3.2);
         tm.tube.position.y = 0.58 - tm.recoil * 0.09;
         tm.tube.rotation.x = -tm.dirZ * 0.55 + tm.recoil * 0.14 * tm.dirZ;
@@ -5297,18 +5328,22 @@
           lbSettle(c.mesh);
         };
         const g = tm.crew[0], a = tm.crew[1];
+        const sway = Math.sin(lbTime * 2.6) * 0.05;
+        const au = a.mesh.userData, gu = g.mesh.userData;
         switch (tm.state) {
           case "idle":
             tm.t -= dt;
-            pose(g, 0.9, 0.15 + Math.sin(lbTime * 2.2) * 0.05, 0);
-            pose(a, 0.45, 0, 0);
+            pose(g, 0.86 + sway, 0.18 + Math.sin(lbTime * 2.2) * 0.09, 0);
+            pose(a, 0.42 + sway, 0.04, 0);
+            a.mesh.position.x = 0.9;
             if (tm.shell) tm.shell.visible = false;
             if (tm.t <= 0) lbMortarMission(side);
             break;
           case "setup": {
             const k = 1 - Math.max(0, tm.t) / 1.6;
-            pose(g, 0.9 - 0.6 * k, 0.35 * k, 0.2 * k);
-            pose(a, 0.8 - 0.45 * k, 0.5 * k, 0);
+            pose(g, 0.9 - 0.62 * k, 0.2 + 0.28 * k, 0.18 * k);
+            a.mesh.position.x = 0.9 - 0.12 * k;
+            pose(a, 0.8 - 0.46 * k, 0.6 * k, 0.1 * k);
             if (tm.shell) tm.shell.visible = false;
             tm.t -= dt;
             if (tm.t <= 0) { tm.state = "load"; tm.t = 1.6; }
@@ -5316,21 +5351,26 @@
           }
           case "load": {
             const k = lbClamp(1 - tm.t / 1.6, 0, 1);
-            pose(g, 0.35, 0.25 + 0.75 * k, 0.15);
-            pose(a, 0.55, 0.85 - 0.5 * k, 0);
+            pose(g, 0.34, 0.3 + 0.72 * k, 0.2 + 0.1 * k);
+            a.mesh.position.x = 0.9 - 0.5 * k;        // قدم به سمت دهانهٔ لوله
+            pose(a, 0.5, 0.95 - 0.6 * k, 0.18 * k);
             if (tm.shell) {
               tm.shell.visible = true;
-              // از جعبهٔ مهمات تا دهانهٔ لوله
-              tm.shell.position.set(0.66 - 0.66 * k, 0.32 + 0.55 * k, 0.16 - 0.16 * k);
-              tm.shell.rotation.x = k * 1.3;
+              tm.shell.position.set(0.66 - 0.66 * k, 0.32 + 0.6 * k, 0.16 - 0.16 * k);
+              tm.shell.rotation.x = k * 1.35;
             }
             tm.t -= dt;
             if (tm.t <= 0) { tm.state = "fire"; tm.shotT = 0; tm.t = 2.8; }
             break;
           }
           case "fire":
-            pose(g, 0.6, 0.15, -tm.recoil * 0.25);
-            pose(a, 0.5, 0.2, 0);   // دست‌ها بالا، گوش‌ها گرفته
+            pose(g, 0.56 + sway * 0.4, 0.12, -tm.recoil * 0.3);
+            a.mesh.position.x = 0.9 - 0.12;
+            pose(a, 0.5, 0.16, 0);
+            // کمک‌تیرانداز گوش‌ها را می‌گیرد، نشانه‌گیر روی ماشه است
+            if (au.arms) { au.arms[1].rotation.x = -2.3; au.arms[0].rotation.x = -1.95; }
+            if (au.elbows) { au.elbows[1].rotation.x = -1.85; au.elbows[0].rotation.x = -1.55; }
+            if (gu.arms) gu.arms[1].rotation.x = -1.15 - tm.recoil * 0.2;
             if (tm.salvo > 0) {
               tm.shotT -= dt;
               if (tm.shotT <= 0) { lbLaunchMortar(tm); tm.salvo--; tm.shotT = 1.35; }
@@ -5341,10 +5381,11 @@
             break;
           case "pack": {
             const k = lbClamp(1 - tm.t / 1.5, 0, 1);
-            pose(g, 0.4 + 0.55 * k, 0.1, 0.25 * (1 - k));
-            pose(a, 0.45 + 0.45 * k, 0.15, 0);
+            pose(g, 0.4 + 0.52 * k, 0.12, 0.22 * (1 - k));
+            a.mesh.position.x = 0.9 - 0.4 * (1 - k);
+            pose(a, 0.45 + 0.42 * k, 0.18, 0);
             tm.t -= dt;
-            if (tm.t <= 0) { tm.state = "idle"; tm.t = 26 + Math.random() * 20; }
+            if (tm.t <= 0) { tm.state = "idle"; tm.t = 18 + Math.random() * 14; }
             break;
           }
         }
@@ -5366,7 +5407,7 @@
         createCrater(p.x, p.z, mortar ? 6.5 : 3.6, 1.1);
         shake = Math.max(shake, mortar ? 0.4 : 0.16);
         playNoise(mortar ? 1.1 : 0.5, mortar ? 210 : 330, 60, 0.42);
-        const radius = mortar ? 6.2 : 4.2;
+        const radius = mortar ? 8 : 4.2;
         for (const u of lbUnits) {
           if (!u.alive || u.downed) continue;
           const d = u.pos.distanceTo(p);
@@ -5652,10 +5693,10 @@
     const lbMarks = [], lbMarkPool = [];
     const lbMarkGeo = new THREE.PlaneGeometry(1, 1);
     const lbMarkMat = new THREE.MeshBasicMaterial({
-      color: 0x120e0b, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide,
+      color: 0x2b2118, transparent: true, opacity: 0.62, depthWrite: false, side: THREE.DoubleSide,
       polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6
     });
-    function lbBulletMark(point, dir, kind) {
+    function lbBulletMark(point, dir, kind, normal) {
       if (kind === "flesh") return;
       let m = lbMarkPool.pop();
       if (!m) {
@@ -5663,20 +5704,20 @@
         scene.add(m);
       }
       m.visible = true;
-      m.material.opacity = 0.9;
-      const ground = kind === "sand" || kind === "earth" || kind === "air";
-      const size = ground ? lbRand(0.19, 0.3) : lbRand(0.13, 0.2);
+      m.material.opacity = 0.62;
+      const n = normal || new THREE.Vector3(0, 1, 0);
+      const flat = n.y > 0.75;   // زمین افقی، سنگر عمودی رو به تیرانداز
+      const size = flat ? lbRand(0.19, 0.3) : lbRand(0.13, 0.2);
       m.scale.set(size, size * lbRand(0.8, 1.2), 1);
       m.position.copy(point);
-      if (ground) m.rotation.set(-Math.PI / 2, 0, lbRand(0, 6.28));
+      if (flat) m.rotation.set(-Math.PI / 2, 0, lbRand(0, 6.28));
       else {
-        const n = dir.clone().negate();
-        n.y = Math.max(0.1, n.y);
-        m.lookAt(point.clone().add(n.normalize()));
+        m.up.set(0, 1, 0);
+        m.lookAt(point.clone().add(n));
         m.rotateZ(lbRand(0, 6.28));
       }
-      m.position.addScaledVector(dir.clone().negate(), 0.02);
-      lbMarks.push({ mesh: m, life: 60 + Math.random() * 40 });
+      m.position.addScaledVector(n, 0.02);
+      lbMarks.push({ mesh: m, life: 30 });
       while (lbMarks.length > 170) {
         const old = lbMarks.shift();
         old.mesh.visible = false;
@@ -5687,13 +5728,68 @@
       for (let i = lbMarks.length - 1; i >= 0; i--) {
         const m = lbMarks[i];
         m.life -= dt;
-        if (m.life < 6) m.mesh.material.opacity = Math.max(0, 0.9 * (m.life / 6));
+        if (m.life < 4) m.mesh.material.opacity = Math.max(0, 0.62 * (m.life / 4));
         if (m.life <= 0) {
           m.mesh.visible = false;
           lbMarkPool.push(m.mesh);
           lbMarks.splice(i, 1);
         }
       }
+    }
+
+    // آسیب به اهداف نرم (پزشک/خدمهٔ خمپاره): می‌افتند و تیم‌شان از کار می‌افتد
+    function lbHurtSoft(o, dmg) {
+      if (!o.alive) return;
+      o.hp -= dmg;
+      o.mesh.getWorldPosition(o.pos);
+      const hit = o.pos.clone().add(new THREE.Vector3(0, 1.05, 0));
+      lbImpact(hit, "flesh");
+      for (let i = 0; i < 4; i++) {
+        spawnParticle(hit.clone(), new THREE.Vector3(lbRand(-0.8, 0.8), lbRand(0.3, 1.2), lbRand(-0.8, 0.8)), 0x8f1414, 0.08, 0.15, 0.5, 0.7);
+      }
+      if (o.hp <= 0) lbKillSoft(o);
+    }
+    function lbKillSoft(o) {
+      o.alive = false;
+      o.hp = 0;
+      o.mesh.rotation.z = Math.PI / 2;
+      lbSnapFeet(o.mesh, true);
+      o.mesh.getWorldPosition(o.pos);
+      const at = o.pos.clone().add(new THREE.Vector3(0, 0.2, 0));
+      for (let i = 0; i < 10; i++) {
+        spawnParticle(at.clone(), new THREE.Vector3(lbRand(-1, 1), lbRand(0.2, 1.4), lbRand(-1, 1)), 0x7d1414, 0.14, 0.3, 0.9, 0.75);
+      }
+      if (o.kind === "medic") {
+        if (o.team) {
+          const aliveMedic = o.team.mesh.userData.medics.some((m) => {
+            const e = lbSoft.find((q) => q.mesh === m);
+            return e && e.alive;
+          });
+          if (!aliveMedic) {
+            o.team.state = "idle";
+            if (o.team.carrying && o.team.carrying.occupant === undefined) o.team.carrying = null;
+            o.team.reviveT = 42;
+          }
+        }
+        showToast(o.side === "enemy" ? "🩸 پزشک دشمن از کار افتاد" : "🩸 پزشک خودی از کار افتاد — برانکاردها زمین‌گیر شدند");
+      } else if (o.kind === "crew" && o.owner) {
+        const tm = o.owner;
+        const anyAlive = lbSoft.some((q) => q.owner === tm && q.alive);
+        if (!anyAlive) {
+          tm.state = "disabled";
+          tm.disabledT = 46;
+          tm.salvo = 0;
+          if (tm.shell) tm.shell.visible = false;
+          showToast(o.side === "enemy" ? "💥 خدمهٔ خمپارهٔ دشمن از کار افتاد" : "💥 خدمهٔ خمپارهٔ خودی از کار افتاد");
+        }
+      }
+    }
+    function lbReviveSoft(o) {
+      o.alive = true;
+      o.hp = o.max;
+      o.mesh.rotation.z = 0;
+      o.mesh.position.y = 0;
+      lbSnapFeet(o.mesh);
     }
 
     function lbImpact(point, kind) {
@@ -5790,6 +5886,19 @@
       }
       return best;
     }
+    function lbSoftOnRay(from, dir, maxT) {
+      let best = null;
+      for (const o of lbSoft) {
+        if (!o.alive) continue;
+        o.mesh.getWorldPosition(o.pos);
+        const parts = [[o.pos.y + 1.1, 0.33], [o.pos.y + 0.55, 0.3]];
+        for (const [y, r] of parts) {
+          const t = lbSphereOnRay(from, dir, o.pos.x, y, o.pos.z, r, maxT);
+          if (t > 0 && (!best || t < best.t)) best = { t, soft: o };
+        }
+      }
+      return best;
+    }
     function lbCoverNear(p, rad = 2.2) {
       let best = null, bd = rad;
       for (const c of lbCovers) {
@@ -5805,7 +5914,17 @@
       const env = lbRayEnd(from, far);
       let tHit = from.distanceTo(env.point);
       let kind = env.kind, point = env.point, victim = null, part = null, playerHit = false;
+      const soft = lbSoftOnRay(from, dir, Math.min(tHit, W.range));
       const body = lbUnitOnRay(from, dir, Math.min(tHit, W.range), shooter);
+      if (soft && (!body || soft.t < body.t)) {
+        const o = soft.soft;
+        tHit = soft.t;
+        point = from.clone().addScaledVector(dir, tHit);
+        kind = "flesh";
+        lbSpawnTracer(from, point, side);
+        lbBulletMark(point, dir, "flesh", null);
+        return { point, kind, victim: null, soft: o, part: "torso", playerHit: false, dist: tHit };
+      }
       if (body) {
         victim = body.unit; part = body.part; tHit = body.t;
         point = from.clone().addScaledVector(dir, tHit); kind = "flesh";
@@ -5817,7 +5936,17 @@
         if (tp > 0) { playerHit = true; tHit = tp; point = from.clone().addScaledVector(dir, tp); kind = "flesh"; }
       }
       lbSpawnTracer(from, point, side);
-      lbBulletMark(point, dir, kind);
+      let nrm = null;
+      if (kind !== "flesh") {
+        if (point.y <= 0.12) nrm = new THREE.Vector3(0, 1, 0);
+        else {
+          const cv = lbCoverNear(point, 2.6);
+          nrm = cv
+            ? new THREE.Vector3(point.x - cv.group.position.x, 0, point.z - cv.group.position.z).normalize()
+            : new THREE.Vector3(-dir.x, 0, -dir.z).normalize();
+        }
+      }
+      lbBulletMark(point, dir, kind, nrm);
       return { point, kind, victim, part, playerHit, dist: tHit };
     }
 
@@ -5850,7 +5979,14 @@
       const dir = lbSpreadDir(from, aim, sigma);
       if (W.jam && Math.random() < W.jam) { s.state = "reload"; s.stateT = 3.2 + Math.random() * 2.4; showToast("🔧 مسلسل گیر کرد — در حال رفع گیر"); }
       const res = lbResolveShot(from, dir, W, s.side, s, isPlayer);
-      if (res.playerHit) {
+      if (res.soft) {
+        if (res.soft.side === s.side) lbImpact(res.point, "flesh");
+        else {
+          lbHurtSoft(res.soft, W.dmg * lbClamp(1 - res.dist / 300, 0.5, 1) * lbSettings.injury);
+          s.kills++;
+          addXP(s, 4);
+        }
+      } else if (res.playerHit) {
         damagePlayer(W.dmg * 1.35 * lbSettings.injury * lbRand(0.7, 1.3));
         lbImpact(res.point, "flesh");
         addXP(s, 2);
@@ -5861,7 +5997,7 @@
           if (res.victim.talkT <= 0 && Math.random() < 0.2) lbSay(res.victim, lbLine("hit"));
         } else {
           const mul = res.part === "head" ? 1.9 : res.part === "legs" ? 0.5 : 1;
-          const fall = lbClamp(1 - d / 300, 0.5, 1);   // گلولهٔ دور دست کم‌اثرتر
+          const fall = lbClamp(1 - d / 400, 0.55, 1);   // گلولهٔ دور دست کم‌اثرتر
           lbWound(res.victim, res.part, W.dmg * mul * fall * lbSettings.injury * lbRand(0.75, 1.25));
           lbImpact(res.point, "flesh");
           s.kills++;
@@ -5896,7 +6032,7 @@
       s.parts[part] = Math.max(0, s.parts[part] - dmg);
       s.wounds++;
       s.lastHit = part;
-      s.bleed += (0.14 + dmg / 110) * (part === "head" ? 1.6 : part === "torso" ? 1.35 : 1);
+      s.bleed += (0.2 + dmg / 80) * (part === "head" ? 1.6 : part === "torso" ? 1.35 : 1);
       lbSuppress(s, 0.4);
       if (Math.random() < 0.22) lbSay(s, lbLine("hit"));
       s.hpBar.visible = true;
@@ -5908,7 +6044,7 @@
       }
       if (s.parts.head <= 0) { lbKill(s); return; }
       if (s.parts.torso <= 0) { lbKill(s); return; }
-      if (s.parts.torso <= 24 || s.blood < 22 || lbCondition(s) < 0.24) lbDown(s);
+      if (s.parts.torso <= 30 || s.blood < 28 || lbCondition(s) < 0.3) lbDown(s);
     }
 
     function lbKill(s) {
@@ -5972,6 +6108,8 @@
 
     // ---------- انتخاب هدف و گشت وضعیت ----------
     function lbPickTarget(s) {
+      // در وضعیت قرمز همهٔ دشمن‌ها فقط بازیکن را می‌بینند
+      if (s.side === "enemy" && !playerDead && lbRedAlert()) return "player";
       let best = null, bestScore = -Infinity;
       for (const o of lbUnits) {
         if (o.side === s.side || !o.alive || o.downed) continue;
@@ -6107,8 +6245,10 @@
         }
       }
 
+      // وضعیت قرمز: حتی اگر هدف دیگری داشت، همه چرخیدند سمت بازیکن
+      if (s.side === "enemy" && s.target !== "player" && lbRedAlert()) s.target = "player";
       if (!s.target || (s.target !== "player" && (!s.target.alive || s.target.downed))) s.target = lbPickTarget(s);
-      if (s.target === "player" && (playerDead || s.pos.distanceTo(playerPos) > 95)) s.target = lbPickTarget(s);
+      if (s.target === "player" && (playerDead || (!lbRedAlert() && s.pos.distanceTo(playerPos) > 95))) s.target = lbPickTarget(s);
       if (s.target && s.target !== "player") lbAimAt(s, s.target, dt);
 
       const slot = lbSlotPos(s.cover, s.slot);
@@ -6120,7 +6260,8 @@
         case "move": {
           s.peek = Math.max(0, s.peek - dt * 4);
           lbPoseCrouch(s, 0);
-          const arrived = lbMoveTowards(s, s.outPos ? s.outPos.x : slot.x, s.outPos ? s.outPos.z : tz, 2.4, dt);
+          const spd = (s.side === "enemy" && lbRedAlert()) ? 4.3 : 2.4;   // در وضعیت قرمز می‌دوند
+          const arrived = lbMoveTowards(s, s.outPos ? s.outPos.x : slot.x, s.outPos ? s.outPos.z : tz, spd, dt);
           if (arrived) {
             s.outPos = null;
             s.state = s.outT > 0 ? "outfire" : "hide";
@@ -6129,6 +6270,12 @@
           break;
         }
         case "hide": {
+          if (s.side === "enemy" && s.target === "player" && lbRedAlert()) {
+            s.state = "move";
+            s.outPos = { x: playerPos.x + lbRand(-1.6, 1.6), z: playerPos.z + lbRand(-1.6, 1.6) };
+            s.outT = 0;
+            break;
+          }
           s.peek = Math.max(0, s.peek - dt * (3.4 + s.p.reaction * 4));
           lbPoseCrouch(s, s.peek);
           s.stateT -= dt * (0.7 + aiLevel * 0.45);
@@ -6276,6 +6423,11 @@
       lbAiAcc += dt;
       lbUpdateArcs(dt);
       lbUpdateMarks(dt);
+      const red = lbRedAlert();
+      if (red !== lbRedWas) {
+        lbRedWas = red;
+        showToast(red ? "🚨 وضعیت قرمز — همهٔ دشمن‌ها روی تو قفل کردن" : "✅ از محور دشمن بیرون آمدی");
+      }
       lbUpdateBubbles(dt);
       lbChatterT -= dt;
       if (lbChatterT <= 0) {
@@ -6745,6 +6897,10 @@
         walk: 0, home: new THREE.Vector3(base.entry.x, 0, base.entry.z)
       };
       lbStretchers.push(st);
+      medics.forEach((m, i) => lbAddSoft({
+        mesh: m, side, kind: "medic", hp: 55, max: 55, alive: true, team: st, seat: i,
+        pos: new THREE.Vector3()
+      }));
       return st;
     }
 
@@ -6758,6 +6914,15 @@
     function lbUpdateStretchers(dt) {
       const speed = 6 * lbSettings.evac;
       for (const st of lbStretchers) {
+        if (st.reviveT !== undefined) {
+          st.reviveT -= dt;
+          if (st.reviveT <= 0) {
+            st.reviveT = undefined;
+            for (const o of lbSoft) if (o.team === st) lbReviveSoft(o);
+            showToast(st.side === "ally" ? "🩺 برانکارددار تازه رسید" : "🩺 برانکارددار تازه‌نفس دشمن رسید");
+          }
+          continue;
+        }
         if (st.state === "idle") {
           let best = null, bd = Infinity;
           for (const s of lbUnits) {
@@ -7376,6 +7541,7 @@
       lbUnits.length = 0;
       lbCovers.length = 0;
       lbStretchers.length = 0;
+      lbSoft.length = 0;
       delete lbBases.ally;
       delete lbBases.enemy;
       lbCommanders.ally = null;
@@ -7436,7 +7602,9 @@
       const res = lbResolveShot(traceFrom, jitter, W, "ally", null, false);
       playNoise(0.09, 900, 220, 0.22);
       spawnParticle(start.clone().addScaledVector(jitter, 0.45), new THREE.Vector3(0, 0.2, 0), 0xffdca0, 0.1, 0.04, 0.8, 0.5);
-      if (res.victim && res.victim.side !== "ally") {
+      if (res.soft) {
+        lbHurtSoft(res.soft, W.dmg * lbClamp(1 - res.dist / 300, 0.5, 1) * lbSettings.injury);
+      } else if (res.victim && res.victim.side !== "ally") {
         const mul = res.part === "head" ? 1.9 : res.part === "legs" ? 0.5 : 1;
         lbWound(res.victim, res.part, W.dmg * mul * lbClamp(1 - res.dist / 300, 0.5, 1) * lbSettings.injury);
         lbImpact(res.point, "flesh");
@@ -7630,7 +7798,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-23.5", tag: "v3.2" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-23.6", tag: "v3.3" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
