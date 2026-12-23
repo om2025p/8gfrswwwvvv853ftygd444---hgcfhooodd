@@ -3623,3 +3623,12 @@ PUT  /repos/{repo}/contents/{path}                → base64 از FileReader
 - **شکار**: در `case "hide"` شاخهٔ قرمز فقط وقتی `distanceTo(playerPos) > 11` به move می‌رود و نقطهٔ هدف ۷٫۵–۱۰٫۵ متری اطراف بازیکن است؛ نزدیک‌تر که شد `stateT` کوتاه می‌شود تا وارد peek/fire شود. اگر این شرط فاصله نباشد، هر فریم به move برمی‌گردد و هرگز شلیک نمی‌کند (باگ قبلی).
 - `lbPlayerHits` شمارندهٔ اصابت به بازیکن (برای تست).
 - تست: بازیکن در پایگاه دشمن → ۳ اصابت در ۲ ثانیه، جان ۱۰۰→۰ در ۶ ثانیه.
+
+## نسخهٔ v3.5 (PR #289 — کامیت `9a68089`) — نمای دو‌بعدی تماشاگر
+- **کلید `V`** → `lbSetSpectate(on)`: کلاس `lb-spec` روی `body` (CSS کراس‌هیر/HUD/شلیک/جوی‌استیک را مخفی می‌کند و نوار `#lb-spec` را نشان می‌دهد).
+- **دوربین**: `lbCam2D` از نوع `OrthographicCamera`، `position=(x,90,z)`، `up=(0,0,-1)`، `lookAt(x,0,z)`؛ `lbSpec = {x, z, h=32}` = مرکز و نیم‌ارتفاع دید. زوم ۱۰–۸۰ متر با `wheel`، پن با `pointerdown/move` (درگ) و WASD/جهت‌ها (`lbSpecKeys`).
+- **مهره‌ها**: `lbTokenFor(key, kind, side)` روی `lbTokenRoot` (فرزند `scene`) — دایره + فلش جهت + نوار جان؛ `lbSyncTokens()` هر فریم موقعیت/چرخش/رنگ را از `lbUnits`/`lbSoft`/`lbMortars` می‌خواند و مش‌های سه‌بعدی را `visible=false` می‌کند. کلید map = خود آبجکت واحد (پس با teardown خودکار بی‌مصرف می‌شود).
+- **بازیکن بیرون از معادله**: `damagePlayer` → `if (lbSpectate) return;`، `lbRedAlert` → `if (lbSpectate) return false;`، `lbPickTarget` fallback بازیکن با `!lbSpectate`، و ورودی حرکت (`inX/inY/kx/ky`) صفر می‌شود.
+- **رندر**: `renderer.render(scene, lbSpectate && lbCam2D ? lbCam2D : camera)`.
+- HUD: `lbSpecHud()` شمارش سالم/زخمی/کشته + `lbAdvance` + `lbTime`.
+- بازگشت: مش‌های سه‌بعدی `visible=true` و `lbTokenRoot.visible=false`.
