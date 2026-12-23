@@ -3567,3 +3567,9 @@ PUT  /repos/{repo}/contents/{path}                → base64 از FileReader
 - لاشه‌ها (`wrecks`) دائمی‌اند: `flattenWreck` با اصابت راکت/گلوله/موشک (و `flattenWrecksNear` برای موشک سنگین) آن‌ها را «یک‌سان با خاک» می‌کند؛ در آرامش (`combatThreatActive` نادرست، ۲۰ ثانیه) هر ۸ ثانیه یک لاشه برای تمرین منفجر می‌شود.
 - سیو اختیاری: کلید `padafand_save_on` + `padafand_save_v1` در localStorage؛ پیش‌فرض خاموش، autosave هر ۳۰ ثانیه، `applySave/collectSave` فقط در حالت هم‌نام، در `battle` غیرفعال.
 - تست: Puppeteer + `page.evaluateOnNewDocument` برای جایگزینی `requestAnimationFrame` با `__step(n)` — بدون آن، تست‌ها با vsync واقعی فوق‌کند و timeout می‌دهند. `protocolTimeout` را بالا ببر.
+
+### واقع‌گرایی حالت‌ها
+- **تانک**: `SHELL_G` + `ballisticVelocity` (قوس و زمان پرواز واقعی)، `TANK_ARMOR` و `armorHit` (نقاط: برج/بدنه/پهلو/عقب/شنی + زاویهٔ برخورد و سرخورد)، مهمات محدود `t.ammo` (AP/HE، بارگذاری ۷.۴s تانک و ۰.۵s نفربر)، `speedMul` (زمین‌گیر)، `gunOutT` (قفل توپ)، `burning` (سوختن). تانک‌ها اول تانک دشمن را می‌زنند (duel).
+- **آرپی‌جی**: `fireRPG` با حداقل برد مسلح‌شدن (۲۲)، پس‌زدگی، مهمات و بارگذاری ۱۰–۱۴s.
+- **گرد میدان**: `spawnDust/dustFactor/updateDust` دقت تانک، آرپی‌جی و تیراندازی پیاده را کم می‌کند.
+- **نبرد پایگاه**: `LB_WEAPONS` (تفنگ/مسلسل/نارنجک)، `lbArcs` (نارنجک و خمپارهٔ ۶۰mm با قوس واقعی)، پوشش یک‌طرفه (`lbCoverFacing`)، گیر مسلسل، بارگذاری بر اساس سلاح.
