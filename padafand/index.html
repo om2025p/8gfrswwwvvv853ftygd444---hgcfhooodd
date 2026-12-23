@@ -9,6 +9,31 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="icon" href="favicon.ico" />
   <style>
+    #pose-open { position: fixed; right: 10px; top: 76px; z-index: 60; width: 44px; height: 44px;
+      border-radius: 50%; border: 1px solid rgba(150,220,255,0.5); background: rgba(10,20,28,0.72);
+      color: #cfe9f5; font-size: 19px; line-height: 1; cursor: pointer; backdrop-filter: blur(4px); }
+    #pose-open:active { transform: scale(0.94); }
+    body.pose-open #pose-open { display: none; }
+    #pose-ui { position: fixed; top: 8px; left: 8px; width: min(320px, 80vw); max-height: calc(100vh - 16px);
+      overflow-y: auto; display: none; z-index: 70; direction: rtl; font-size: 12px;
+      background: rgba(10,16,22,0.94); border: 1px solid rgba(120,190,230,0.4); border-radius: 12px;
+      padding: 10px; color: #d7e6f0; backdrop-filter: blur(6px); }
+    body.pose-open #pose-ui { display: block; }
+    body.pose-open #crosshair, body.pose-open #fire-btn, body.pose-open #joystick-zone,
+    body.pose-open #rc-hud, body.pose-open #lb-spec, body.pose-open #spec-open { display: none !important; }
+    #pose-ui h3 { margin: 0 0 6px; font-size: 13px; color: #9ad7ff; display: flex; justify-content: space-between; align-items: center; }
+    #pose-ui .p-row { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+    #pose-ui button { cursor: pointer; background: #17303f; color: #cfe9f5; border: 1px solid rgba(120,190,230,0.4);
+      border-radius: 6px; padding: 3px 7px; font-size: 11px; font-family: inherit; }
+    #pose-ui button.on { background: #1d5a3f; border-color: #59d99a; color: #d8ffe9; }
+    #pose-ui label.sl { display: block; margin: 3px 0; }
+    #pose-ui label.sl span { display: flex; justify-content: space-between; font-size: 11px; color: #b9cbd8; }
+    #pose-ui input[type=range] { width: 100%; height: 16px; }
+    #pose-ui textarea { width: 100%; height: 78px; font-size: 10px; direction: ltr; background: #0b131a;
+      color: #9fe0b5; border: 1px solid rgba(120,190,230,0.35); border-radius: 6px; }
+    #pose-ui .p-sec { border-top: 1px solid rgba(120,190,230,0.2); margin-top: 8px; padding-top: 6px; }
+    #pose-ui.pose-min #pose-sliders, #pose-ui.pose-min .p-sec, #pose-ui.pose-min #pose-presets { display: none; }
+    #pose-ui .p-sec > b { color: #ffd166; font-size: 11px; }
     #spec-open { position: fixed; right: 10px; top: 50%; transform: translateY(-50%); z-index: 55;
       width: 44px; height: 44px; border-radius: 50%; display: none;
       background: rgba(12,18,24,0.72); color: #cfe9f5; border: 1px solid rgba(120,190,230,0.45);
@@ -3839,8 +3864,10 @@
     document.addEventListener("fullscreenchange", syncFsBtn);
     document.addEventListener("webkitfullscreenchange", syncFsBtn);
     window.addEventListener("keydown", (e) => {
+      if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
       const k = e.key.toLowerCase();
-      if (k === "f") toggleFullscreen();
+      if (k === "p") { e.preventDefault(); lbPoseToggle(); }
+      else if (k === "f") toggleFullscreen();
       else if (k === "h") btnToggle.click();
       else if (k === "n") setNight(!nightMode);
       else if (k === "f2") { e.preventDefault(); setSide(playerSide === "def" ? "atk" : "def"); }
@@ -3867,8 +3894,9 @@
     const _gwV = new THREE.Vector3();
     function animate(now) {
       requestAnimationFrame(animate);
-      let dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000));
-      if (menuOpen) dt = 0;
+      const rawDt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000));
+      let dt = rawDt;
+      if (menuOpen || poseOpen) dt = 0;
       lastT = now;
       if (dt > 0) tickFieldRepairs(dt);
       if (dt > 0) updateDust(dt);
@@ -4685,7 +4713,12 @@
         lbSpecHud();
       }
 
-      renderer.render(scene, lbSpectate && lbCam2D ? lbCam2D : camera);
+      if (poseOpen && poseScene) {
+        lbPoseFrame(rawDt);
+        renderer.render(poseScene, poseCam);
+      } else {
+        renderer.render(scene, lbSpectate && lbCam2D ? lbCam2D : camera);
+      }
     }
 
     window.addEventListener("resize", () => {
@@ -5128,6 +5161,7 @@
 
     function lbPoseCrouch(s, up) {
       const u = s.mesh.userData;
+      if (lbPoseOverride) { lbApplyPose(s.mesh, lbPoseOverride); s.poseC = THREE.MathUtils.clamp(1 - up, 0, 1); lbSnapFeet(s.mesh); return; }
       const c = THREE.MathUtils.clamp(1 - up, 0, 1);
       const th = 0.6 * c;
       for (let i = 0; i < u.legs.length; i++) {
@@ -8058,6 +8092,340 @@
     const lbSpecBtn = document.getElementById("lb-spec-btn");
     if (lbSpecBtn) lbSpecBtn.addEventListener("click", () => lbSetSpectate(!lbSpectate));
 
+
+    // ==================== استودیوی پوز و انیمیشن (کلید P) ====================
+    let poseOpen = false, poseScene = null, poseCam = null, poseDummy = null;
+    let lbPoseOverride = null;
+    const poseView = { yaw: 0.65, pitch: 0.24, dist: 4.2, drag: false, lx: 0, ly: 0 };
+    const POSE_KEY = "pd_pose_book_v1";
+    const POSE_FIELDS = [
+      ["hipL", "ران چپ", -100, 60, 1], ["hipR", "ران راست", -100, 60, 1],
+      ["kneeL", "زانو چپ", 0, 150, 1], ["kneeR", "زانو راست", 0, 150, 1],
+      ["chest", "خم شدن سینه", -55, 55, 1], ["lean", "خم کل تنه", -35, 35, 1],
+      ["twist", "چرخش تنه", -75, 75, 1],
+      ["shoulderL", "شانه چپ", -175, 60, 1], ["shoulderR", "شانه راست", -175, 60, 1],
+      ["elbowL", "آرنج چپ", -150, 20, 1], ["elbowR", "آرنج راست", -150, 20, 1],
+      ["headPitch", "سر بالا/پایین", -45, 45, 1], ["headYaw", "سر چپ/راست", -80, 80, 1],
+      ["rifle", "زاویهٔ سلاح", -70, 70, 1], ["drop", "ارتفاع بدن (m)", -0.7, 0.2, 0.01]
+    ];
+    const POSE_BASE = {
+      hipL: 0, hipR: 0, kneeL: 0, kneeR: 0, chest: 0, lean: 0, twist: 0,
+      shoulderL: -20, shoulderR: -55, elbowL: -70, elbowR: -50,
+      headPitch: 0, headYaw: 0, rifle: 0, drop: 0
+    };
+    const POSE_PRESETS = {
+      "ایستاده": {},
+      "نیمه‌خم": { hipL: -18, hipR: -18, kneeL: 36, kneeR: 36, chest: -8, shoulderL: -35, shoulderR: -70, elbowL: -80, elbowR: -55 },
+      "چمباتمه": { hipL: -35, hipR: -35, kneeL: 70, kneeR: 70, chest: -14, shoulderL: -50, shoulderR: -80, elbowL: -85, elbowR: -60, drop: -0.08 },
+      "نشسته": { hipL: -85, hipR: -85, kneeL: 140, kneeR: 140, chest: -10, shoulderL: -40, shoulderR: -75, elbowL: -60, elbowR: -45, drop: -0.34 },
+      "سرک‌کشیدن": { hipL: -42, hipR: -42, kneeL: 84, kneeR: 84, chest: -20, headPitch: 12, shoulderL: -55, shoulderR: -95, elbowL: -90, elbowR: -60, drop: -0.12 },
+      "دویدن": { hipL: -38, hipR: 24, kneeL: 74, kneeR: 18, chest: -14, lean: 6, shoulderL: -60, shoulderR: -82, elbowL: -95, elbowR: -55, drop: -0.04 },
+      "نشانه‌گیری بالا": { hipL: -10, hipR: -10, kneeL: 20, kneeR: 20, chest: -4, shoulderL: -85, shoulderR: -120, elbowL: -70, elbowR: -28, rifle: 26, headPitch: -12 },
+      "نشانه‌گیری پایین": { hipL: -14, hipR: -14, kneeL: 28, kneeR: 28, chest: -10, shoulderL: -30, shoulderR: -32, elbowL: -55, elbowR: -22, rifle: -26, headPitch: 14 }
+    };
+    const POSE_DIRS = ["جلو", "جلو-راست", "راست", "پشت-راست", "پشت", "پشت-چپ", "چپ", "جلو-چپ"];
+    const poseBook = { dir: 0, poses: {} };
+    let poseUI = null;
+
+    function lbApplyPose(mesh, p) {
+      const u = mesh && mesh.userData, D = Math.PI / 180;
+      if (!u || !u.legs) return;
+      u.legs[0].rotation.x = (p.hipL || 0) * D;
+      u.legs[1].rotation.x = (p.hipR || 0) * D;
+      if (u.knees) { u.knees[0].rotation.x = (p.kneeL || 0) * D; u.knees[1].rotation.x = (p.kneeR || 0) * D; }
+      if (u.chest) u.chest.rotation.x = (p.chest || 0) * D;
+      if (u.torso) { u.torso.rotation.x = (p.lean || 0) * D; u.torso.rotation.y = (p.twist || 0) * D; }
+      if (u.arms) { u.arms[0].rotation.x = (p.shoulderL || 0) * D; u.arms[1].rotation.x = (p.shoulderR || 0) * D; }
+      if (u.elbows) { u.elbows[0].rotation.x = (p.elbowL || 0) * D; u.elbows[1].rotation.x = (p.elbowR || 0) * D; }
+      if (u.head) { u.head.rotation.x = (p.headPitch || 0) * D; u.head.rotation.y = (p.headYaw || 0) * D; }
+      if (u.rifle) u.rifle.rotation.x = Math.PI / 2 + (p.rifle || 0) * D;
+      mesh.position.y = p.drop || 0;
+    }
+
+    function lbPoseNow() {
+      if (!poseBook.poses[poseBook.dir]) poseBook.poses[poseBook.dir] = Object.assign({}, POSE_BASE);
+      return poseBook.poses[poseBook.dir];
+    }
+
+    let poseDirty = true;
+
+    function lbPoseApplyDummy() {
+      if (!poseDummy) return;
+      lbApplyPose(poseDummy, lbPoseNow());
+      poseDummy.rotation.y = (poseBook.dir * Math.PI) / 4;
+      poseDirty = true;
+    }
+
+    let poseGroundOff = 0;
+
+    function lbPoseGround() {
+      if (!poseDummy) return;
+      poseDummy.position.y = 0;
+      poseDummy.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(poseDummy);
+      poseGroundOff = isFinite(box.min.y) ? -box.min.y : 0;
+      poseDirty = false;
+    }
+
+    function lbPoseBuild() {
+      if (poseScene) return;
+      poseScene = new THREE.Scene();
+      poseScene.background = new THREE.Color(0x0d141a);
+      poseCam = new THREE.PerspectiveCamera(48, window.innerWidth / Math.max(1, window.innerHeight), 0.1, 200);
+      poseScene.add(new THREE.AmbientLight(0xffffff, 0.78));
+      const l1 = new THREE.DirectionalLight(0xffffff, 1.15); l1.position.set(4, 8, 6); poseScene.add(l1);
+      const l2 = new THREE.DirectionalLight(0x88aaff, 0.55); l2.position.set(-6, 4, -5); poseScene.add(l2);
+      const floor = new THREE.Mesh(new THREE.CircleGeometry(6, 48),
+        new THREE.MeshStandardMaterial({ color: 0x18232c, roughness: 1 }));
+      floor.rotation.x = -Math.PI / 2;
+      poseScene.add(floor);
+      poseScene.add(new THREE.GridHelper(12, 24, 0x2f4a5c, 0x1f2c36));
+      const ring = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.32, 40),
+        new THREE.MeshBasicMaterial({ color: 0x2f7f9e, side: THREE.DoubleSide }));
+      ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; poseScene.add(ring);
+      poseDummy = createSoldierMesh(0x4d5a3f);
+      poseScene.add(poseDummy);
+      const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.6, 3),
+        new THREE.MeshBasicMaterial({ color: 0xff9f43 }));
+      arrow.rotation.x = -Math.PI / 2;
+      arrow.position.set(0, 0.02, 1.9);
+      poseScene.add(arrow);
+    }
+
+    function lbPoseFrame(dt) {
+      const asp = window.innerWidth / Math.max(1, window.innerHeight);
+      poseCam.aspect = asp;
+      poseCam.updateProjectionMatrix();
+      const cy = Math.cos(poseView.pitch), sy = Math.sin(poseView.pitch);
+      poseCam.position.set(
+        Math.sin(poseView.yaw) * poseView.dist * cy,
+        1.0 + sy * poseView.dist,
+        Math.cos(poseView.yaw) * poseView.dist * cy
+      );
+      poseCam.lookAt(0, 0.95, 0);
+      const shift = window.innerWidth > 700 ? 165 : 0;
+      poseCam.setViewOffset(window.innerWidth, Math.max(1, window.innerHeight), -shift, 0, window.innerWidth, Math.max(1, window.innerHeight));
+      if (poseDummy) {
+        lbApplyPose(poseDummy, lbPoseNow());
+        if (poseDirty) lbPoseGround();
+        poseDummy.position.y += poseGroundOff;
+      }
+    }
+
+    function lbPoseBuildUI() {
+      if (poseUI) return poseUI;
+      const wrap = document.createElement("div");
+      wrap.id = "pose-ui";
+      const head = document.createElement("h3");
+      head.innerHTML = '<span>🎛 استودیوی پوز سرباز</span><span>' +
+        '<button id="pose-min" title="جمع/باز کردن پنل">▾</button> <button id="pose-close">✕</button></span>';
+      wrap.appendChild(head);
+      const dirRow = document.createElement("div");
+      dirRow.className = "p-row";
+      dirRow.id = "pose-dirs";
+      wrap.appendChild(dirRow);
+      const preRow = document.createElement("div");
+      preRow.className = "p-row";
+      preRow.id = "pose-presets";
+      wrap.appendChild(preRow);
+      const slWrap = document.createElement("div");
+      slWrap.id = "pose-sliders";
+      wrap.appendChild(slWrap);
+      const tools = document.createElement("div");
+      tools.className = "p-sec";
+      tools.innerHTML = '<b>ابزار</b><div class="p-row" style="margin-top:5px">' +
+        '<button id="pose-mirror">🪞 آینه</button>' +
+        '<button id="pose-reset">↺ صفر</button>' +
+        '<button id="pose-apply">✅ اعمال روی سربازها</button>' +
+        '<button id="pose-copyall">📋 کپی به همهٔ جهت‌ها</button></div>';
+      wrap.appendChild(tools);
+      const store = document.createElement("div");
+      store.className = "p-sec";
+      store.innerHTML = '<b>ذخیره و خروجی</b><div class="p-row" style="margin-top:5px">' +
+        '<button id="pose-save">💾 ذخیره</button>' +
+        '<button id="pose-load">📂 بازخوانی</button>' +
+        '<button id="pose-copy">📋 کپی JSON</button>' +
+        '<button id="pose-export">⬇ دانلود</button>' +
+        '<button id="pose-import">📥 ورود JSON</button></div>' +
+        '<textarea id="pose-json" spellcheck="false" placeholder="JSON پوزها اینجا..."></textarea>';
+      wrap.appendChild(store);
+      document.body.appendChild(wrap);
+      poseUI = wrap;
+
+      dirRow.innerHTML = POSE_DIRS.map((d, i) =>
+        '<button data-dir="' + i + '" class="' + (i === poseBook.dir ? "on" : "") + '">' + d + "</button>").join("");
+      preRow.innerHTML = Object.keys(POSE_PRESETS).map((k) =>
+        '<button data-preset="' + k + '">' + k + "</button>").join("");
+      slWrap.innerHTML = POSE_FIELDS.map(([k, label, mn, mx, st]) =>
+        '<label class="sl"><span><i>' + label + '</i><b id="pv-' + k + '">0</b></span>' +
+        '<input type="range" id="ps-' + k + '" min="' + mn + '" max="' + mx + '" step="' + st + '"></label>').join("");
+
+      dirRow.addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-dir]");
+        if (!b) return;
+        poseBook.dir = Number(b.dataset.dir);
+        lbPoseSyncUI();
+        lbPoseApplyDummy();
+      });
+      preRow.addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-preset]");
+        if (!b) return;
+        poseBook.poses[poseBook.dir] = Object.assign({}, POSE_BASE, POSE_PRESETS[b.dataset.preset]);
+        lbPoseSyncUI();
+        lbPoseApplyDummy();
+      });
+      slWrap.addEventListener("input", (e) => {
+        const t = e.target;
+        if (!t.id || t.id.indexOf("ps-") !== 0) return;
+        const k = t.id.slice(3);
+        lbPoseNow()[k] = Number(t.value);
+        const out = document.getElementById("pv-" + k);
+        if (out) out.textContent = k === "drop" ? Number(t.value).toFixed(2) : Math.round(Number(t.value)) + "°";
+        lbPoseApplyDummy();
+      });
+      document.getElementById("pose-close").addEventListener("click", () => lbPoseToggle(false));
+      document.getElementById("pose-min").addEventListener("click", (e) => {
+        const min = poseUI.classList.toggle("pose-min");
+        e.currentTarget.textContent = min ? "▴" : "▾";
+      });
+      document.getElementById("pose-mirror").addEventListener("click", () => {
+        const p = lbPoseNow();
+        const swap = (a, b) => { const t = p[a]; p[a] = p[b]; p[b] = t; };
+        swap("hipL", "hipR"); swap("kneeL", "kneeR"); swap("shoulderL", "shoulderR"); swap("elbowL", "elbowR");
+        p.twist = -(p.twist || 0);
+        p.headYaw = -(p.headYaw || 0);
+        lbPoseSyncUI();
+        lbPoseApplyDummy();
+      });
+      document.getElementById("pose-reset").addEventListener("click", () => {
+        poseBook.poses[poseBook.dir] = Object.assign({}, POSE_BASE);
+        lbPoseSyncUI();
+        lbPoseApplyDummy();
+      });
+      document.getElementById("pose-apply").addEventListener("click", (e) => {
+        const on = !lbPoseOverride;
+        lbPoseOverride = on ? Object.assign({}, lbPoseNow()) : null;
+        e.currentTarget.classList.toggle("on", on);
+        showToast(on ? "پوز آزمایشی روی همهٔ سربازها اعمال شد" : "پوز آزمایشی برداشته شد");
+      });
+      document.getElementById("pose-copyall").addEventListener("click", () => {
+        const src = Object.assign({}, lbPoseNow());
+        for (let i = 0; i < POSE_DIRS.length; i++) poseBook.poses[i] = Object.assign({}, src);
+        showToast("پوز فعلی روی هر ۸ جهت کپی شد");
+      });
+      document.getElementById("pose-save").addEventListener("click", () => {
+        try { localStorage.setItem(POSE_KEY, JSON.stringify(lbPoseExport())); showToast("💾 پوزها ذخیره شد"); }
+        catch (err) { showToast("ذخیره نشد: " + err.message); }
+      });
+      document.getElementById("pose-load").addEventListener("click", () => {
+        try {
+          const raw = localStorage.getItem(POSE_KEY);
+          if (!raw) { showToast("چیزی ذخیره نشده"); return; }
+          lbPoseImport(JSON.parse(raw));
+          showToast("📂 پوزها بازخوانی شد");
+        } catch (err) { showToast("بازخوانی نشد: " + err.message); }
+      });
+      document.getElementById("pose-copy").addEventListener("click", () => {
+        const txt = JSON.stringify(lbPoseExport(), null, 1);
+        const ta = document.getElementById("pose-json");
+        if (ta) ta.value = txt;
+        if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => showToast("📋 JSON کپی شد"), () => showToast("کپی نشد — از کادر بردار"));
+        else showToast("JSON در کادر آماده است");
+      });
+      document.getElementById("pose-export").addEventListener("click", () => {
+        const txt = JSON.stringify(lbPoseExport(), null, 1);
+        const blob = new Blob([txt], { type: "application/json" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "padafand-poses.json";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      });
+      document.getElementById("pose-import").addEventListener("click", () => {
+        try {
+          lbPoseImport(JSON.parse(document.getElementById("pose-json").value));
+          showToast("📥 پوزها وارد شد");
+        } catch (err) { showToast("JSON نامعتبر: " + err.message); }
+      });
+      lbPoseSyncUI();
+      return wrap;
+    }
+
+    function lbPoseSyncUI() {
+      if (!poseUI) return;
+      const p = lbPoseNow();
+      for (const [k] of POSE_FIELDS) {
+        const inp = document.getElementById("ps-" + k);
+        const out = document.getElementById("pv-" + k);
+        if (inp) inp.value = p[k] === undefined ? 0 : p[k];
+        if (out) out.textContent = k === "drop" ? Number(p[k] || 0).toFixed(2) : Math.round(p[k] || 0) + "°";
+      }
+      poseUI.querySelectorAll("button[data-dir]").forEach((b) =>
+        b.classList.toggle("on", Number(b.dataset.dir) === poseBook.dir));
+    }
+
+    function lbPoseExport() {
+      const dirs = {};
+      for (let i = 0; i < POSE_DIRS.length; i++) dirs[POSE_DIRS[i]] = Object.assign({}, POSE_BASE, poseBook.poses[i] || {});
+      return { version: 1, unit: "padafand", kind: "pose-book", dirs, active: POSE_DIRS[poseBook.dir] };
+    }
+
+    function lbPoseImport(obj) {
+      if (!obj) return;
+      const src = obj.dirs || obj;
+      for (let i = 0; i < POSE_DIRS.length; i++) {
+        const v = src[POSE_DIRS[i]] || src[i];
+        if (v && typeof v === "object") poseBook.poses[i] = Object.assign({}, POSE_BASE, v);
+      }
+      if (obj.active) {
+        const idx = POSE_DIRS.indexOf(obj.active);
+        if (idx >= 0) poseBook.dir = idx;
+      }
+      lbPoseSyncUI();
+      lbPoseApplyDummy();
+    }
+
+    const poseBtn = document.createElement("button");
+    poseBtn.id = "pose-open";
+    poseBtn.title = "استودیوی پوز سرباز (P)";
+    poseBtn.textContent = "🎛";
+    poseBtn.addEventListener("click", () => lbPoseToggle());
+    document.body.appendChild(poseBtn);
+
+    function lbPoseToggle(on) {
+      const want = on === undefined ? !poseOpen : !!on;
+      if (want === poseOpen) return;
+      poseOpen = want;
+      document.body.classList.toggle("pose-open", poseOpen);
+      if (poseOpen) {
+        lbPoseBuild();
+        lbPoseBuildUI();
+        lbPoseApplyDummy();
+        if (document.exitPointerLock) document.exitPointerLock();
+        showToast("🎛 استودیوی پوز — اسلایدر بکش، P برای بستن");
+      }
+    }
+
+    renderer.domElement.addEventListener("pointerdown", (e) => {
+      if (!poseOpen) return;
+      poseView.drag = true;
+      poseView.lx = e.clientX;
+      poseView.ly = e.clientY;
+    });
+    renderer.domElement.addEventListener("pointermove", (e) => {
+      if (!poseOpen || !poseView.drag) return;
+      poseView.yaw -= (e.clientX - poseView.lx) * 0.01;
+      poseView.pitch = THREE.MathUtils.clamp(poseView.pitch + (e.clientY - poseView.ly) * 0.006, -0.15, 1.1);
+      poseView.lx = e.clientX;
+      poseView.ly = e.clientY;
+    });
+    window.addEventListener("pointerup", () => { poseView.drag = false; });
+    window.addEventListener("wheel", (e) => {
+      if (!poseOpen) return;
+      e.preventDefault();
+      poseView.dist = THREE.MathUtils.clamp(poseView.dist * (1 + Math.sign(e.deltaY) * 0.1), 1.6, 9);
+    }, { passive: false });
+
     window.__lb = {
       stats: lbStats,
       settings: () => Object.assign({}, lbSettings),
@@ -8083,7 +8451,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-23.10", tag: "v3.7" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-23.11", tag: "v3.8" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
