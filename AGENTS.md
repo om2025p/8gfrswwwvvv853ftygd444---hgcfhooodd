@@ -3632,3 +3632,10 @@ PUT  /repos/{repo}/contents/{path}                → base64 از FileReader
 - **رندر**: `renderer.render(scene, lbSpectate && lbCam2D ? lbCam2D : camera)`.
 - HUD: `lbSpecHud()` شمارش سالم/زخمی/کشته + `lbAdvance` + `lbTime`.
 - بازگشت: مش‌های سه‌بعدی `visible=true` و `lbTokenRoot.visible=false`.
+
+## نسخهٔ v3.6 (PR #290 — کامیت `a58a6f0`) — موبایل + تلفات دائمی
+- **دکمهٔ لمسی**: `#spec-open` (دایرهٔ ۴۴px، راست وسط، فقط `body.mode-battle` ) و `#lb-spec-btn` در HUD → `lbSetSpectate()`. خارج از نبرد فقط توست «فقط در میدان نبرد».
+- **پینچ‌زوم**: `lbPtrs` (Map) + `lbPinch`؛ با دو اشاره‌گر `lbSpec.h *= lbPinch / span` (۱۰–۸۰ متر). `setPointerCapture` در try/catch.
+- **نیروی جایگزین حذف شد**: `lbReserves` همیشه ۰، `lbReinforceStep` پاک شد (قبلاً `squad × 2.5` ذخیره برای هر طرف = تا ۳۰ سرباز اضافه).
+- **بدون تیم تازه**: `st.reviveT` و `tm.disabledT` حذف شدند؛ `st.down` و `tm.state="disabled"` دائمی‌اند و `lbUpdateStretchers` تیم‌های `down` را رد می‌کند.
+- `lbReviveSoft` حذف شد (بی‌استفاده). تخت فقط `downed` را می‌پذیرد؛ `!alive` از تخت پاک می‌شود.
