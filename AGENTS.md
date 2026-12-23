@@ -3595,3 +3595,14 @@ PUT  /repos/{repo}/contents/{path}                → base64 از FileReader
 - **پراکندگی**: `lbMortarTarget` سه ناحیه (نزدیک خط دشمن، زمین باز وسط، ۱۶–۴۲ متر پشت خط) + ۳۲٪ مستقیم روی سنگر؛ انفجار به سنگرهای تا شعاع+۲ آسیب می‌زند.
 - **فرمانده مسلسل‌دار**: مسلسل جای تفنگ (`rifle.visible=false`)، سنگر‌به‌سنگر بین سنگرهای ۶–۲۶ متری، رگبار ۶–۱۰ تیر (`lbCommanderShot`)، ترجیح کسی که هم‌جبهه‌ها را می‌زند (`lbCommanderTarget` → `score += 0.55`)، و کم‌کردن سرکوب هم‌رزم‌ها با `lbSay(cm, lbLine("rally"))`.
 - **کشیدن مجروح**: `lbDragStep(dt)` — مجروح خودش ۰.۳ m/s می‌خزد؛ هم‌رزم (جان >۵۵٪، نه در حال تیراندازی) با فاصلهٔ <۹ متر او را ۱.۰۵ m/s تا ۱۶ متری درمانگاه می‌کشد؛ واحدِ `s.dragging` از AI معمولی معاف است. خطوط جدید: `rally`, `drag`, `dragged`.
+
+## نسخهٔ v3.2 (کامیت 5ac0bcc — شاخهٔ محلی، هنوز push نشده)
+- **بالستیک واقعی**: `lbSpreadDir(from, aim, sigma)` (گاوسی روی راست/بالای جهت)، `lbUnitOnRay` (کره‌های سر ۱.۶۲ / شانه ۱.۴ / تنه ۱.۰۸ / پا ۰.۶ × `1-0.42*poseC`)، `lbSphereOnRay`, `lbResolveShot` (اولین برخورد: سنگر/زمین/بدن/بازیکن + `lbBulletMark`). دیگر `Math.random() < chance` برای اصابت وجود ندارد.
+- **خودی‌گیر**: در `lbShoot`/`lbPlayerFire` اگر `victim.side === side` باشد گلوله می‌ایستد و آسیب نمی‌زند. AI اگر هدف پناه گرفته (`peek<0.4` و فاصله از سنگرش <۱.۹) شلیک نمی‌کند.
+- **قانون زمین**: `lbFootBottom` پایین‌ترین گوشهٔ جعبهٔ چکمه (۰.۲×۰.۱۲×۰.۳) را با زنجیرهٔ لگن ۰.۸۶/−۰.۴۴/زانو حساب می‌کند؛ `lbLieOffset` برای خوابیده یک‌بار Box3 می‌گیرد؛ `lbSettle(mesh)` تنظیم نهایی و برای فرمانده هر فریم. تست: ۱۲۰۱ نمونه، همهٔ حالت‌ها ۰.۰۰ ±۰.۰۱.
+- **جبههٔ دوطرفه**: `lbFlipSide()` (playerSide==="atk")، `lbSideSign(side)`، `lbSideYaw(side)`؛ همهٔ zهای میدان با sign بازنویسی شدند (سنگر، پایگاه، خمپاره، فرمانده، اسپاون بازیکن، outPos). `setSide` در `battleMode` با `window.__lb.restart()` میدان را آینه می‌کند. تست: پس از F2، بازیکن z ۱۲۷→۷۳ و ally/enemy جابه‌جا.
+- **انیمیشن خدمهٔ خمپاره**: `lbMortarStep` حالا `pose(c, up, reach, lean)` دارد + `tm.shell` (گلولهٔ جابه‌جاشونده) + `tm.recoil` (لوله عقب می‌رود)؛ حالت‌ها idle→setup→load→fire→pack با آپ‌دیت هر فریم.
+- **جای گلوله**: `lbBulletMark(point, dir, kind)` + `lbUpdateMarks(dt)`؛ استخر ۱۷۰ تایی، محو در ۶ ثانیهٔ آخر، عمر ۶۰–۱۰۰ ثانیه؛ زمین افقی، سنگر رو به تیرانداز.
+- **تعدیل تلفات**: rifle dmg ۵.۵، mg ۴.۲، افت فاصله `1-d/300`، `lbDown` روی torso≤۲۴/blood<۲۲/condition<۰.۲۴، bleed کمتر، خمپاره dmg ۱۲ شعاع ۶.۲ و فاصلهٔ مأموریت ۲۶–۴۶ ثانیه. تست ۲۰ ثانیه: ۲۳ سالم، ۱ زمین‌افتاده، ۰ کشته.
+- **نسخهٔ کش**: `BUILD = {id, tag}` در ماژول + `padafand/version.json`؛ `#menu-ver` پایین منوی اول با دکمهٔ `#ver-check` (fetch no-store، در mismatch پارامتر `?v=` می‌گذارد و reload می‌کند).
+- **مانع push**: `GITHUB_TOKEN` این سندباکس مال `om2037` است و روی ریپوی `om2025p/...` فقط pull دارد (403). برای push/PR باید توکن `om2025p` (ghp_VAIf…) ست شود. خروجی امن: کامیت محلی + `/workspace/project/padafand-battle-v4.zip` + `0001-feat-padafand.patch`.
