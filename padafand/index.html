@@ -1686,13 +1686,14 @@
       scene.add(mesh);
       const tk = {
         mesh, hpBar, pos: mesh.position, vel: new THREE.Vector3(),
-        hp: iraqi ? 110 : 24, maxHp: iraqi ? 110 : 24, hullYaw: 0, turretYaw: 0, iraqi,
+        hp: iraqi ? 110 : 70, maxHp: iraqi ? 110 : 70, hullYaw: 0, turretYaw: 0, iraqi,
         cooldown: 1 + Math.random() * 2, dead: false,
         formX: x, rank: 0, assault: iraqi, moving: 0
       };
       initVet(tk, iraqi ? "tank_ir" : "tank");
       tk.applyVet = () => { const v = vetStats(tk.lvl); tk.spreadMul = v.aim; tk.rateMul = v.rate; };
       tk.applyVet();
+      tk.ammo = { ap: iraqi ? 16 : 14, he: iraqi ? 10 : 8 };
       tk.badgeY = 5.0; tk.badgeScale = 0.9;
       refreshBadge(tk);
       tanks.push(tk);
@@ -1761,6 +1762,7 @@
       initVet(tk, "apc");
       tk.applyVet = () => { const v = vetStats(tk.lvl); tk.spreadMul = v.aim; tk.rateMul = v.rate; };
       tk.applyVet();
+      tk.ammo = { ap: 120, he: 40 };
       tk.badgeY = 3.7; tk.badgeScale = 0.8;
       refreshBadge(tk);
       tanks.push(tk);
@@ -2035,37 +2037,166 @@
       baseObj.hpBar.visible = false;
     }
 
-    function fireTankShell(t, target, kind) {
+    // ---------- بالستیک، زره و گرد میدان (حالت تانک) ----------
+    const SHELL_G = 24;
+    // زره مؤثر هر خودرو؛ شنی نازک‌ترین بخش و برج ضخیم‌ترین است
+    const TANK_ARMOR = {
+      tank_ir: { hull: 1.0, side: 0.62, rear: 0.45, turret: 1.1, track: 0.32 },
+      tank: { hull: 0.92, side: 0.55, rear: 0.4, turret: 1.0, track: 0.3 },
+      apc: { hull: 0.42, side: 0.3, rear: 0.24, turret: 0.36, track: 0.2 }
+    };
+    const SHELL_TYPES = { ap: { pen: 1.25 }, he: { pen: 0.33 } };
+
+    function ballisticVelocity(start, aim, speed) {
+      const dx = aim.x - start.x, dz = aim.z - start.z, dy = aim.y - start.y;
+      const d = Math.max(0.5, Math.hypot(dx, dz));
+      const v2 = speed * speed;
+      const disc = v2 * v2 - SHELL_G * (SHELL_G * d * d + 2 * dy * v2);
+      const ang = disc >= 0
+        ? Math.atan((v2 - Math.sqrt(disc)) / (SHELL_G * d))
+        : Math.atan2(dy, d) + 0.3;
+      const c = Math.cos(ang), sn = Math.sin(ang);
+      return new THREE.Vector3((dx / d) * c * speed, sn * speed, (dz / d) * c * speed);
+    }
+
+    function shellZone(t, sh) {
+      const relX = sh.pos.x - t.pos.x, relY = sh.pos.y - t.pos.y, relZ = sh.pos.z - t.pos.z;
+      const fx = Math.sin(t.hullYaw), fz = Math.cos(t.hullYaw);
+      const forward = relX * fx + relZ * fz;
+      const lateral = relX * fz - relZ * fx;
+      if (relY < 1.15) return "track";
+      if (relY > 2.2 && Math.abs(lateral) < 1.5 && forward > -1.6) return "turret";
+      if (forward > 1.1) return "hull";
+      if (forward < -1.1) return "rear";
+      return "side";
+    }
+
+    // گلوله با زره برخورد می‌کند: نفوذ، سرخورد و اثر نقطهٔ اصابت
+    function armorHit(t, sh) {
+      const kind = t.kind === "apc" ? "apc" : t.iraqi ? "tank_ir" : "tank";
+      const arm = TANK_ARMOR[kind];
+      const zone = shellZone(t, sh);
+      const base = zone === "turret" ? arm.turret : zone === "track" ? arm.track : arm[zone];
+      const fx = Math.sin(t.hullYaw), fz = Math.cos(t.hullYaw);
+      const horiz = Math.hypot(sh.vel.x, sh.vel.z) || 1;
+      const along = Math.abs((sh.vel.x * fx + sh.vel.z * fz) / horiz);
+      const cosA = zone === "hull" || zone === "rear" ? along : Math.sqrt(Math.max(0.06, 1 - along * along));
+      const effective = base / Math.max(0.35, cosA);
+      const pen = (SHELL_TYPES[sh.type || "ap"] || SHELL_TYPES.ap).pen;
+      if (pen < effective) {
+        // عدم نفوذ / سرخورد: آسیب سطحی، جرقه و تکان خدمه
+        t.hp -= sh.dmg * 0.16;
+        for (let i = 0; i < 5; i++) {
+          spawnParticle(sh.pos.clone(), new THREE.Vector3((Math.random() - 0.5) * 6, Math.random() * 5, (Math.random() - 0.5) * 6), 0xffe08a, 0.12, 0.25, 0.8, 0.9);
+        }
+        playNoise(0.18, 2200, 700, 0.18);
+        t.cooldown = Math.max(t.cooldown, 1.6);
+        if (t.hp <= 0) damageTank(t, 0.01);
+        return "bounce";
+      }
+      let dmg = sh.dmg * Math.min(2.6, pen / effective);
+      if (zone === "rear") dmg *= 1.3;
+      t.hp -= dmg;
+      spawnExplosion(sh.pos.clone(), zone === "turret" ? 1.5 : 1.1);
+      if (zone === "track") { t.speedMul = 0.32; t.mobHit = true; }
+      else if (zone === "turret") { if (Math.random() < 0.35) t.gunOutT = 6; }
+      else if (zone === "rear") { if (Math.random() < 0.3) t.burning = true; }
+      if (t.hp <= 0) damageTank(t, 0.01);
+      return zone;
+    }
+
+    // ---------- گرد و دود میدان: دقت شلیک را کم می‌کند (هر دو جبهه) ----------
+    const dustFields = [];
+    function spawnDust(pos, radius, ttl) {
+      if (dustFields.length > 24) dustFields.shift();
+      dustFields.push({ pos: pos.clone(), r: radius, ttl: ttl || 8, max: ttl || 8 });
+    }
+    function dustFactor(pos) {
+      let f = 1;
+      for (const d of dustFields) {
+        const dist = Math.hypot(d.pos.x - pos.x, d.pos.z - pos.z);
+        if (dist < d.r) {
+          const fade = 0.45 + 0.55 * (d.ttl / d.max);
+          f = Math.min(f, (0.5 + 0.5 * (dist / d.r)) * fade);
+        }
+      }
+      return f;
+    }
+    function updateDust(dt) {
+      for (let i = dustFields.length - 1; i >= 0; i--) {
+        const d = dustFields[i];
+        d.ttl -= dt;
+        if (Math.random() < dt * 5) {
+          spawnParticle(
+            d.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * d.r, 0.6, (Math.random() - 0.5) * d.r)),
+            new THREE.Vector3((Math.random() - 0.5) * 3, 1.6 + Math.random() * 2, (Math.random() - 0.5) * 3),
+            0xb9a887, 0.8, 2.4, 3.2, 0.35
+          );
+        }
+        if (d.ttl <= 0) dustFields.splice(i, 1);
+      }
+    }
+
+    function fireTankShell(t, target, kind, type = "ap") {
+      const ammoType = type === "he" ? "he" : "ap";
+      if (!t.ammo) t.ammo = { ap: t.kind === "apc" ? 120 : 16, he: t.kind === "apc" ? 40 : 10 };
+      if ((t.ammo[ammoType] | 0) <= 0) { t.dry = true; return false; }
+      t.ammo[ammoType]--;
       const dirYaw = t.hullYaw + t.turretYaw;
       const start = t.pos.clone().add(new THREE.Vector3(Math.sin(dirYaw) * 6.2, 2.4, Math.cos(dirYaw) * 6.2));
       const mesh = new THREE.Mesh(shellGeo, shellMat);
       mesh.position.copy(start); scene.add(mesh);
       const aim = target.clone();
       const shotDist = start.distanceTo(aim);
-      const spread = (kind === "s" ? 3.4 : kind === "b" ? 4.2 : 3.6) * (0.5 + shotDist / 110) * (t.spreadMul || 1) * (t.kind === "apc" ? 1.35 : 1);
+      // گرد و دود میدان دقت را کم می‌کند؛ تانک زمین‌گیرشده هم بدتر شلیک می‌کند
+      const obsc = Math.max(0.4, dustFactor(t.pos));
+      const skill = Math.max(0.35, (t.spreadMul || 1) / obsc) * (t.mobHit ? 1.35 : 1);
+      const spread = (kind === "s" ? 3.4 : kind === "b" ? 4.2 : 3.0) * (0.35 + shotDist / 130) * skill * (t.kind === "apc" ? 1.5 : 1);
       aim.x += (Math.random() - 0.5) * spread;
       aim.z += (Math.random() - 0.5) * spread;
-      aim.y += (Math.random() - 0.5) * 1.7;
-      const dir = aim.sub(start).normalize();
+      aim.y += (Math.random() - 0.5) * Math.min(3.4, 0.9 + spread * 0.55);
+      const speed = t.kind === "apc" ? 78 : 115;
       shells.push({
-        mesh, pos: start, vel: dir.multiplyScalar(95), kind, age: 0,
-        dmg: (kind === "b" ? 10 : kind === "p" ? 30 : 8) * (t.dmgScale || 1), owner: t
+        mesh, pos: start, vel: ballisticVelocity(start, aim, speed), kind, type: ammoType, age: 0,
+        pen: ammoType === "he" ? 0.33 : t.kind === "apc" ? 0.55 : 1.25,
+        dmg: (kind === "b" ? 10 : kind === "p" ? 26 : 8) * (t.dmgScale || 1) * (ammoType === "he" ? 1.15 : 1),
+        owner: t
       });
+      spawnDust(start.clone(), 4.5, 3.4);
       spawnParticle(start.clone(), new THREE.Vector3(0, 1.2, 0), 0xffd08a, 1.1, 0.25, 3, 0.9);
       playNoise(0.35, 420, 90, Math.max(0.04, 0.45 - camera.position.distanceTo(start) / 320));
+      return true;
     }
 
     function fireRPG(s, tank) {
+      if (s.rpgAmmo === undefined) s.rpgAmmo = 2 + Math.floor(Math.random() * 2);
+      const dist0 = s.pos.distanceTo(tank.pos);
+      // حداقل برد مسلح‌شدن سرجنگی و اتمام موشک‌ها
+      if (s.rpgAmmo <= 0 || dist0 < 22) { s.cooldown = 7; return false; }
+      s.rpgAmmo--;
+      // پس‌زدگی لوله: هر کس پشت‌سر باشد آسیب می‌بیند
+      const face = new THREE.Vector3(Math.sin(s.mesh.rotation.y), 0, Math.cos(s.mesh.rotation.y));
+      for (const o of soldiers) {
+        if (o === s) continue;
+        const rel = o.pos.clone().sub(s.pos);
+        if (rel.length() < 9 && rel.dot(face) < -1.2) damageSoldier(o, 3.5);
+      }
       const start = s.pos.clone().add(new THREE.Vector3(0, 1.45, 0));
       const mesh = new THREE.Mesh(rocketGeo, rocketMat);
       mesh.position.copy(start); scene.add(mesh);
-      const wild = Math.random() < 0.3;
-      const off = (wild ? 6 + Math.random() * 6 : 1.1 + Math.random() * 1.6) * (s.aimErr || 1);
+      const obsc = Math.max(0.45, dustFactor(s.pos));
+      const vetAim = Math.max(0.4, 1 - 0.015 * ((s.lvl || 1) - 1));
+      const wildChance = Math.min(0.45, 0.26 * (1 + dist0 / 160) * (1 / obsc) * vetAim);
+      const wild = Math.random() < wildChance;
+      const off = (wild ? 6 + Math.random() * 6 : 1.1 + Math.random() * 1.6) * (s.aimErr || 1) / obsc;
       const aim = tank.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2 * off, 1.2 + (Math.random() - 0.5) * 1.3, (Math.random() - 0.5) * 2 * off));
       const dir = aim.sub(start).normalize();
       rockets.push({ mesh, pos: start, vel: dir.multiplyScalar(55), target: wild ? null : tank, tank, dmg: 5, age: 0, st: 0, aim, owner: s });
       spawnParticle(start.clone(), new THREE.Vector3(0, 1, 0), 0xd8dce0, 0.8, 0.5, 2.5, 0.8);
+      spawnParticle(start.clone().addScaledVector(face, -1.4), face.clone().multiplyScalar(-6), 0x9aa4ad, 0.9, 0.4, 2.2, 0.5);
       playNoise(0.4, 300, 80, Math.max(0.03, 0.35 - camera.position.distanceTo(start) / 320));
+      s.cooldown = 10 + Math.random() * 4;      // بارگذاری آرپی‌جی
+      return true;
     }
 
     function startGroundPhase() {
@@ -3164,6 +3295,7 @@
     function heavyImpact(point) {
       point.y = getTerrainHeight(point.x, point.z);
       flattenWrecksNear(point, 18);
+      spawnDust(point.clone(), 26, 12);
       createCrater(point.x, point.z, 26, 6.5);
       spawnExplosion(point, 3.4);
       playNoise(1.8, 340, 38, 0.5);
@@ -3592,6 +3724,7 @@
       if (menuOpen) dt = 0;
       lastT = now;
       if (dt > 0) tickFieldRepairs(dt);
+      if (dt > 0) updateDust(dt);
       if (saveOn && dt > 0) { saveT += dt; if (saveT >= 30) { saveT = 0; saveGame(true); } }
 
       if (invuln > 0) invuln = Math.max(0, invuln - dt);
@@ -3794,6 +3927,13 @@
         const t = tanks[i];
         updateHPBar(t.hpBar, t.hp, t.maxHp);
         t.hpBar.visible = camera.position.distanceTo(t.pos) < 75;
+        if (t.burning) {
+          t.hp -= 0.4 * dt;
+          if (Math.random() < dt * 6) {
+            spawnParticle(t.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, 2.2, (Math.random() - 0.5) * 2)), new THREE.Vector3(0, 4.5, 0), 0x2a2a2a, 1.1, 2.3, 3, 0.35);
+          }
+          if (t.hp <= 0) { damageTank(t, 0.01); continue; }
+        }
         if (t.assault) {
           if (t.startDelay > 0) {
             t.startDelay -= dt;
@@ -3806,7 +3946,7 @@
               t.wpi++;
             } else {
               const ux = dx / dd, uz = dz / dd;
-              t.v += (t.spd - t.v) * Math.min(1, dt * 0.55);
+              t.v += ((t.spd || 5) * (t.speedMul || 1) - t.v) * Math.min(1, dt * 0.55);
               t.pos.x += ux * t.v * dt;
               t.pos.z += uz * t.v * dt;
               t.rockPhase += dt * 2.1;
@@ -3849,15 +3989,23 @@
         }
         // fire at nearby defenders first, otherwise pound the base
         let fireTgt = null, fireKind = "", fireD = Infinity;
-        const suppressDefenders = !t.assault || !t.prefersBase;
-        if (suppressDefenders) {
-          for (const s of soldiers) {
-            const d = t.pos.distanceTo(s.pos);
-            if (d < 85 && d < fireD) { fireD = d; fireTgt = s.pos; fireKind = "s"; }
-          }
+        // اولویت واقعی: تانک دشمن (مقابلهٔ زرهی)، بعد مواضع پیاده و پایگاه
+        for (const o of tanks) {
+          if (o === t || o.dead || !!o.iraqi === !!t.iraqi) continue;
+          const d = t.pos.distanceTo(o.pos);
+          if (d < 250 && d < fireD) { fireD = d; fireTgt = o.pos; fireKind = "t"; }
         }
-        if (!fireTgt && !baseObj.dead) { fireTgt = baseObj.pos; fireKind = "b"; fireD = t.pos.distanceTo(baseObj.pos); }
-        if (!fireTgt && !playerDead && playerSide !== "atk") { fireTgt = playerPos; fireKind = "p"; fireD = t.pos.distanceTo(playerPos); }
+        if (!fireTgt && t.iraqi) {
+          const suppressDefenders = !t.assault || !t.prefersBase;
+          if (suppressDefenders) {
+            for (const s of soldiers) {
+              const d = t.pos.distanceTo(s.pos);
+              if (d < 85 && d < fireD) { fireD = d; fireTgt = s.pos; fireKind = "s"; }
+            }
+          }
+          if (!fireTgt && !baseObj.dead) { fireTgt = baseObj.pos; fireKind = "b"; fireD = t.pos.distanceTo(baseObj.pos); }
+          if (!fireTgt && !playerDead && playerSide !== "atk") { fireTgt = playerPos; fireKind = "p"; fireD = t.pos.distanceTo(playerPos); }
+        }
         if (!fireTgt || (t.assault && t.startDelay > 0)) continue;
         const wantYaw = Math.atan2(fireTgt.x - t.pos.x, fireTgt.z - t.pos.z) - t.hullYaw;
         let dY = wantYaw - t.turretYaw;
@@ -3866,7 +4014,13 @@
         t.turretYaw += dY * Math.min(1, dt * 2.2);
         t.mesh.userData.turret.rotation.y = t.turretYaw;
         t.cooldown -= dt;
-        if (t.cooldown <= 0 && fireD < 150 && !(t.repairT > 0)) { fireTankShell(t, fireTgt, fireKind); t.cooldown = 4.0 + Math.random() * 1.2; }
+        if (t.gunOutT > 0) t.gunOutT -= dt;
+        const maxRange = fireKind === "t" ? 250 : 150;
+        if (t.cooldown <= 0 && !(t.gunOutT > 0) && !(t.repairT > 0) && !t.dry && fireD < maxRange) {
+          const shellType = t.kind === "apc" ? "ap" : fireKind === "s" || fireKind === "b" ? "he" : "ap";
+          if (!fireTankShell(t, fireTgt, fireKind, shellType)) t.cooldown = 2.5;
+          else t.cooldown = (t.kind === "apc" ? 0.5 : 7.4) * (t.rateMul || 1) + Math.random() * 1.4;
+        }
       }
 
       const nowSec = performance.now() * 0.001;
@@ -3925,16 +4079,22 @@
           s.mesh.userData.legs[1].rotation.x *= 0.8;
           s.mesh.userData.arms[1].rotation.x = -1.25 + Math.sin(nowSec * 8 + s.phase) * 0.05;
           s.cooldown -= dt;
-          if (s.cooldown <= 0) { fireRPG(s, tgt); s.cooldown = s.slot ? 3.0 : 2.2; }
+          if (s.cooldown <= 0) fireRPG(s, tgt);
         }
       }
 
       for (let i = shells.length - 1; i >= 0; i--) {
         const sh = shells[i]; sh.age += dt;
+        sh.vel.y -= SHELL_G * dt;                       // مسیر بالستیک واقعی
         sh.pos.addScaledVector(sh.vel, dt);
         sh.mesh.position.copy(sh.pos);
         let hit = false;
-        if (sh.kind === "s") {
+        for (const tk of tanks) {
+          if (tk.dead || tk === sh.owner) continue;
+          if (sh.owner && !!sh.owner.iraqi === !!tk.iraqi) continue;   // فقط دشمن
+          if (sh.pos.distanceTo(tk.pos) < 5.2) { armorHit(tk, sh); addXP(sh.owner, 6); hit = true; break; }
+        }
+        if (!hit && sh.kind === "s") {
           for (let k = soldiers.length - 1; k >= 0; k--) {
             if (soldiers[k].pos.distanceTo(sh.pos) < 2.8) { damageSoldier(soldiers[k], sh.dmg); addXP(sh.owner, 4); hit = true; break; }
           }
@@ -3942,13 +4102,14 @@
           if (Math.hypot(sh.pos.x - baseObj.pos.x, sh.pos.z - baseObj.pos.z) < 7 && sh.pos.y < baseObj.pos.y + 8) {
             damageBase(sh.dmg); addXP(sh.owner, 3); hit = true;
           }
-        } else if (!playerDead && sh.pos.distanceTo(playerPos) < 3) {
+        } else if (!hit && sh.kind === "p" && !playerDead && sh.pos.distanceTo(playerPos) < 3) {
           damagePlayer(sh.dmg); addXP(sh.owner, 3); hit = true;
         }
         if (!hit) { const w = wreckNear(sh.pos, 5.5); if (w) { flattenWreck(w); hit = true; } }
         const groundY = getTerrainHeight(sh.pos.x, sh.pos.z);
-        if (hit || sh.age > 4 || sh.pos.y <= groundY) {
+        if (hit || sh.age > 6 || sh.pos.y <= groundY) {
           spawnExplosion(sh.pos.clone(), 2.0);
+          spawnDust(sh.pos.clone(), 10, 9);
           spawnParticle(sh.pos.clone(), new THREE.Vector3(0, 1, 0), 0x2b2b2b, 3.2, 1.4, 4, 0.5);
           for (const s2 of [...soldiers]) {
             if (s2.pos.distanceTo(sh.pos) < 4.5) damageSoldier(s2, 3);
@@ -4157,9 +4318,13 @@
         }
         if (!hit && r.tank && !r.tank.dead && r.pos.distanceTo(r.tank.pos) < 6) {
           damageTank(r.tank, r.dmg || 4);
+          // سرجنگی آرپی‌جی با برخورد کم‌ارتفاع، شنی را از کار می‌اندازد
+          if (!r.tank.dead && r.pos.y - r.tank.pos.y < 1.1 && Math.random() < 0.3) r.tank.speedMul = 0.3;
+          if (!r.tank.dead && r.pos.y - r.tank.pos.y > 2.2 && Math.random() < 0.18) r.tank.gunOutT = 6;
           addXP(r.owner, 3);
           if (r.tank.dead) addXP(r.owner, 40);
           spawnExplosion(r.pos.clone(), 1.3);
+          spawnDust(r.pos.clone(), 6, 6);
           hit = true;
         }
         if (!hit) { const w = wreckNear(r.pos, 5); if (w) { flattenWreck(w); hit = true; } }
@@ -4690,7 +4855,7 @@
         pos: new THREE.Vector3(), yaw: side === "ally" ? Math.PI : 0,
         baseYaw: side === "ally" ? Math.PI : 0,
         parts: { head: 100, torso: 100, armL: 100, armR: 100, legL: 100, legR: 100 },
-        blood: 100, bleed: 0, magSize: 8 + Math.floor(Math.random() * 7), mag: 0, reserve: 5 + Math.floor(Math.random() * 4),
+        blood: 100, bleed: 0, magSize: 8, mag: 0, reserve: 5,
         state: "hide", stateT: lbRand(0.3, 2.4), peek: 0, suppress: 0,
         fireT: 0, burstLeft: 0, target: null, walk: 0, moving: false,
         march: 0, marchTarget: 0, retreat: 0,
@@ -4699,6 +4864,12 @@
         wounds: 0, kills: 0, lastHit: null, deadT: 0, claimed: false, idx: 0,
         evacuating: false, goneT: 0, pool: null, poolSize: 0, dripT: 0, replaced: false
       };
+      const wr = Math.random();
+      s.wkey = wr < 0.18 ? "mg" : wr < 0.34 ? "grenade" : "rifle";
+      s.w = LB_WEAPONS[s.wkey];
+      s.magSize = s.w.mag[0] + Math.floor(Math.random() * (s.w.mag[1] - s.w.mag[0] + 1));
+      s.reserve = s.w.reserve[0] + Math.floor(Math.random() * (s.w.reserve[1] - s.w.reserve[0] + 1));
+      s.reloadTime = lbRand(s.w.reload[0], s.w.reload[1]);
       s.mag = s.magSize;
       const sp = lbSlotPos(cover, slot);
       s.pos.set(sp.x, 0, sp.z);
@@ -4736,15 +4907,94 @@
       for (const k of LB_PARTS) sum += s.parts[k];
       return (sum / (LB_PARTS.length * 100)) * 0.6 + (s.blood / 100) * 0.4;
     }
-    function lbExposure(s) {
+    // سنگر فقط از جهت دشمن پوشش می‌دهد: از پهلو و عقب تقریباً بی‌پناه است
+    function lbCoverFacing(s, from) {
+      if (!from) return 1;
+      const yaw = s.cover.group ? s.cover.group.rotation.y : 0;
+      const nx = Math.sin(yaw), nz = Math.cos(yaw);
+      const dx = from.x - s.pos.x, dz = from.z - s.pos.z;
+      const len = Math.hypot(dx, dz) || 1;
+      return Math.max(0, (dx * nx + dz * nz) / len);
+    }
+    function lbExposure(s, from) {
       if (!s.alive || s.downed) return 0;
       const dz = Math.abs(s.pos.z - s.cover.z);
       const behindCover = dz < 1.9;
       if (!behindCover) return 1;
+      if (from && lbCoverFacing(s, from) < 0.25) return 1;
       return 0.12 + 0.88 * s.peek;
     }
-    function lbCoverOf(s) {
-      return Math.abs(s.pos.z - s.cover.z) < 1.9 ? s.cover.integrity : 0;
+    function lbCoverOf(s, from) {
+      if (Math.abs(s.pos.z - s.cover.z) >= 1.9) return 0;
+      const facing = lbCoverFacing(s, from);
+      return s.cover.integrity * (0.3 + 0.7 * facing);
+    }
+
+    // ---------- سلاح‌های نبرد پیاده: تفنگ، مسلسل، نارنجک ----------
+    const LB_WEAPONS = {
+      rifle: { name: "تفنگ", mag: [8, 14], reserve: [5, 8], reload: [2.1, 3.8], dmg: 8, sup: 0.22, range: 155, jam: 0 },
+      mg: { name: "مسلسل", mag: [28, 45], reserve: [4, 6], reload: [4.2, 6.0], dmg: 7, sup: 0.55, range: 215, jam: 0.006 },
+      grenade: { name: "نارنجک", mag: [2, 4], reserve: [0, 2], reload: [5.0, 7.0], dmg: 16, sup: 0.8, range: 36, jam: 0 }
+    };
+
+    // قوس پرتاب/خمپاره: سرعت اولیه برای رسیدن به هدف در زمان T با گرانش ۱۸
+    function lbArcVelocity(from, to, T) {
+      return to.clone().sub(from).multiplyScalar(1 / T).add(new THREE.Vector3(0, 9 * T, 0));
+    }
+
+    const lbArcs = [];
+    function lbThrowGrenade(s, tgtPos) {
+      const from = s.pos.clone().add(new THREE.Vector3(0, 1.6, 0));
+      const to = tgtPos.clone(); to.y = 0.35;
+      const T = 1.4 + Math.min(1.6, from.distanceTo(to) / 24);
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 5), new THREE.MeshStandardMaterial({ color: 0x36422c }));
+      mesh.position.copy(from); scene.add(mesh);
+      lbArcs.push({ mesh, pos: from, vel: lbArcVelocity(from, to, T), t: 0, T, kind: "grenade", dmg: LB_WEAPONS.grenade.dmg });
+      lbShotSound(from, s.side);
+    }
+
+    let lbMortarT = 30;
+    function lbMortarMission() {
+      const lineZ = LB_CENTER_Z + LB_LINE_Z;
+      for (let i = 0; i < 3; i++) {
+        const to = new THREE.Vector3(lbRand(-lbSettings.width * 2.2, lbSettings.width * 2.2), 0, lineZ + lbRand(-7, 7));
+        const from = new THREE.Vector3(to.x + lbRand(-34, 34), 0, to.z + 52);
+        const T = 2.4 + i * 0.55 + Math.random() * 0.6;
+        const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.22, 6, 5), new THREE.MeshStandardMaterial({ color: 0x22262a }));
+        mesh.position.copy(from); scene.add(mesh);
+        lbArcs.push({ mesh, pos: from, vel: lbArcVelocity(from, to, T), t: 0, T, kind: "mortar", dmg: 22 });
+      }
+      showToast("📢 آتش خمپارهٔ دشمن — پناه بگیرید!");
+    }
+
+    function lbUpdateArcs(dt) {
+      for (let i = lbArcs.length - 1; i >= 0; i--) {
+        const a = lbArcs[i];
+        a.t += dt;
+        a.vel.y -= 18 * dt;
+        a.pos.addScaledVector(a.vel, dt);
+        a.mesh.position.copy(a.pos);
+        if (a.t < a.T && a.pos.y > 0.25) continue;
+        const p = a.pos.clone(); p.y = Math.max(0.4, p.y);
+        const mortar = a.kind === "mortar";
+        spawnExplosion(p, mortar ? 2.0 : 1.1);
+        spawnDust(p.clone(), mortar ? 13 : 7, 9);
+        createCrater(p.x, p.z, mortar ? 6.5 : 3.6, 1.1);
+        shake = Math.max(shake, mortar ? 0.75 : 0.35);
+        playNoise(mortar ? 1.1 : 0.5, mortar ? 210 : 330, 60, 0.42);
+        const radius = mortar ? 9 : 5;
+        for (const u of lbUnits) {
+          if (!u.alive || u.downed) continue;
+          const d = u.pos.distanceTo(p);
+          if (d >= radius) continue;
+          const falloff = 1 - d / radius;
+          lbWound(u, lbPickPart(), a.dmg * falloff);
+          lbSuppress(u, 0.5 + falloff * 0.9);
+        }
+        if (!playerDead && playerPos.distanceTo(p) < radius * 0.85) damagePlayer(a.dmg * 0.7, true);
+        scene.remove(a.mesh);
+        lbArcs.splice(i, 1);
+      }
     }
 
     // ---------- تیراندازی و جراحت ----------
@@ -4853,31 +5103,36 @@
     function lbShoot(s) {
       const tgt = s.target;
       if (!tgt || (tgt !== "player" && !tgt.alive)) return;
-      if (s.mag <= 0) { s.state = "reload"; s.stateT = 2.2 + Math.random() * 1.6; return; }
+      if (s.mag <= 0) { s.state = "reload"; s.stateT = s.reloadTime || 2.8; return; }
       s.mag--;
+      const W = s.w || LB_WEAPONS.rifle;
       const from = lbMuzzle(s);
       const isPlayer = tgt === "player";
       const tgtPos = isPlayer ? playerPos : tgt.pos;
       const d = from.distanceTo(tgtPos);
+      if (s.wkey === "grenade") { lbThrowGrenade(s, tgtPos); addXP(s, 2); return; }
       const base = lbSettings.accuracy;
       const skill = (0.7 + s.p.accuracy * 0.6) * (s.accMul || 1);
-      const range = lbClamp(1.18 - d / 150, 0.32, 1.12);
+      const range = lbClamp(1.18 - d / W.range, 0.32, 1.12);
       const sup = 1 - Math.min(0.62, s.suppress * 0.34);
       const inj = lbArmFactor(s);
-      const expo = isPlayer ? (0.3 + 0.7 * lbPlayerCover()) : lbExposure(tgt);
-      const cover = isPlayer ? 0 : lbCoverOf(tgt);
-      let chance = base * skill * range * sup * inj * expo * (1 - 0.5 * cover) * (isPlayer ? 0.7 : 1);
+      const expo = isPlayer ? (0.3 + 0.7 * lbPlayerCover()) : lbExposure(tgt, from);
+      const cover = isPlayer ? 0 : lbCoverOf(tgt, from);
+      // گرد و دود میدان: هم تیرانداز و هم هدف سخت‌تر دیده می‌شوند
+      const haze = Math.max(0.45, dustFactor(from)) * (0.65 + 0.35 * Math.max(0.45, dustFactor(tgtPos)));
+      let chance = base * skill * range * sup * inj * expo * (1 - 0.5 * cover) * haze * (isPlayer ? 0.7 : 1);
       chance = lbClamp(chance, 0.01, 0.92);
+      if (W.jam && Math.random() < W.jam) { s.state = "reload"; s.stateT = 3.2 + Math.random() * 2.4; showToast("🔧 مسلسل گیر کرد — در حال رفع گیر"); }
 
       if (Math.random() < chance) {
         const to = tgtPos.clone().add(new THREE.Vector3(0, 1.15, 0));
         lbSpawnTracer(from, to, s.side);
         if (isPlayer) {
-          damagePlayer(11 * lbSettings.injury * lbRand(0.7, 1.3));
+          damagePlayer(W.dmg * 1.35 * lbSettings.injury * lbRand(0.7, 1.3));
           addXP(s, 2);
           spawnParticle(to, new THREE.Vector3(0, 0.6, 0), 0x8a1c1c, 0.3, 0.5, 2.2, 0.6);
         } else {
-          lbWound(tgt, lbPickPart(), 8 * lbSettings.injury * lbRand(0.75, 1.25));
+          lbWound(tgt, lbPickPart(), W.dmg * lbSettings.injury * lbRand(0.75, 1.25));
           s.kills++;
           addXP(s, 3);
           if (!tgt.alive || tgt.downed) addXP(s, 25);
@@ -4898,7 +5153,7 @@
         lbSpawnTracer(from, miss, s.side);
         spawnParticle(miss, new THREE.Vector3(lbRand(-0.8, 0.8), lbRand(0.6, 2.2), lbRand(-0.8, 0.8)), 0xc9b184, 0.28, 0.55, 2.6, 0.72);
         if (Math.random() < 0.55) lbDamageCover(tgt.cover, 3.2 * lbRand(0.7, 1.3));
-        lbSuppress(tgt, 0.18 + Math.random() * 0.22);
+        lbSuppress(tgt, W.sup + Math.random() * 0.22);
         for (const o of lbUnits) {
           if (o === tgt || o.side !== tgt.side || !o.alive) continue;
           if (o.pos.distanceTo(miss) < 6) lbSuppress(o, 0.1);
@@ -5129,7 +5384,7 @@
           lbPoseCrouch(s, s.peek);
           s.stateT -= dt * (0.7 + aiLevel * 0.45);
           if (s.stateT <= 0) {
-            if (s.mag <= 0 && s.reserve > 0) { s.state = "reload"; s.stateT = 2.1 + Math.random() * 1.7; break; }
+            if (s.mag <= 0 && s.reserve > 0) { s.state = "reload"; s.stateT = s.reloadTime || 2.8; break; }
             if (s.mag <= 0 && s.reserve <= 0) {
               s.state = "move";
               s.outPos = { x: 0, z: LB_CENTER_Z + (s.side === "ally" ? LB_LINE_Z + 7 : -LB_LINE_Z - 7) };
@@ -5157,7 +5412,7 @@
           lbPoseCrouch(s, 1);
           s.fireT -= dt;
           if (s.fireT <= 0) {
-            if (s.mag <= 0) { s.state = "reload"; s.stateT = 2.1 + Math.random() * 1.7; break; }
+            if (s.mag <= 0) { s.state = "reload"; s.stateT = s.reloadTime || 2.8; break; }
             lbShoot(s);
             s.burstLeft--;
             s.fireT = 0.1 + Math.random() * 0.14;
@@ -5270,6 +5525,14 @@
     function lbUpdate(dt) {
       lbTime += dt;
       lbAiAcc += dt;
+      lbUpdateArcs(dt);
+      lbMortarT -= dt;
+      if (lbMortarT <= 0) {
+        lbMortarT = 38 + Math.random() * 26;
+        const hasAlly = lbUnits.some((s) => s.side === "ally" && s.alive);
+        const hasEnemy = lbUnits.some((s) => s.side === "enemy" && s.alive);
+        if (hasAlly && hasEnemy) lbMortarMission();
+      }
       const step = 1 / LB_AI_HZ;
       let guard = 0;
       while (lbAiAcc >= step && guard < 6) {
