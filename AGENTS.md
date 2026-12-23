@@ -3639,3 +3639,11 @@ PUT  /repos/{repo}/contents/{path}                → base64 از FileReader
 - **نیروی جایگزین حذف شد**: `lbReserves` همیشه ۰، `lbReinforceStep` پاک شد (قبلاً `squad × 2.5` ذخیره برای هر طرف = تا ۳۰ سرباز اضافه).
 - **بدون تیم تازه**: `st.reviveT` و `tm.disabledT` حذف شدند؛ `st.down` و `tm.state="disabled"` دائمی‌اند و `lbUpdateStretchers` تیم‌های `down` را رد می‌کند.
 - `lbReviveSoft` حذف شد (بی‌استفاده). تخت فقط `downed` را می‌پذیرد؛ `!alive` از تخت پاک می‌شود.
+
+## نسخهٔ v3.7 (PR #291) — درمانگاه عقب + حلقهٔ سنگر شنی + دو پزشک ثابت
+- `LB_MED_BEHIND = 34` (قبلاً ۲۰). پایگاه‌ها: ally `z=157`, enemy `z=43`. `base.entry` روی درِ ورودی (`z ∓ 7.2`).
+- `lbBuildCover(side, x, z, hpRatio, opt)`: `opt = { w, along }`؛ `along:"z"` گروه را ۹۰° می‌چرخاند و `width/thickness` برخورد را جابه‌جا می‌کند (`cov.span` = طول واقعی).
+- `lbBuildBaseWalls(side)`: ۱۶ قطعه (جبهه ۴ با درِ ۴٫۶ متری، پشت ۴ با درِ تخلیه، پهلوها ۸ زیگزاگ در `x=±7.6`, `z` بین `±3.9`) → آرایهٔ جدا `lbBaseWalls` تا سنگر خط حساب نشود، ولی در `lbRayEnd`, `lbBlocked`, `lbCoverNear`, انفجار و آوار لحاظ می‌شود.
+- `lbBaseDoctors(side)`: ۲ پزشک ثابت در `(±2.1, -0.4)` داخل چادر، `lbAddSoft({kind:"medic", team:null, base:true})`، جان ۶۰، کشته‌شدنی؛ انیمیشن کار در `lbAiStep`.
+- تریاژ: در `lbUpdateStretchers` شاخهٔ `back`، اگر `!t.alive` بیمار روی برانکارد کنار در رها می‌شود (`state:"dead"`) و به تخت نمی‌رود.
+- مهره‌های دو‌بعدی: `depthTest:false` + `g.renderOrder=20` تا سقف چادر پزشک‌ها را نپوشاند.
