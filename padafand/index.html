@@ -114,6 +114,9 @@
       backdrop-filter: blur(8px);
     }
     #editor-bar.show { display: flex; }
+  .ed-tabs { display: flex; gap: 6px; margin-bottom: 6px; }
+  .ed-tabs .rc-btn { flex: 1; font-size: 10px; padding: 5px 4px; }
+  .ed-group { display: flex; flex-direction: column; gap: 6px; }
     .ed-title { font-size: 11px; color: #ffd166; font-weight: bold; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
     #hint {
@@ -317,10 +320,26 @@
       <button id="ed-toggle" class="rc-mini" title="جمع / باز کردن">⌄</button>
     </div>
     <div id="ed-body">
-      <button id="ed-launcher" class="rc-btn active">🚀 موشک‌انداز ۸×۸</button>
-      <button id="ed-aa" class="rc-btn">🔫 ضدهوایی (AA)</button>
-      <button id="ed-bunker" class="rc-btn">🧱 سنگر کیسه‌شنی</button>
-      <button id="ed-light" class="rc-btn">🔦 نورافکن</button>
+      <div class="ed-tabs">
+        <button id="ed-tab-def" class="rc-btn active">🛡️ پدافند</button>
+        <button id="ed-tab-atk" class="rc-btn">✈️ حمله</button>
+      </div>
+      <div id="ed-def" class="ed-group">
+        <button id="ed-launcher" class="rc-btn active">🚀 موشک‌انداز ۸×۸</button>
+        <button id="ed-aa" class="rc-btn">🔫 ضدهوایی ۲۳mm</button>
+        <button id="ed-quad" class="rc-btn">🔫 چهارلول ۱۴.۵mm</button>
+        <button id="ed-point" class="rc-btn">🎯 سامانهٔ نقطه‌زن</button>
+        <button id="ed-radar" class="rc-btn">📡 رادار رهگیری</button>
+        <button id="ed-bunker" class="rc-btn">🧱 سنگر کیسه‌شنی</button>
+        <button id="ed-light" class="rc-btn">🔦 نورافکن</button>
+      </div>
+      <div id="ed-atk" class="ed-group" style="display:none;">
+        <button id="ed-etank" class="rc-btn">🚜 تانک دشمن</button>
+        <button id="ed-apc" class="rc-btn">🚙 نفربر زرهی</button>
+        <button id="ed-drone" class="rc-btn">🛸 پهپاد</button>
+        <button id="ed-heli" class="rc-btn">🚁 بالگرد</button>
+        <button id="ed-fighter" class="rc-btn">✈️ جنگنده</button>
+      </div>
       <button id="ed-del" class="rc-btn" style="grid-column: span 2;">❌ حذف</button>
     </div>
   </div>
@@ -332,7 +351,8 @@
         <button id="rm-close" class="menu-btn" style="width:auto;padding:6px 12px;font-size:12px;">بستن</button>
       </div>
       <div class="rm-note" style="font-size:11px;color:#9fb4c6;line-height:1.7;">
-        هر واحد با هر اصابت و انهدام تجربه می‌گیرد. درجه، مهارت خدمه را بالا می‌برد:
+        هر واحد از درجهٔ ۱ شروع می‌کند و فقط با اصابت و انهدام در نبرد بالا می‌رود —
+        چیدن در ادیتور هیچ درجه‌ای نمی‌دهد. درجه مهارت خدمه را بالا می‌برد:
         دقت، سرعت بازآماد، برد درگیری و چابکی — نه جان و زره.
       </div>
       <div id="rank-grid-body"></div>
@@ -371,7 +391,7 @@
       <div class="rc-row"><span>جان من:</span><b id="rc-hp" style="color:#7dff9b;">100</b></div>
       <div id="rc-hpbar"><div id="rc-hpfill"></div></div>
       <div class="rc-rows">
-        <div class="rc-row" id="row-jets"><span>جنگنده:</span><b id="rc-jets" style="color:#ffd166;">0</b></div>
+        <div class="rc-row" id="row-jets"><span>هواگرد دشمن:</span><b id="rc-jets" style="color:#ffd166;">0</b></div>
         <div class="rc-row" id="row-kills"><span>ساقط‌شده:</span><b id="rc-kills" style="color:#ff7b7b;">0</b></div>
         <div class="rc-row" id="row-defense"><span>پدافند:</span><b id="rc-units" style="color:#7fd4ff;">0</b></div>
         <div class="rc-row" id="row-vet"><span>درجهٔ ما:</span><b id="rc-rank" style="color:#ffd166;">▮ سرباز 1</b></div>
@@ -911,9 +931,8 @@
       for (let r = 1; r <= RANK_MAX; r++) a.push(a[r - 1] + Math.round(4 * Math.pow(r, 1.35)));
       return a;
     })();
-    const VET_KEY = "padafand_vet_v1";
-    const vetStore = (() => { try { return JSON.parse(localStorage.getItem(VET_KEY) || "{}") || {}; } catch (e) { return {}; } })();
-    function vetSave() { try { localStorage.setItem(VET_KEY, JSON.stringify(vetStore)); } catch (e) {} }
+    // درجه فقط با تلاش در نبرد بالا می‌رود؛ هیچ واحدی درجه ارث نمی‌برد
+    try { localStorage.removeItem("padafand_vet_v1"); } catch (e) {}
     function rankOfXP(xp) { let r = 1; while (r < RANK_MAX && xp >= RANK_XP[r]) r++; return r; }
     function rankName(l) { return RANK_NAMES[Math.max(0, Math.min(RANK_MAX - 1, (l | 0) - 1))]; }
     function rankTier(l) { return Math.min(4, Math.floor((l - 1) / 10)); }
@@ -1014,11 +1033,10 @@
         e.badge.material.needsUpdate = true;
       }
     }
-    // درجهٔ شروع از تجربهٔ تیپ (ذخیره‌شده) می‌آید: جانشین‌ها با کادر باتجربه وارد می‌شوند
     function initVet(e, kind) {
       e.kind = kind;
-      e.lvl = Math.max(1, Math.min(RANK_MAX, vetStore[kind] || 1));
-      e.xp = RANK_XP[e.lvl - 1];
+      e.lvl = 1;
+      e.xp = 0;
       return e;
     }
     function addXP(e, amount) {
@@ -1027,7 +1045,6 @@
       const nl = rankOfXP(e.xp);
       if (nl <= e.lvl) return;
       e.lvl = nl;
-      if (e.kind && (vetStore[e.kind] || 1) < nl) { vetStore[e.kind] = nl; vetSave(); }
       if (e.applyVet) e.applyVet();
       refreshBadge(e);
     }
@@ -1080,33 +1097,133 @@
       return g;
     }
 
+    function createQuadMesh() {
+      const g = new THREE.Group();
+      const baseMat = new THREE.MeshStandardMaterial({ color: 0x38424a, roughness: 0.62, metalness: 0.48 });
+      const gunMat = new THREE.MeshStandardMaterial({ color: 0x20262b, roughness: 0.42, metalness: 0.72 });
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.9, 0.75, 10), baseMat);
+      base.position.y = 0.38; base.castShadow = true; g.add(base);
+      const turret = new THREE.Group();
+      turret.position.y = 0.95;
+      const head = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.85, 1.7), baseMat);
+      turret.add(head);
+      const barGeo = new THREE.CylinderGeometry(0.06, 0.08, 3.0, 7); barGeo.rotateX(Math.PI / 2);
+      for (const x of [-0.42, 0, 0.42]) for (const y of [-0.12, 0.3]) {
+        const b = new THREE.Mesh(barGeo, gunMat);
+        b.position.set(x, y, 1.5); b.rotation.x = -0.32;
+        turret.add(b);
+      }
+      const shield = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.7, 0.1), baseMat);
+      shield.position.set(0, 0.05, 0.9); shield.rotation.x = -0.3; turret.add(shield);
+      g.add(turret);
+      g.userData.turret = turret;
+      return g;
+    }
+
+    function createPointDefMesh() {
+      const g = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x4a5347, roughness: 0.72, metalness: 0.28 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x1d2226, roughness: 0.7, metalness: 0.5 });
+      const tubeMat = new THREE.MeshStandardMaterial({ color: 0x6a7365, roughness: 0.55, metalness: 0.35 });
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(2.9, 1.2, 7.0), bodyMat);
+      hull.position.y = 1.2; hull.castShadow = true; g.add(hull);
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.7, 1.35, 2.1), bodyMat);
+      cab.position.set(0, 2.2, 2.2); cab.castShadow = true; g.add(cab);
+      const wg = new THREE.CylinderGeometry(0.55, 0.55, 0.4, 12); wg.rotateZ(Math.PI / 2);
+      for (const z of [-2.4, -0.8, 0.8, 2.4]) for (const x of [-1.5, 1.5]) {
+        const w = new THREE.Mesh(wg, darkMat); w.position.set(x, 0.55, z); g.add(w);
+      }
+      const turret = new THREE.Group();
+      turret.position.set(0, 1.95, -1.2);
+      const mount = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.9, 2.6), bodyMat);
+      mount.position.y = 0.4; turret.add(mount);
+      const tubeGeo = new THREE.CylinderGeometry(0.24, 0.24, 3.6, 8); tubeGeo.rotateX(Math.PI / 2);
+      for (const x of [-0.62, 0.62]) for (const y of [0.55, 1.15]) {
+        const tube = new THREE.Mesh(tubeGeo, tubeMat);
+        tube.position.set(x, y, 0.9); tube.rotation.x = -0.35; turret.add(tube);
+      }
+      const gun = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 3.2, 8), darkMat);
+      gun.rotation.x = Math.PI / 2 + 0.3; gun.position.set(0, 0.35, 1.9); turret.add(gun);
+      const radarPlate = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.9, 0.12), darkMat);
+      radarPlate.position.set(0, 1.5, -1.1); radarPlate.rotation.x = 0.25; turret.add(radarPlate);
+      g.add(turret);
+      g.userData.turret = turret;
+      return g;
+    }
+
+    function createRadarMesh() {
+      const g = new THREE.Group();
+      const baseMat = new THREE.MeshStandardMaterial({ color: 0x39424a, roughness: 0.6, metalness: 0.45 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x1b2126, roughness: 0.55, metalness: 0.55 });
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2.1, 0.5, 10), baseMat);
+      pad.position.y = 0.25; g.add(pad);
+      const box = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.2, 1.6), baseMat);
+      box.position.y = 1.05; box.castShadow = true; g.add(box);
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 3.2, 8), darkMat);
+      mast.position.y = 3.2; g.add(mast);
+      const dish = new THREE.Group();
+      dish.position.set(0, 4.9, 0);
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(3.0, 1.25, 0.16), darkMat);
+      panel.position.y = 0.25; panel.rotation.x = -0.35; dish.add(panel);
+      const feed = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.4, 6), darkMat);
+      feed.rotation.x = Math.PI / 2 - 0.35; feed.position.set(0, 0.1, 0.7); dish.add(feed);
+      g.add(dish);
+      g.userData.dish = dish;
+      g.userData.turret = dish;
+      return g;
+    }
+
+    const UNIT_DEFS = {
+      launcher: { hp: 6, range: 240, main: 240, badgeY: 6.2, hpY: 4.4, mesh: createLauncherMesh },
+      aa:       { hp: 4, range: 340, main: 340, badgeY: 4.8, hpY: 3.2, mesh: createAAMesh },
+      quad:     { hp: 5, range: 220, main: 220, badgeY: 4.6, hpY: 3.2, mesh: createQuadMesh },
+      point:    { hp: 7, range: 420, main: 420, badgeY: 6.0, hpY: 4.4, mesh: createPointDefMesh },
+      radar:    { hp: 3, range: 0,   main: 0,   badgeY: 6.4, hpY: 3.6, mesh: createRadarMesh }
+    };
+
     function addUnit(type, x, z) {
-      const mesh = type === "launcher" ? createLauncherMesh() : createAAMesh();
+      const def = UNIT_DEFS[type] || UNIT_DEFS.aa;
+      const mesh = def.mesh();
       mesh.position.set(x, getTerrainHeight(x, z), z);
       scene.add(mesh);
-      const maxHp = type === "launcher" ? 6 : 4;
       const hpBar = createHPBar(3.2);
-      hpBar.position.set(0, type === "launcher" ? 4.4 : 3.2, 0);
+      hpBar.position.set(0, def.hpY, 0);
       mesh.add(hpBar);
       const u = {
         type, mesh, hpBar,
         pos: mesh.position,
-        hp: maxHp, maxHp,
+        hp: def.hp, maxHp: def.hp,
         cooldown: Math.random() * 1.2,
-        // برد مؤثر درگیری: ۲×۲۳ میلی‌متری تا ~۳۴۰ واحد (حدود ۳.۵ کیلومتر مقیاس بازی)
-        range: type === "launcher" ? 240 : 340,
+        mCd: 6 + Math.random() * 6,
+        range: def.range,
+        radarBoost: 0, radarUnit: null,
         yaw: 0, pitch: 0
       };
-      initVet(u, type === "launcher" ? "launcher" : "aa");
+      initVet(u, type);
+      // فقط ردهٔ توپ ۲۳mm بردش با تجربه بالا می‌رود؛ بقیه برد ثابت سازه‌اند
       u.applyVet = () => {
         const v = vetStats(u.lvl);
         u.dispMul = v.disp; u.rateMul = v.rate; u.trackMul = v.track; u.aimErr = v.aim;
-        u.range = type === "launcher" ? 240 : v.range;
+        u.range = type === "aa" ? v.range : def.main;
       };
       u.applyVet();
-      u.badgeY = type === "launcher" ? 6.2 : 4.8;
+      u.badgeY = def.badgeY;
       refreshBadge(u);
       units.push(u);
+      return u;
+    }
+
+    // رادار رهگیری: دقت و برد توپ‌های نزدیک را واقعاً بالا می‌برد (بدون شلیک)
+    function radarAssist(u) {
+      let best = 0, unit = null;
+      for (const r of units) {
+        if (r.type !== "radar") continue;
+        const d = u.pos.distanceTo(r.pos);
+        if (d > 210) continue;
+        const f = 1 - d / 280;
+        if (f > best) { best = f; unit = r; }
+      }
+      return { boost: Math.min(1, best), unit };
     }
     addUnit("launcher", 0, 0);
     addUnit("aa", 22, -14);
@@ -1477,6 +1594,75 @@
       tanks.push(tk);
     }
 
+    function createAPCMesh() {
+      const g = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x5a6350, roughness: 0.78, metalness: 0.25 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x1a1e1a, roughness: 0.92, metalness: 0.2 });
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(2.9, 1.25, 6.4), bodyMat);
+      hull.position.y = 1.15; hull.castShadow = true; g.add(hull);
+      const nose = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.7, 1.4), bodyMat);
+      nose.position.set(0, 1.75, 3.0); nose.rotation.x = 0.42; g.add(nose);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.35, 3.2), bodyMat);
+      top.position.set(0, 1.95, -1.0); g.add(top);
+      const wg = new THREE.CylinderGeometry(0.55, 0.55, 0.45, 12); wg.rotateZ(Math.PI / 2);
+      for (const z of [-2.3, -0.9, 0.9, 2.3]) for (const x of [-1.45, 1.45]) {
+        const w = new THREE.Mesh(wg, darkMat); w.position.set(x, 0.6, z); g.add(w);
+      }
+      const turret = new THREE.Group();
+      turret.position.set(0, 2.05, -0.4);
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.85, 0.45, 10), bodyMat);
+      turret.add(ring);
+      const mg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 2.0, 8), darkMat);
+      mg.rotation.x = Math.PI / 2; mg.position.set(0, 0.35, 1.2); turret.add(mg);
+      const shield = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.55, 0.08), bodyMat);
+      shield.position.set(0, 0.4, 0.55); turret.add(shield);
+      g.add(turret);
+      g.userData.turret = turret;
+      return g;
+    }
+
+    // تانک دشمن دستی (ادیتور): از همان مسیر حملهٔ تانک‌های کویر استفاده می‌کند
+    function spawnEnemyTankAt(x, z) {
+      spawnTank(x, z, true);
+      const t = tanks[tanks.length - 1];
+      t.spd = 5 + Math.random() * 2;
+      t.v = 0;
+      t.rockPhase = Math.random() * 6.28;
+      t.prefersBase = false;
+      t.startDelay = 2 + Math.random() * 2;
+      t.wps = [{ x: baseObj.pos.x, z: baseObj.pos.z }];
+      t.wpi = 0;
+      t.dmgScale = 1;
+      return t;
+    }
+
+    // نفربر زرهی دشمن: سبک‌تر و سریع‌تر از تانک، مسلسل سنگین با آسیب کمتر
+    function spawnAPCAt(x, z) {
+      const mesh = createAPCMesh();
+      mesh.position.set(x, getTerrainHeight(x, z), z);
+      scene.add(mesh);
+      const hpBar = createHPBar(3.0);
+      hpBar.position.set(0, 3.1, 0);
+      mesh.add(hpBar);
+      const tk = {
+        mesh, hpBar, pos: mesh.position, vel: new THREE.Vector3(),
+        hp: 16, maxHp: 16, hullYaw: 0, turretYaw: 0, iraqi: true, kind: "apc",
+        cooldown: 1 + Math.random() * 2, dead: false,
+        formX: x, rank: 0, assault: true, moving: 0,
+        spd: 7 + Math.random() * 2, v: 0, rockPhase: Math.random() * 6.28,
+        prefersBase: false, startDelay: 1.5,
+        wps: [{ x: baseObj.pos.x, z: baseObj.pos.z }], wpi: 0,
+        dmgScale: 0.45
+      };
+      initVet(tk, "apc");
+      tk.applyVet = () => { const v = vetStats(tk.lvl); tk.spreadMul = v.aim; tk.rateMul = v.rate; };
+      tk.applyVet();
+      tk.badgeY = 3.7; tk.badgeScale = 0.8;
+      refreshBadge(tk);
+      tanks.push(tk);
+      return tk;
+    }
+
     // ---------- Field latrines (soldiers answer nature's call) ----------
     const LATRINES = [{ x: -24, z: BERM_Z + 12 }, { x: 20, z: BERM_Z + 12 }];
     function buildLatrine(lx, lz) {
@@ -1752,14 +1938,14 @@
       mesh.position.copy(start); scene.add(mesh);
       const aim = target.clone();
       const shotDist = start.distanceTo(aim);
-      const spread = (kind === "s" ? 3.4 : kind === "b" ? 4.2 : 3.6) * (0.5 + shotDist / 110) * (t.spreadMul || 1);
+      const spread = (kind === "s" ? 3.4 : kind === "b" ? 4.2 : 3.6) * (0.5 + shotDist / 110) * (t.spreadMul || 1) * (t.kind === "apc" ? 1.35 : 1);
       aim.x += (Math.random() - 0.5) * spread;
       aim.z += (Math.random() - 0.5) * spread;
       aim.y += (Math.random() - 0.5) * 1.7;
       const dir = aim.sub(start).normalize();
       shells.push({
         mesh, pos: start, vel: dir.multiplyScalar(95), kind, age: 0,
-        dmg: kind === "b" ? 10 : kind === "p" ? 30 : 8, owner: t
+        dmg: (kind === "b" ? 10 : kind === "p" ? 30 : 8) * (t.dmgScale || 1), owner: t
       });
       spawnParticle(start.clone(), new THREE.Vector3(0, 1.2, 0), 0xffd08a, 1.1, 0.25, 3, 0.9);
       playNoise(0.35, 420, 90, Math.max(0.04, 0.45 - camera.position.distanceTo(start) / 320));
@@ -2563,6 +2749,61 @@
       g.userData.ab = ab;
       return g;
     }
+    function createDroneMesh() {
+      const g = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x5b6068, roughness: 0.55, metalness: 0.45 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x23282d, roughness: 0.6, metalness: 0.5 });
+      const fuse = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.32, 4.0, 8), bodyMat);
+      fuse.rotation.x = Math.PI / 2; g.add(fuse);
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 6), darkMat);
+      nose.position.set(0, 0, 2.0); g.add(nose);
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.12, 1.0), bodyMat);
+      g.add(wing);
+      const tailWing = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.1, 0.6), bodyMat);
+      tailWing.position.set(0, 0, -1.9); g.add(tailWing);
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.8, 0.7), bodyMat);
+      fin.position.set(0, 0.4, -2.0); g.add(fin);
+      const rotor = new THREE.Group();
+      rotor.position.set(0, 0, -2.15);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.06, 0.14), darkMat);
+      rotor.add(blade);
+      g.add(rotor);
+      g.userData.rotor = rotor;
+      return g;
+    }
+
+    function createHeliMesh() {
+      const g = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x4e5748, roughness: 0.7, metalness: 0.3 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x1c2120, roughness: 0.7, metalness: 0.4 });
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0x7fb7d6, roughness: 0.2, metalness: 0.6, transparent: true, opacity: 0.8 });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.5, 4.2), bodyMat);
+      body.position.y = 0.5; body.castShadow = true; g.add(body);
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.9, 1.4), glassMat);
+      canopy.position.set(0, 0.75, 1.8);
+      g.add(canopy);
+      const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 4.2, 8), bodyMat);
+      boom.rotation.x = Math.PI / 2; boom.position.set(0, 0.55, -3.4); g.add(boom);
+      const tailFin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.1, 0.8), bodyMat);
+      tailFin.position.set(0, 1.0, -5.2); g.add(tailFin);
+      const rotor = new THREE.Group();
+      rotor.position.set(0, 1.35, 0);
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.5, 6), darkMat);
+      rotor.add(mast);
+      for (let i = 0; i < 4; i++) {
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.05, 5.2), darkMat);
+        blade.rotation.y = (i * Math.PI) / 4;
+        rotor.add(blade);
+      }
+      g.add(rotor);
+      g.userData.rotor = rotor;
+      for (const x of [-0.8, 0.8]) {
+        const skid = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 3.4), darkMat);
+        skid.position.set(x, -0.45, 0); g.add(skid);
+      }
+      return g;
+    }
+
     const MAX_JETS = 8;
     function spawnJet() {
       const mesh = createJetMesh();
@@ -2573,7 +2814,7 @@
       hpBar.position.set(0, 3.2, 0);
       mesh.add(hpBar);
       const j = {
-        mesh, hpBar, pos: p,
+        mesh, hpBar, pos: p, kind: "jet",
         vel: new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(48),
         speed: 46 + Math.random() * 12,
         patrolR: 100 + Math.random() * 60,
@@ -2592,6 +2833,77 @@
       refreshBadge(j);
       jets.push(j);
     }
+    // پهپاد و بالگرد: اهداف کم‌ارتفاع با الگوی گشت دور یک نقطه
+    function spawnAirUnit(kind, x, z) {
+      const mesh = kind === "heli" ? createHeliMesh() : createDroneMesh();
+      const alt = kind === "heli" ? 46 : 34;
+      const gy = getTerrainHeight(x, z);
+      const p = new THREE.Vector3(x, gy + alt, z);
+      mesh.position.copy(p); scene.add(mesh);
+      const hpBar = createHPBar(kind === "heli" ? 4.0 : 3.0);
+      hpBar.position.set(0, 2.6, 0);
+      mesh.add(hpBar);
+      const j = {
+        mesh, hpBar, pos: p, kind,
+        home: new THREE.Vector3(x, gy, z),
+        vel: new THREE.Vector3(1, 0, 0).multiplyScalar(kind === "heli" ? 20 : 12),
+        speed: kind === "heli" ? 20 + Math.random() * 6 : 11 + Math.random() * 4,
+        patrolR: kind === "heli" ? 55 : 40,
+        alt, dir: Math.random() < 0.5 ? 1 : -1,
+        bank: 0, hp: kind === "heli" ? 2 : 1, maxHp: kind === "heli" ? 2 : 1,
+        dying: false, st: 0, ct: 0,
+        fireCd: 1.5 + Math.random() * 2, heavyCd: 1e9
+      };
+      initVet(j, kind);
+      j.applyVet = () => { const v = vetStats(j.lvl); j.agiMul = v.agi; j.speedMul = v.speed; j.aimErr = v.aim; };
+      j.applyVet();
+      j.badgeY = 3.4; j.badgeScale = 0.72;
+      refreshBadge(j);
+      jets.push(j);
+      return j;
+    }
+
+    function spawnFighterAt(x, z) {
+      spawnJet();
+      const j = jets[jets.length - 1];
+      j.pos.set(x, getTerrainHeight(x, z) + 130, z);
+      j.mesh.position.copy(j.pos);
+      j.patrolR = 95;
+      return j;
+    }
+
+    function updateAirTarget(j, dt, now, i) {
+      const away = new THREE.Vector3(j.pos.x - j.home.x, 0, j.pos.z - j.home.z);
+      const dist = away.length();
+      if (dist < 0.001) away.set(1, 0, 0);
+      const radial = away.clone().normalize();
+      const des = new THREE.Vector3(-radial.z * j.dir, 0, radial.x * j.dir);
+      if (dist > j.patrolR + 14) des.addScaledVector(radial, -1.8);
+      else if (dist < j.patrolR - 14) des.addScaledVector(radial, 1.8);
+      const tAlt = j.home.y + j.alt + Math.sin(now * 0.0011 + i * 1.7) * 4;
+      des.y = THREE.MathUtils.clamp((tAlt - j.pos.y) * 0.06, -0.55, 0.55);
+      des.normalize();
+      j.vel.normalize().lerp(des, dt * 2.2 * (j.agiMul || 1)).normalize().multiplyScalar(j.speed * (j.speedMul || 1));
+      j.pos.addScaledVector(j.vel, dt);
+      j.pos.y = Math.max(j.pos.y, getTerrainHeight(j.pos.x, j.pos.z) + 8);
+      j.bank = THREE.MathUtils.lerp(j.bank, j.dir * 0.32, dt * 2);
+      j.mesh.position.copy(j.pos);
+      j.mesh.lookAt(j.pos.clone().add(j.vel));
+      if (j.mesh.userData.rotor) j.mesh.userData.rotor.rotation.y += dt * 34;
+      j.ct -= dt;
+      if (j.ct <= 0) { j.ct = 0.5; spawnParticle(j.pos.clone(), new THREE.Vector3(0, -0.2, 0), 0x2a3036, 0.3, 1.0, 2.0, 0.3); }
+      j.fireCd -= dt;
+      if (j.fireCd <= 0) {
+        const tPos = pickJetTarget(j);
+        if (tPos && j.pos.distanceTo(tPos) < (j.kind === "heli" ? 185 : 130)) {
+          fireJetShot(j, tPos);
+          j.fireCd = j.kind === "heli" ? 0.6 + Math.random() * 0.4 : 1.4 + Math.random();
+        } else {
+          j.fireCd = 0.5;
+        }
+      }
+    }
+
     for (let i = 0; i < 3; i++) spawnJet();
 
     // ---------- Threat Escalation (every 60s) ----------
@@ -2609,7 +2921,7 @@
     const aaMat = new THREE.MeshBasicMaterial({ color: 0xffe066 });
     const enemyMat = new THREE.MeshBasicMaterial({ color: 0xff4d4d });
 
-    function fireRocket(fromUnit, target, blind = false) {
+    function fireRocket(fromUnit, target, blind = false, speed = 42) {
       const mesh = new THREE.Mesh(rocketGeo, rocketMat);
       const start = fromUnit.pos.clone().add(new THREE.Vector3(0, 3.2, 0));
       mesh.position.copy(start); scene.add(mesh);
@@ -2623,7 +2935,7 @@
         aim.z += (Math.random() - 0.5) * 2 * e;
       }
       const dir = new THREE.Vector3().subVectors(aim, start).normalize(); dir.y += 0.3; dir.normalize();
-      rockets.push({ mesh, pos: start, vel: dir.multiplyScalar(42), target, aim, blind, age: 0, st: 0, owner: fromUnit });
+      rockets.push({ mesh, pos: start, vel: dir.multiplyScalar(speed), target, aim, blind, age: 0, st: 0, owner: fromUnit });
       playNoise(0.7, 240, 75, Math.max(0.05, 0.4 - camera.position.distanceTo(start) / 350));
     }
 
@@ -2657,13 +2969,13 @@
         lead.add(new THREE.Vector3((Math.random() - 0.5) * 120, (Math.random() - 0.5) * 90, (Math.random() - 0.5) * 120));
       } else {
         // پراکندگی سلاح: خطای تصادفی تقریباً متناسب با برد
-        const spread = AA_DISP * (fromUnit.dispMul || 1) * dist;
+        const spread = AA_DISP * (fromUnit.dispMul || 1) * (1 - 0.3 * (fromUnit.radarBoost || 0)) * dist;
         lead.x += (Math.random() + Math.random() + Math.random() - 1.5) * spread;
         lead.y += (Math.random() + Math.random() + Math.random() - 1.5) * spread;
         lead.z += (Math.random() + Math.random() + Math.random() - 1.5) * spread;
       }
       const vel = lead.sub(start).normalize().multiplyScalar(AA_SPEED);
-      bullets.push({ mesh, pos: start, vel, friendly: true, age: 0, maxLife: blind ? 3.2 : AA_LIFE, owner: fromUnit });
+      bullets.push({ mesh, pos: start, vel, friendly: true, age: 0, maxLife: blind ? 3.2 : AA_LIFE, owner: fromUnit, radar: blind ? null : fromUnit.radarUnit });
       playNoise(0.12, 900, 300, Math.max(0.02, 0.2 - camera.position.distanceTo(start) / 300));
     }
 
@@ -2916,9 +3228,15 @@
       units.forEach((u, i) => { const d = u.pos.distanceTo(pt); if (d < bestD) { bestD = d; kind = "u"; idx = i; } });
       bunkers.forEach((b, i) => { const d = Math.hypot(b.pos.x - pt.x, b.pos.z - pt.z); if (d < bestD) { bestD = d; kind = "b"; idx = i; } });
       searchlights.forEach((s, i) => { const d = Math.hypot(s.pos.x - pt.x, s.pos.z - pt.z); if (d < bestD) { bestD = d; kind = "l"; idx = i; } });
+      tanks.forEach((t, i) => { const d = t.pos.distanceTo(pt); if (d < bestD) { bestD = d; kind = "t"; idx = i; } });
+      if (kind === null) {
+        jets.forEach((j, i) => { const d = Math.hypot(j.pos.x - pt.x, j.pos.z - pt.z); if (d < 16 && d < bestD * 3) { bestD = d; kind = "j"; idx = i; } });
+      }
       if (kind === "u") { scene.remove(units[idx].mesh); units.splice(idx, 1); }
       else if (kind === "b") { scene.remove(bunkers[idx].mesh); bunkers.splice(idx, 1); }
       else if (kind === "l") { scene.remove(searchlights[idx].mesh); scene.remove(searchlights[idx].beam); searchlights.splice(idx, 1); applyTheme(); }
+      else if (kind === "t") { scene.remove(tanks[idx].mesh); tanks.splice(idx, 1); }
+      else if (kind === "j") { scene.remove(jets[idx].mesh); jets.splice(idx, 1); }
     }
 
     window.addEventListener("pointerdown", (e) => {
@@ -2948,6 +3266,21 @@
           } else if (editorTool === "light") {
             addSearchlight(pt.x, pt.z);
             applyTheme();
+          } else if (editorTool === "etank") {
+            spawnEnemyTankAt(pt.x, pt.z);
+            showToast("🚜 تانک دشمن مستقر شد");
+          } else if (editorTool === "apc") {
+            spawnAPCAt(pt.x, pt.z);
+            showToast("🚙 نفربر دشمن مستقر شد");
+          } else if (editorTool === "drone") {
+            spawnAirUnit("drone", pt.x, pt.z);
+            showToast("🛸 پهپاد در آسمان");
+          } else if (editorTool === "heli") {
+            spawnAirUnit("heli", pt.x, pt.z);
+            showToast("🚁 بالگرد در آسمان");
+          } else if (editorTool === "fighter") {
+            spawnFighterAt(pt.x, pt.z);
+            showToast("✈️ جنگنده وارد شد");
           } else {
             addUnit(editorTool, pt.x, pt.z);
           }
@@ -2976,17 +3309,57 @@
     const edBtns = {
       launcher: document.getElementById("ed-launcher"),
       aa: document.getElementById("ed-aa"),
+      quad: document.getElementById("ed-quad"),
+      point: document.getElementById("ed-point"),
+      radar: document.getElementById("ed-radar"),
       bunker: document.getElementById("ed-bunker"),
       light: document.getElementById("ed-light"),
+      etank: document.getElementById("ed-etank"),
+      apc: document.getElementById("ed-apc"),
+      drone: document.getElementById("ed-drone"),
+      heli: document.getElementById("ed-heli"),
+      fighter: document.getElementById("ed-fighter"),
       del: document.getElementById("ed-del")
     };
     Object.entries(edBtns).forEach(([k, btn]) => {
+      if (!btn) return;
       btn.addEventListener("click", () => {
-        editorTool = k;
-        Object.values(edBtns).forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
+        if (k === "del") {
+          editorTool = k;
+          Object.values(edBtns).forEach((b) => b && b.classList.remove("active"));
+          btn.classList.add("active");
+          return;
+        }
+        selectEditorTool(k);
       });
     });
+    function selectEditorTool(k) {
+      editorTool = k;
+      Object.entries(edBtns).forEach(([key, b]) => {
+        if (!b || key === "del") return;
+        b.classList.toggle("active", key === k);
+      });
+    }
+    const edTabDef = document.getElementById("ed-tab-def");
+    const edTabAtk = document.getElementById("ed-tab-atk");
+    const edDefGroup = document.getElementById("ed-def");
+    const edAtkGroup = document.getElementById("ed-atk");
+    function setEditorTab(tab) {
+      const isDef = tab === "def";
+      edDefGroup.style.display = isDef ? "flex" : "none";
+      edAtkGroup.style.display = isDef ? "none" : "flex";
+      edTabDef.classList.toggle("active", isDef);
+      edTabAtk.classList.toggle("active", !isDef);
+      const defTools = ["launcher", "aa", "quad", "point", "radar", "bunker", "light"];
+      const atkTools = ["etank", "apc", "drone", "heli", "fighter"];
+      if ((isDef && atkTools.includes(editorTool)) || (!isDef && defTools.includes(editorTool))) {
+        selectEditorTool(isDef ? "launcher" : "etank");
+      }
+    }
+    if (edTabDef && edTabAtk) {
+      edTabDef.addEventListener("click", () => setEditorTab("def"));
+      edTabAtk.addEventListener("click", () => setEditorTab("atk"));
+    }
 
     const btnNight = document.getElementById("rc-night");
     function setNight(on) {
@@ -3207,6 +3580,13 @@
       for (let i = units.length - 1; i >= 0; i--) {
         const u = units[i];
         updateHPBar(u.hpBar, u.hp, u.maxHp);
+        if (u.type === "radar") {
+          if (u.mesh.userData.dish) u.mesh.userData.dish.rotation.y += dt * 1.6;
+          continue;
+        }
+        const rad = radarAssist(u);
+        u.radarBoost = rad.boost; u.radarUnit = rad.unit;
+        const rng = u.range * (1 + 0.14 * rad.boost);
         let nearest = null, minD = Infinity;
         for (const j of jets) { if (!j.dying) { const d = u.pos.distanceTo(j.pos); if (d < minD) { minD = d; nearest = j; } } }
         if (nearest) {
@@ -3215,17 +3595,31 @@
           while (diff > Math.PI) diff -= Math.PI * 2;
           while (diff < -Math.PI) diff += Math.PI * 2;
           if (lit) {
-            u.yaw += diff * Math.min(1, dt * 3.0);
+            u.yaw += diff * Math.min(1, dt * 3.0 * (u.trackMul || 1));
             u.cooldown -= dt;
-            if (u.cooldown <= 0) {
-              if (u.type === "launcher") { fireRocket(u, nearest); u.cooldown = 3.2 + Math.random(); }
-              else if (minD < u.range) { fireAABullet(u, nearest); u.cooldown = 0.25; }
+            u.mCd -= dt;
+            if (u.type === "point" && u.mCd <= 0 && minD < rng) {
+              // سامانهٔ نقطه‌زن: موشک دوربرد با سرعت بالا، هر ۱۰ تا ۱۴ ثانیه
+              fireRocket(u, nearest, false, 74);
+              u.mCd = (10 + Math.random() * 4) * (u.rateMul || 1);
+            }
+            if (u.cooldown <= 0 && minD < rng) {
+              if (u.type === "launcher") {
+                fireRocket(u, nearest);
+                u.cooldown = (3.2 + Math.random()) * (u.rateMul || 1);
+              } else {
+                fireAABullet(u, nearest);
+                // چهارلول ۱۴.۵mm نواخت بسیار بالا، نقطه‌زن کندتر، توپ ۲۳mm میانه
+                const rate = u.type === "quad" ? 0.115 : u.type === "point" ? 0.42 : 0.25;
+                u.cooldown = rate * (u.rateMul || 1);
+              }
             }
           } else {
             u.yaw += dt * 0.45;
             u.cooldown -= dt;
-            if (u.cooldown <= 0 && minD < u.range) {
+            if (u.cooldown <= 0 && minD < rng) {
               if (u.type === "launcher") { fireRocket(u, nearest, true); u.cooldown = 5.5 + Math.random() * 3; }
+              else if (u.type === "quad") { fireAABullet(u, nearest, true); u.cooldown = 0.5 + Math.random() * 0.35; }
               else { fireAABullet(u, nearest, true); u.cooldown = 0.9 + Math.random() * 0.6; }
             }
           }
@@ -3471,6 +3865,7 @@
         const j = jets[i];
         updateHPBar(j.hpBar, j.hp, j.maxHp);
         if (!j.dying) {
+          if (j.kind && j.kind !== "jet") { updateAirTarget(j, dt, now, i); continue; }
           const dist = Math.hypot(j.pos.x, j.pos.z);
           const radial = new THREE.Vector3(j.pos.x, 0, j.pos.z).normalize();
           const des = new THREE.Vector3(-radial.z * j.dir, 0, radial.x * j.dir);
@@ -3519,11 +3914,11 @@
             createCracks(ix, iz, power);
             spawnExplosion(new THREE.Vector3(ix, iy + 1.5, iz), 1.3 + power * 0.6);
             shake = Math.max(shake, 0.25 + power * 0.45);
-            makeWreck(j, ix, iz);
+            if (j.kind === "jet") makeWreck(j, ix, iz);
             jets.splice(i, 1);
             elKills.textContent = String(++kills);
             if (!groundPhase && kills >= GROUND_KILLS) startGroundPhase();
-            setTimeout(() => { if (jetsEnabled && jets.length < MAX_JETS) spawnJet(); }, 3000);
+            if (j.kind === "jet") setTimeout(() => { if (jetsEnabled && jets.length < MAX_JETS) spawnJet(); }, 3000);
           }
         }
       }
@@ -3615,6 +4010,7 @@
               const dmg = 0.62 * (1 - 0.55 * (d / AA_FUSE_R));
               j.hp -= dmg;
               addXP(b.owner, 3);
+              addXP(b.radar, 1);
               spawnExplosion(b.pos.clone(), 0.5);
               if (j.hp <= 0) { j.dying = true; addXP(b.owner, 40); }
               hit = true; break;
