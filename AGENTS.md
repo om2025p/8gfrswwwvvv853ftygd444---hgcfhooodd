@@ -3609,3 +3609,11 @@ PUT  /repos/{repo}/contents/{path}                → base64 از FileReader
   `git -c credential.helper= push "https://x-access-token:${GH_TOKEN}@github.com/om2025p/8gfrswwwvvv853ftygd444---hgcfhooodd.git" HEAD:refs/heads/<branch>`
   (توکن را در `.git/config` یا remote ذخیره نکن؛ هر بار همین شکل.)
 - **PR #286 merge شد** (squash، کامیت `7560430`)، نسخهٔ زندهٔ `main` با لوکال md5 یکسان، `version.json` = v3.2 / 2026-12-23.5.
+
+## نسخهٔ v3.3 (PR #287 merge شده — کامیت `68f0fc4`)
+- **اهداف نرم `lbSoft`**: پزشک‌های برانکارد (۴ تیم × ۲، hp ۵۵) و خدمهٔ خمپاره (۲×۲، hp ۵۰) در `lbBuildMortarTeam` و `createStretcher` ثبت می‌شوند. `lbSoftOnRay` در `lbResolveShot` قبل از `lbUnitOnRay` چک می‌شود و `res.soft` برمی‌گرداند؛ `lbHurtSoft`/`lbKillSoft`/`lbReviveSoft`.
+- **توقف تیم**: هر دو پزشک بیفتند → `st.reviveT = 42` (در `lbUpdateStretchers` شمارش و احیا)؛ هر دو خدمه بیفتند → `tm.state = "disabled"` با `tm.disabledT = 46` (شاخهٔ اول `lbMortarStep`، `continue` قبل از منطق recoil).
+- **وضعیت قرمز**: `lbRedAlert()` (گذشتن از `lbEnemyLineZ()` یا فاصلهٔ <۲۶ متر از `lbEnemyBaseZ()`). در `lbPickTarget` اول از همه `return "player"`؛ در ~۶۲۴۸ قبل از pick، `s.target` اجباری روی `"player"` ست می‌شود (وگرنه چون هدفِ زنده داشت هرگز عوض نمی‌شد). در `case "hide"` دشمن از سنگر بیرون می‌زند به سمت `playerPos` و سرعت `move` به ۴٫۳ می‌رسد.
+- **سوراخ گلوله**: عمر ۳۰ ثانیه، محو در ۴ ثانیهٔ آخر، رنگ `0x2b2118` با شفافیت ۰٫۶۲. جهت از `normal` سطح (خروجی `lbResolveShot`: زمین = بالا، سنگر = افقی رو به تیرانداز) — دیگر از `kind` حدس زده نمی‌شود (باگ «رو به آسمان»).
+- **کشندگی**: تفنگ ۸، مسلسل ۷، افت `1-d/400` با کف ۰٫۵۵، `lbDown` روی torso≤۳۰/blood<۲۸/cond<۰٫۳، خمپاره ۲۰/شعاع ۸/سالیو ۲–۳، فاصلهٔ مأموریت ۱۸–۳۲ ثانیه.
+- **خدمه**: مهمات‌چی سمت +x (جعبهٔ مهمات)، `position.x` هنگام بارگیری ۰٫۹→۰٫۴، گوش‌گرفتن هنگام شلیک (arms ‎-۲٫۳).
