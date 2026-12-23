@@ -1654,6 +1654,45 @@
       return g;
     }
 
+    // دست پنج‌انگشتی: مچ در مبدأ، انگشت‌ها دور استوانه‌ای به شعاع R می‌پیچند (بدون فرو رفتن در لوله)
+    function createHand(skin) {
+      const g = new THREE.Group();
+      const W = { x: -0.005, y: -0.088 };
+      const R = 0.047;
+      const seg = (w, h, d) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), skin);
+        m.castShadow = true;
+        return m;
+      };
+      const palm = seg(0.055, 0.075, 0.07);
+      palm.position.set(W.x + 0.055, W.y + 0.012, 0);
+      palm.rotation.z = -0.5;
+      g.add(palm);
+      for (let i = 0; i < 4; i++) {
+        const f = new THREE.Group();
+        f.position.z = -0.033 + i * 0.022;
+        for (let k = 0; k < 3; k++) {
+          const th = (-0.35 + k * 0.62) * Math.PI;
+          const b = seg(0.016, 0.032, 0.017);
+          b.position.set(W.x + Math.cos(th) * R, W.y + Math.sin(th) * R, 0);
+          b.rotation.z = th + Math.PI / 2;
+          f.add(b);
+        }
+        g.add(f);
+      }
+      const th2 = new THREE.Group();
+      th2.position.z = 0.036;
+      for (let k = 0; k < 2; k++) {
+        const th = (1.15 + k * 0.5) * Math.PI;
+        const b = seg(0.019, 0.034, 0.019);
+        b.position.set(W.x + Math.cos(th) * R, W.y + Math.sin(th) * R, 0);
+        b.rotation.z = th + Math.PI / 2;
+        th2.add(b);
+      }
+      g.add(th2);
+      return g;
+    }
+
     // سرباز با مفصل زانو و آرنج: پای روی زمین، نشستن با خم‌شدن مفاصل
     function createSoldierMesh(uniformColor = 0x4d5a3f) {
       const g = new THREE.Group();
@@ -1696,6 +1735,7 @@
       helmet.position.y = 0.04; head.add(helmet);
       const pack = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.48, 0.2), metal);
       pack.position.set(0, 0.29, -0.24); chest.add(pack);
+      const hands = [], forearms = [];
       for (const side of [-1, 1]) {
         const shoulder = new THREE.Group();
         shoulder.position.set(side * 0.32, 0.55, 0);
@@ -1708,11 +1748,9 @@
         const fore = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.28, 0.15), uniform);
         fore.position.y = -0.14;
         elbow.add(fore);
-        const hand = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), skin);
-        hand.position.y = -0.3;
-        elbow.add(hand);
         chest.add(shoulder);
         arms.push(shoulder); elbows.push(elbow);
+        forearms.push(fore);
       }
       // تفنگ در دست راست: لوله، بدنه، خشاب
       const rifle = new THREE.Group();
@@ -1726,12 +1764,23 @@
       const magBox = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.17, 0.08), metal);
       magBox.position.set(0, -0.13, 0.02);
       rifle.add(magBox);
-      rifle.position.set(0.02, -0.3, 0.08);
-      rifle.rotation.x = Math.PI / 2;   // لوله هم‌راستای ساعد تا رو به جلو بگیرد
+      rifle.position.set(-0.3, -0.2, 0.12);
+      const grip = new THREE.Object3D();
+      grip.position.set(0, -0.045, 0.14);   // جای دست چپ روی محافظ لوله
+      rifle.add(grip);
+      const handR = createHand(skin);
+      handR.position.set(-0.005, -0.088, -0.02);
+      handR.rotation.set(0, 0, Math.PI);
+      rifle.add(handR);
+      const handL = createHand(skin);
+      handL.position.set(-0.005, -0.088, 0.14);
+      handL.rotation.set(0, 0, Math.PI);
+      rifle.add(handL);
+      hands.push(handL, handR);
       elbows[1].add(rifle);
       arms[1].rotation.x = -1.0;
       elbows[1].rotation.x = -0.5;
-      g.userData = { legs, knees, arms, elbows, head, torso, rifle, chest };
+      g.userData = { legs, knees, arms, elbows, head, torso, rifle, chest, hands, forearms, grip };
       return g;
     }
 
@@ -5117,6 +5166,8 @@
       let min = Infinity;
       for (let i = 0; i < u.legs.length; i++) {
         const phi = u.legs[i].rotation.x;
+        const kneeY = 0.86 - 0.44 * Math.cos(phi) - 0.05;   // مفصل زانو در زانو زدن پایین‌ترین نقطه است
+        if (kneeY < min) min = kneeY;
         const kap = u.knees ? u.knees[i].rotation.x : 0;
         const cp = Math.cos(phi), sp = Math.sin(phi), ck = Math.cos(kap), sk = Math.sin(kap);
         // پایین‌ترین گوشهٔ جعبهٔ چکمه (۰.۲×۰.۱۲×۰.۳) — نه مرکز کف؛ با خم شدن زانو پنجه پایین‌تر می‌رود
@@ -5156,26 +5207,66 @@
       return mesh.position.y;
     }
 
+    // پوز زانو زدنِ طراحی‌شده در استودیو (زانوی چپ بالا، زانوی راست روی زمین)
+    const LB_KNEEL = { hipL: -87, hipR: 33, kneeL: 91, kneeR: 69, chest: 0, shoulderL: -20, shoulderR: -55, elbowL: -70, elbowR: -50 };
+    const LB_STAND = { shoulderL: -31, shoulderR: -54, elbowL: -49, elbowR: -31 };
+
     function lbPoseCrouch(s, up) {
       const u = s.mesh.userData;
       if (lbPoseOverride) { lbApplyPose(s.mesh, lbPoseOverride); s.poseC = THREE.MathUtils.clamp(1 - up, 0, 1); lbSnapFeet(s.mesh); return; }
       const c = THREE.MathUtils.clamp(1 - up, 0, 1);
-      const th = 0.6 * c;
-      for (let i = 0; i < u.legs.length; i++) {
-        u.legs[i].rotation.x = -th;
-        if (u.knees) u.knees[i].rotation.x = 2 * th;
+      const D = Math.PI / 180;
+      const mix = (a, b) => (a + (b - a) * c) * D;
+      u.legs[0].rotation.x = mix(0, LB_KNEEL.hipL);
+      u.legs[1].rotation.x = mix(0, LB_KNEEL.hipR);
+      if (u.knees) {
+        u.knees[0].rotation.x = mix(0, LB_KNEEL.kneeL);
+        u.knees[1].rotation.x = mix(0, LB_KNEEL.kneeR);
       }
-      if (u.chest) u.chest.rotation.x = -0.13 * c;
+      if (u.chest) u.chest.rotation.x = mix(0, LB_KNEEL.chest);
       if (u.arms) {
-        u.arms[1].rotation.x = -0.95 - 0.2 * c;
-        u.arms[0].rotation.x = -0.55 - 0.35 * c;
+        u.arms[1].rotation.x = mix(LB_STAND.shoulderR, LB_KNEEL.shoulderR);
+        u.arms[0].rotation.x = mix(LB_STAND.shoulderL, LB_KNEEL.shoulderL);
         if (u.elbows) {
-          u.elbows[1].rotation.x = -0.55;
-          u.elbows[0].rotation.x = -0.85 + 0.3 * c;
+          u.elbows[1].rotation.x = mix(LB_STAND.elbowR, LB_KNEEL.elbowR);
+          u.elbows[0].rotation.x = mix(LB_STAND.elbowL, LB_KNEEL.elbowL);
         }
       }
       s.poseC = c;
       if (s.mesh.rotation.z === 0) lbSnapFeet(s.mesh);
+    }
+
+    // گرفتن دو‌دستی سلاح: دست چپ دقیقاً روی گریپ لوله می‌نشیند (حل تحلیلی، بدون IK تکراری)
+    const _grV1 = new THREE.Vector3(), _grV2 = new THREE.Vector3(), _grV3 = new THREE.Vector3();
+    const _grQ1 = new THREE.Quaternion(), _grQ2 = new THREE.Quaternion();
+    const _grDown = new THREE.Vector3(0, -1, 0);
+
+    function lbGripRifle(mesh) {
+      const u = mesh.userData;
+      if (!u || !u.grip || !u.hands || !u.forearms || !u.arms || !u.elbows) return;
+      if (mesh.rotation.z !== 0) return;   // افتاده یا در حال سقوط
+      // لوله همیشه افقی رو به جلو: چرخش بازو/آرنج را خنثی می‌کنیم (aim با rifleTilt)
+      u.rifle.rotation.x = -(u.arms[1].rotation.x + u.elbows[1].rotation.x) + (u.rifleTilt || 0);
+      // بدون updateMatrixWorld کامل: از ماتریس‌های فریم قبل استفاده می‌کنیم (تأخیر یک فریم، نامحسوس)
+      u.grip.getWorldPosition(_grV1);
+      u.arms[0].getWorldPosition(_grV2);
+      const dirS = _grV3.copy(_grV1).sub(_grV2);
+      if (dirS.lengthSq() < 1e-6) return;
+      dirS.normalize();
+      _grQ1.setFromUnitVectors(_grDown, dirS);
+      u.arms[0].parent.getWorldQuaternion(_grQ2);
+      u.arms[0].quaternion.copy(_grQ2.invert().multiply(_grQ1));
+      u.arms[0].updateMatrix();
+      u.arms[0].matrixWorld.multiplyMatrices(u.arms[0].parent.matrixWorld, u.arms[0].matrix);
+      const E = _grV2.copy(u.elbows[0].position).applyMatrix4(u.arms[0].matrixWorld);
+      const dirF = _grV3.copy(_grV1).sub(E);
+      const dist = dirF.length();
+      if (dist < 0.02) return;
+      dirF.normalize();
+      _grQ1.setFromUnitVectors(_grDown, dirF);
+      u.elbows[0].parent.getWorldQuaternion(_grQ2);
+      u.elbows[0].quaternion.copy(_grQ2.invert().multiply(_grQ1));
+      u.forearms[0].scale.y = THREE.MathUtils.clamp(dist / 0.28, 0.75, 1.7);
     }
 
     function lbArmFactor(s) {
@@ -6492,6 +6583,11 @@
       lbDripStep(dt);
       lbSoundCd = Math.max(0, lbSoundCd - dt);
       for (const s of lbUnits) lbSoldierStep(s, dt);
+      for (const s of lbUnits) {
+        if (!s.alive || s.downed || s.treating || s.evacuating || s.dragging) continue;
+        if (s.mesh.position.distanceToSquared(camera.position) > 2500) continue;   // فقط سربازهای نزدیک
+        lbGripRifle(s.mesh);
+      }
       lbCommanderStep(dt);
       lbMedicalStep(dt);
       lbUpdateBeds(dt);
@@ -8135,7 +8231,7 @@
       if (u.arms) { u.arms[0].rotation.x = (p.shoulderL || 0) * D; u.arms[1].rotation.x = (p.shoulderR || 0) * D; }
       if (u.elbows) { u.elbows[0].rotation.x = (p.elbowL || 0) * D; u.elbows[1].rotation.x = (p.elbowR || 0) * D; }
       if (u.head) { u.head.rotation.x = (p.headPitch || 0) * D; u.head.rotation.y = (p.headYaw || 0) * D; }
-      if (u.rifle) u.rifle.rotation.x = Math.PI / 2 + (p.rifle || 0) * D;
+      if (u.rifle) u.rifleTilt = (p.rifle || 0) * D;
       mesh.position.y = p.drop || 0;
     }
 
@@ -8519,7 +8615,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-23.13", tag: "v3.10" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-23.14", tag: "v3.11" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");

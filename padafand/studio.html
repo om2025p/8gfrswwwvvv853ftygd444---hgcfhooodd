@@ -118,6 +118,7 @@
     helmet.position.y = 0.04; head.add(helmet);
     const pack = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.48, 0.2), metal);
     pack.position.set(0, 0.29, -0.24); chest.add(pack);
+    const hands = [], forearms = [];
     for (const side of [-1, 1]) {
       const shoulder = new THREE.Group();
       shoulder.position.set(side * 0.32, 0.55, 0);
@@ -127,10 +128,9 @@
       elbow.position.y = -0.3; shoulder.add(elbow);
       const fore = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.28, 0.15), uniform);
       fore.position.y = -0.14; fore.castShadow = true; elbow.add(fore);
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), skin);
-      hand.position.y = -0.3; elbow.add(hand);
       chest.add(shoulder);
       arms.push(shoulder); elbows.push(elbow);
+      forearms.push(fore);
     }
     const rifle = new THREE.Group();
     const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.72, 6), metal);
@@ -139,12 +139,68 @@
     rifleBody.position.z = -0.02; rifle.add(rifleBody);
     const magBox = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.17, 0.08), metal);
     magBox.position.set(0, -0.13, 0.02); rifle.add(magBox);
-    rifle.position.set(0.02, -0.3, 0.08);
+    rifle.position.set(0.02, -0.22, 0.05);
     rifle.rotation.x = Math.PI / 2;
+    const grip = new THREE.Object3D();
+    grip.position.set(0, -0.045, 0.14);
+    rifle.add(grip);
+    // دست راست روی قبضه، دست چپ روی محافظ لوله — هر دو فرزند سلاح‌اند تا هیچ‌وقت روی هم نیفتند
+    const handR = createHand(skin);
+    handR.position.set(-0.005, -0.088, -0.02);
+    handR.rotation.set(0, 0, Math.PI);
+    rifle.add(handR);
+    const handL = createHand(skin);
+    handL.position.set(-0.005, -0.088, 0.14);
+    handL.rotation.set(0, 0, Math.PI);
+    rifle.add(handL);
+    hands.push(handL, handR);
     elbows[1].add(rifle);
     arms[1].rotation.x = -1.0;
     elbows[1].rotation.x = -0.5;
-    g.userData = { legs, knees, arms, elbows, head, torso: chest, rifle, chest };
+    g.userData = { legs, knees, arms, elbows, head, torso: chest, rifle, chest, hands, forearms, grip };
+    return g;
+  }
+
+  // دست پنج‌انگشتی: مچ در مبدأ، انگشت‌ها دور استوانه‌ای به شعاع R می‌پیچند (بدون فرو رفتن در لوله)
+  function createHand(skin) {
+    const g = new THREE.Group();
+    const W = { x: -0.005, y: -0.088 };     // مرکز لوله در فضای دست
+    const R = 0.047;                        // شعاع حلقهٔ انگشت‌ها (لوله ۰.۰۲۸ + ضخامت انگشت)
+    const seg = (w, h, d) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), skin);
+      m.castShadow = true;
+      return m;
+    };
+    // کف دست: پشتِ دست، سمت +X
+    const palm = seg(0.055, 0.075, 0.07);
+    palm.position.set(W.x + 0.055, W.y + 0.012, 0);
+    palm.rotation.z = -0.5;
+    g.add(palm);
+    // چهار انگشت: هر کدام سه بند روی کمانی دور لوله
+    for (let i = 0; i < 4; i++) {
+      const z = -0.033 + i * 0.022;
+      const f = new THREE.Group();
+      f.position.z = z;
+      for (let k = 0; k < 3; k++) {
+        const th = (-0.35 + k * 0.62) * Math.PI;
+        const b = seg(0.016, 0.032, 0.017);
+        b.position.set(W.x + Math.cos(th) * R, W.y + Math.sin(th) * R, 0);
+        b.rotation.z = th + Math.PI / 2;
+        f.add(b);
+      }
+      g.add(f);
+    }
+    // شست: از سمت دیگر دور لوله
+    const th2 = new THREE.Group();
+    th2.position.z = 0.036;
+    for (let k = 0; k < 2; k++) {
+      const th = (1.15 + k * 0.5) * Math.PI;
+      const b = seg(0.019, 0.034, 0.019);
+      b.position.set(W.x + Math.cos(th) * R, W.y + Math.sin(th) * R, 0);
+      b.rotation.z = th + Math.PI / 2;
+      th2.add(b);
+    }
+    g.add(th2);
     return g;
   }
 
@@ -175,7 +231,8 @@
     "سرک‌کشیدن": { hipL: -42, hipR: -42, kneeL: 84, kneeR: 84, chest: -20, headPitch: 12, shoulderL: -55, shoulderR: -95, elbowL: -90, elbowR: -60, drop: -0.12 },
     "دویدن": { hipL: -38, hipR: 24, kneeL: 74, kneeR: 18, chest: -14, lean: 6, shoulderL: -60, shoulderR: -82, elbowL: -95, elbowR: -55, drop: -0.04 },
     "نشانه‌گیری بالا": { hipL: -10, hipR: -10, kneeL: 20, kneeR: 20, chest: -4, shoulderL: -85, shoulderR: -120, elbowL: -70, elbowR: -28, rifle: 26, headPitch: -12 },
-    "نشانه‌گیری پایین": { hipL: -14, hipR: -14, kneeL: 28, kneeR: 28, chest: -10, shoulderL: -30, shoulderR: -32, elbowL: -55, elbowR: -22, rifle: -26, headPitch: 14 }
+    "نشانه‌گیری پایین": { hipL: -14, hipR: -14, kneeL: 28, kneeR: 28, chest: -10, shoulderL: -30, shoulderR: -32, elbowL: -55, elbowR: -22, rifle: -26, headPitch: 14 },
+    "زانو زدن": { hipL: -87, hipR: 33, kneeL: 91, kneeR: 69, chest: 0, lean: 0, twist: -22, shoulderL: -20, shoulderR: -55, elbowL: -70, elbowR: -50, headPitch: 0, headYaw: 0, rifle: 0, drop: 0 }
   };
   const DIRS = ["جلو", "جلو-راست", "راست", "پشت-راست", "پشت", "پشت-چپ", "چپ", "جلو-چپ"];
   const STORE_KEY = "pd_pose_book_v1";
@@ -203,7 +260,7 @@
     u.elbows[1].rotation.x = (p.elbowR || 0) * D;
     u.head.rotation.x = (p.headPitch || 0) * D;
     u.head.rotation.y = (p.headYaw || 0) * D;
-    u.rifle.rotation.x = Math.PI / 2 + (p.rifle || 0) * D;
+    u.rifleTilt = (p.rifle || 0) * D;
     mesh.position.y = p.drop || 0;
   }
 
@@ -267,6 +324,39 @@
     return best;
   }
 
+  // ---------- گرفتن دو‌دستی سلاح (دست چپ روی گریپ) ----------
+  let twoHands = true;
+  const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
+  const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
+  const DOWN = new THREE.Vector3(0, -1, 0);
+
+  function gripRifle(mesh) {
+    const u = mesh.userData;
+    if (!u || !u.grip) return;
+    // لوله همیشه افقی رو به جلو: چرخش بازو/آرنج را خنثی می‌کنیم
+    u.rifle.rotation.x = -(u.arms[1].rotation.x + u.elbows[1].rotation.x) + (u.rifleTilt || 0);
+    mesh.updateMatrixWorld(true);   // در استودیو هر فریم یک بار کافی است
+    u.grip.getWorldPosition(_v1);
+    u.arms[0].getWorldPosition(_v2);
+    const dirS = _v3.copy(_v1).sub(_v2);
+    if (dirS.lengthSq() < 1e-6) return;
+    dirS.normalize();
+    _q1.setFromUnitVectors(DOWN, dirS);
+    u.arms[0].parent.getWorldQuaternion(_q2);
+    u.arms[0].quaternion.copy(_q2.invert().multiply(_q1));
+    u.arms[0].updateMatrix();
+    u.arms[0].matrixWorld.multiplyMatrices(u.arms[0].parent.matrixWorld, u.arms[0].matrix);
+    const E = _v2.copy(u.elbows[0].position).applyMatrix4(u.arms[0].matrixWorld);
+    const dirF = _v3.copy(_v1).sub(E);
+    const dist = dirF.length();
+    if (dist < 0.02) return;
+    dirF.normalize();
+    _q1.setFromUnitVectors(DOWN, dirF);
+    u.elbows[0].parent.getWorldQuaternion(_q2);
+    u.elbows[0].quaternion.copy(_q2.invert().multiply(_q1));
+    u.forearms[0].scale.y = Math.min(1.7, Math.max(0.7, dist / 0.28));
+  }
+
   // ---------- دوربین ----------
   const view = { yaw: 0.65, pitch: 0.24, dist: 4.2, orbit: false, lx: 0, ly: 0 };
   function frame() {
@@ -278,6 +368,7 @@
     if (dirty) ground();
     applyPose(soldier, now());
     soldier.position.y += groundOff;
+    if (twoHands) gripRifle(soldier);
     syncHandles();
   }
 
@@ -295,7 +386,8 @@
       '<button id="mirror">🪞 آینه</button>' +
       '<button id="reset">↺ صفر</button>' +
       '<button id="copyall">📋 کپی به همهٔ جهت‌ها</button>' +
-      '<button id="clearall">🧹 پاک کردن همه</button></div></div>' +
+      '<button id="clearall">🧹 پاک کردن همه</button>' +
+      '<button id="twohands" class="on">🤝 دو دست روی سلاح</button></div></div>' +
     '<div class="p-sec"><b>ذخیره و خروجی</b><div class="p-row" style="margin-top:5px">' +
       '<button id="save">💾 ذخیره</button>' +
       '<button id="load">📂 بازخوانی</button>' +
@@ -394,6 +486,12 @@
     const src = Object.assign({}, now());
     for (let i = 0; i < DIRS.length; i++) book.poses[i] = Object.assign({}, src);
     toast("پوز فعلی روی هر ۸ جهت کپی شد");
+  });
+  document.getElementById("twohands").addEventListener("click", (e) => {
+    twoHands = !twoHands;
+    e.currentTarget.classList.toggle("on", twoHands);
+    if (!twoHands) soldier.userData.forearms[0].scale.y = 1;
+    toast(twoHands ? "دست چپ روی سلاح قفل شد" : "دست چپ آزاد شد");
   });
   document.getElementById("clearall").addEventListener("click", () => {
     book.poses = {};
