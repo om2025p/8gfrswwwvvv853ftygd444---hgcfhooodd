@@ -3605,4 +3605,7 @@ PUT  /repos/{repo}/contents/{path}                → base64 از FileReader
 - **جای گلوله**: `lbBulletMark(point, dir, kind)` + `lbUpdateMarks(dt)`؛ استخر ۱۷۰ تایی، محو در ۶ ثانیهٔ آخر، عمر ۶۰–۱۰۰ ثانیه؛ زمین افقی، سنگر رو به تیرانداز.
 - **تعدیل تلفات**: rifle dmg ۵.۵، mg ۴.۲، افت فاصله `1-d/300`، `lbDown` روی torso≤۲۴/blood<۲۲/condition<۰.۲۴، bleed کمتر، خمپاره dmg ۱۲ شعاع ۶.۲ و فاصلهٔ مأموریت ۲۶–۴۶ ثانیه. تست ۲۰ ثانیه: ۲۳ سالم، ۱ زمین‌افتاده، ۰ کشته.
 - **نسخهٔ کش**: `BUILD = {id, tag}` در ماژول + `padafand/version.json`؛ `#menu-ver` پایین منوی اول با دکمهٔ `#ver-check` (fetch no-store، در mismatch پارامتر `?v=` می‌گذارد و reload می‌کند).
-- **مانع push**: `GITHUB_TOKEN` این سندباکس مال `om2037` است و روی ریپوی `om2025p/...` فقط pull دارد (403). برای push/PR باید توکن `om2025p` (ghp_VAIf…) ست شود. خروجی امن: کامیت محلی + `/workspace/project/padafand-battle-v4.zip` + `0001-feat-padafand.patch`.
+- **push فقط با om2025p**: `$GITHUB_TOKEN` این سندباکس مال `om2037` است (روی ریپو فقط pull → 403). متغیر درست `$GH_TOKEN` است که مال `om2025p` با admin/push. دستور push:
+  `git -c credential.helper= push "https://x-access-token:${GH_TOKEN}@github.com/om2025p/8gfrswwwvvv853ftygd444---hgcfhooodd.git" HEAD:refs/heads/<branch>`
+  (توکن را در `.git/config` یا remote ذخیره نکن؛ هر بار همین شکل.)
+- **PR #286 merge شد** (squash، کامیت `7560430`)، نسخهٔ زندهٔ `main` با لوکال md5 یکسان، `version.json` = v3.2 / 2026-12-23.5.
