@@ -4737,7 +4737,7 @@
     }
     const LB_CENTER_Z = 100;       // میدان نبرد دور از محوطه پدافند هوایی
     const LB_LINE_Z = 23;          // نیم‌فاصله دو خط مقدم = ۴۶ متر
-    const LB_MED_BEHIND = 20;      // پایگاه پزشکی ۲۰ متر عقب‌تر از خط خودی
+    const LB_MED_BEHIND = 34;      // پایگاه پزشکی ۳۴ متر عقب‌تر از خط خودی (خارج از برد تیر دشمن)
     const LB_BEDS = 6;
     const LB_AI_HZ = 20;
 
@@ -4770,6 +4770,7 @@
     const lbRoot = new THREE.Group();
     scene.add(lbRoot);
     const lbCovers = [];
+    const lbBaseWalls = [];   // سنگرهای شنی دور درمانگاه‌ها (جدای از سنگرهای خط)
     const lbUnits = [];
     const lbTracers = [];
     const lbStretchers = [];
@@ -4920,8 +4921,9 @@
       return xs;
     }
 
-    function lbBuildCover(side, x, z, hpRatio) {
-      const w = lbSettings.width, th = lbSettings.thickness, h = lbSettings.height;
+    function lbBuildCover(side, x, z, hpRatio, opt) {
+      const o = opt || {};
+      const w = o.w || lbSettings.width, th = lbSettings.thickness, h = lbSettings.height;
       const spec = lbMatSpec[lbSettings.material] || lbMatSpec.sandbag;
       const nRows = Math.max(2, Math.round(h / 0.44));
       const rowH = h / nRows;
@@ -4929,6 +4931,8 @@
       const bagLen = w / perRow;
       const group = new THREE.Group();
       group.position.set(x, 0, z);
+      const along = o.along === "z";
+      if (along) group.rotation.y = Math.PI / 2;
       const rows = [];
       for (let r = 0; r < nRows; r++) {
         const parts = [];
@@ -4957,7 +4961,8 @@
       lbRoot.add(group);
       const maxHp = 420 * (h / 1.3) * (th / 0.65) * spec.hp * lbSettings.strength;
       const cov = {
-        side, x, z, width: w, height: h, thickness: th, group, rows, nRows,
+        side, x, z, height: h, group, rows, nRows, along,
+        width: along ? th : w, thickness: along ? w : th, span: w,
         maxHp, hp: maxHp * (hpRatio === undefined ? 1 : hpRatio),
         integrity: 1, alive: true
       };
@@ -5814,9 +5819,11 @@
             o.team.target = null;
           }
         }
-        showToast(o.side === "enemy"
-          ? "🩸 پزشک دشمن از کار افتاد — تیمشان دیگر جایگزین ندارد"
-          : "🩸 پزشک خودی از کار افتاد — برانکاردها برای همیشه زمین‌گیر شدند");
+        showToast(o.team
+          ? (o.side === "enemy"
+            ? "🩸 پزشک دشمن از کار افتاد — تیمشان دیگر جایگزین ندارد"
+            : "🩸 پزشک خودی از کار افتاد — برانکاردها برای همیشه زمین‌گیر شدند")
+          : (o.side === "enemy" ? "🩸 پزشک درمانگاه دشمن از کار افتاد" : "🩸 پزشک درمانگاه خودی از کار افتاد"));
       } else if (o.kind === "crew" && o.owner) {
         const tm = o.owner;
         const anyAlive = lbSoft.some((q) => q.owner === tm && q.alive);
@@ -5850,7 +5857,8 @@
         const t = -from.y / dir.y;
         if (t > 0 && t < bestT) { bestT = t; bestKind = "sand"; }
       }
-      for (const c of lbCovers) {
+      for (const c of lbCovers.concat(lbBaseWalls)) {
+        if (!c.alive && c.hp <= 0) continue;
         const cx = c.group.position.x, cz = c.group.position.z;
         const near2 = (c.thickness + 2.4) * (c.thickness + 2.4);
         if ((from.x - cx) * (from.x - cx) + (from.z - cz) * (from.z - cz) < near2) continue;
@@ -5940,7 +5948,7 @@
     }
     function lbCoverNear(p, rad = 2.2) {
       let best = null, bd = rad;
-      for (const c of lbCovers) {
+      for (const c of lbCovers.concat(lbBaseWalls)) {
         if (!c.alive) continue;
         const d = Math.hypot(p.x - c.group.position.x, p.z - c.group.position.z);
         if (d < bd) { bd = d; best = c; }
@@ -6209,7 +6217,7 @@
     }
 
     function lbBlocked(x, z) {
-      for (const c of lbCovers) {
+      for (const c of lbCovers.concat(lbBaseWalls)) {
         if (Math.abs(z - c.z) < c.thickness / 2 + 0.32 && Math.abs(x - c.x) < c.width / 2 + 0.28) return true;
       }
       return false;
@@ -6457,6 +6465,16 @@
       lbMedicalStep(dt);
       lbUpdateBeds(dt);
       lbUpdateStretchers(dt);
+      for (const side of ["ally", "enemy"]) {
+        const bs = lbBases[side];
+        if (!bs || !bs.doctors) continue;
+        for (const d of bs.doctors) {
+          if (!d.alive) continue;
+          const ph = lbTime * 1.5 + d.phase;
+          d.mesh.rotation.x = Math.sin(ph) * 0.12 - 0.05;
+          d.mesh.position.y = Math.abs(Math.sin(ph * 0.5)) * 0.035;
+        }
+      }
       lbAdvanceStep(dt);
       if (!lbEnded) lbCheckEnd(dt);
     }
@@ -6908,10 +6926,46 @@
 
       const base = {
         side, z, group, beds, nurse,
-        entry: new THREE.Vector3(0, 0, z - lbSideSign(side) * 5.2)
+        entry: new THREE.Vector3(0, 0, z - lbSideSign(side) * 7.2)
       };
       lbBases[side] = base;
+      lbBuildBaseWalls(side);
+      lbBaseDoctors(side);
       return base;
+    }
+
+    // دیوار سنگر شنی دور درمانگاه: جبهه با درِ ورودی ۴ متری، پشت با درِ تخلیه، دو پهلوی زیگزاگ
+    function lbBuildBaseWalls(side) {
+      const z = lbBases[side].z, sgn = lbSideSign(side);
+      const w = 2.6, halfX = 7.6, halfZ = 6.6;
+      const add = (x, zz, along) => {
+        const cov = lbBuildCover(side, x, zz, 1, { w, along });
+        lbCovers.pop();
+        cov.base = true;
+        lbBaseWalls.push(cov);
+      };
+      for (const sx of [-1, 1]) {
+        for (let i = 0; i < 2; i++) add(sx * (2.3 + w / 2 + i * w), z - sgn * halfZ, "x");
+        for (let i = 0; i < 2; i++) add(sx * (1.9 + w / 2 + i * w), z + sgn * halfZ, "x");
+      }
+      for (const sx of [-1, 1]) {
+        for (let i = 0; i < 4; i++) add(sx * halfX, z + (i - 1.5) * w, "z");
+      }
+    }
+
+    // دو پزشک ثابت درمانگاه: کنار تخت‌ها، روبه‌روی هم (چیدمان دایره‌ای دور تخت)
+    function lbBaseDoctors(side) {
+      const base = lbBases[side];
+      const list = [];
+      for (const sx of [-1, 1]) {
+        const m = createMedicMesh(0xf4f8fa);
+        m.position.set(sx * 2.1, 0, -0.4);
+        m.rotation.y = sx > 0 ? Math.PI * 0.75 : -Math.PI * 0.25;
+        base.group.add(m);
+        const doc = lbAddSoft({ mesh: m, side, kind: "medic", hp: 60, max: 60, alive: true, team: null, seat: -1, pos: new THREE.Vector3(), base: true, phase: Math.random() * 6.28 });
+        list.push(doc);
+      }
+      base.doctors = list;
     }
 
     function lbCreateStretcher(side) {
@@ -7003,6 +7057,18 @@
           const arrived = lbMoveStretcher(st, st.home.x, st.home.z, speed, dt);
           if (arrived) {
             const t = st.carrying;
+            if (t && !t.alive) {
+              // تریاژ: مرده به تخت نمی‌رود — همان‌جا روی برانکارد رها می‌شود
+              t.evacuating = false;
+              t.treating = false;
+              t.state = "dead";
+              t.mesh.rotation.set(0, 0, Math.PI / 2);
+              t.mesh.position.set(st.pos.x, 0.3, st.pos.z);
+              t.pos.set(st.pos.x, 0, st.pos.z);
+              st.carrying = null;
+              st.state = "idle";
+              continue;
+            }
             if (t) {
               const bed = lbFreeBed(st.side);
               if (bed) {
@@ -7543,7 +7609,7 @@
           });
         }
       }
-      for (const c of lbCovers) for (const row of c.rows) row.geo.dispose();
+      for (const c of lbCovers.concat(lbBaseWalls)) for (const row of c.rows) row.geo.dispose();
       for (const t of lbTracers) { t.mesh.visible = false; lbTracerPool.push(t); }
       lbTracers.length = 0;
       const sharedGeo = new Set([lbTracerGeo, lbBloodPoolGeo, lbDripGeo]);
@@ -7555,6 +7621,7 @@
       lbRoot.clear();
       lbUnits.length = 0;
       lbCovers.length = 0;
+      lbBaseWalls.length = 0;
       lbStretchers.length = 0;
       lbSoft.length = 0;
       delete lbBases.ally;
@@ -7696,7 +7763,7 @@
         playerCool = Math.max(0, playerCool - step);
         lbAiStep(step);
         lbTime += step;
-        for (const c of lbCovers) for (const row of c.rows) if (row.down && row.fall < 1) row.fall = Math.min(1, row.fall + step * 2.4);
+        for (const c of lbCovers.concat(lbBaseWalls)) for (const row of c.rows) if (row.down && row.fall < 1) row.fall = Math.min(1, row.fall + step * 2.4);
         if (lbEnded) break;
       }
       lbHud();
@@ -7809,23 +7876,24 @@
       else if (kind === "mortar") col = 0xbfc7cc;
       const g = new THREE.Group();
       const body = new THREE.Mesh(kind === "mortar" ? LB_TOK_SQUARE : LB_TOK_DISC,
-        new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.9, depthWrite: false }));
+        new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.9, depthWrite: false, depthTest: false }));
       body.rotation.x = -Math.PI / 2;
       g.add(body);
       let arrow = null;
       if (kind === "unit") {
         arrow = new THREE.Mesh(LB_TOK_ARROW,
-          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }));
+          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false, depthTest: false }));
         arrow.rotation.x = -Math.PI / 2;
         arrow.position.set(0, 0.02, 1.75);
         g.add(arrow);
       }
       const bar = new THREE.Mesh(LB_TOK_BAR,
-        new THREE.MeshBasicMaterial({ color: 0x7dff9b, transparent: true, opacity: 0.95, depthWrite: false }));
+        new THREE.MeshBasicMaterial({ color: 0x7dff9b, transparent: true, opacity: 0.95, depthWrite: false, depthTest: false }));
       bar.rotation.x = -Math.PI / 2;
       bar.position.set(0, 0.03, -1.95);
       g.add(bar);
       g.scale.setScalar(kind === "unit" ? 1 : kind === "mortar" ? 1.2 : 0.7);
+      g.renderOrder = 20;
       g.userData = { body, arrow, bar };
       if (!lbTokenRoot) { lbTokenRoot = new THREE.Group(); scene.add(lbTokenRoot); }
       lbTokenRoot.add(g);
@@ -8015,7 +8083,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-23.9", tag: "v3.6" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-23.10", tag: "v3.7" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
