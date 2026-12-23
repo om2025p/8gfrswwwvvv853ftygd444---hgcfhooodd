@@ -925,6 +925,14 @@
                       <span>🔑</span>
                       <span>توکن کلودفلر</span>
                   </button>
+                <button class="menu-item-btn" onclick="openZeroPercentModal(); closeHamburgerMenu();">
+                    <span>🚫</span>
+                    <span>بازار تعطیل — همه ۰٪</span>
+                </button>
+                <button class="menu-item-btn" id="zeroPercentUndoMenuItem" style="display: none;" onclick="undoLastZeroPercent(); closeHamburgerMenu();">
+                    <span>↩️</span>
+                    <span id="zeroPercentUndoMenuText">بازگردانی آخرین صفر کردن</span>
+                </button>
                 <button class="menu-item-btn" onclick="toggleTheme(); closeHamburgerMenu();">
                     <span id="menuThemeIcon">🌙</span>
                     <span id="menuThemeText">تم تاریک</span>
@@ -1237,6 +1245,54 @@
                 <div id="largeChartCanvasWrapper" style="min-width: 100%; height: 100%; min-height: 320px; position: relative;">
                     <canvas id="large-growth-canvas" style="display: block; width: 100%; height: 100%;"></canvas>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- مودال بازار تعطیل: صفر کردن درصدهای یک روز -->
+    <div id="zeroPercentModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100dvh; background: rgba(0, 0, 0, 0.75); backdrop-filter: blur(8px); z-index: 999999; justify-content: center; align-items: center; padding: 12px; box-sizing: border-box; animation: fadeIn 0.25s ease forwards;">
+        <div style="width: 100%; max-width: 480px; max-height: 92vh; background: var(--card-bg); border: 2px solid var(--negative-color); border-radius: 24px; box-shadow: 0 25px 60px rgba(0,0,0,0.45); display: flex; flex-direction: column; overflow: hidden;">
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; background: var(--history-sub-bg); border-bottom: 1px solid var(--card-border);">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <span style="font-size: 1.4rem;">🚫</span>
+                    <span style="font-size: 1.1rem; font-weight: 800; color: var(--text-color);">بازار تعطیل — همه ۰٪</span>
+                </div>
+                <button type="button" onclick="closeZeroPercentModal()" style="background: var(--card-bg); border: 1px solid var(--card-border); color: var(--text-color); width: 34px; height: 34px; border-radius: 50%; font-size: 1.1rem; cursor: pointer; display: flex; align-items: center; justify-content: center; font-weight: bold;">✕</button>
+            </div>
+
+            <div style="padding: 14px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
+                <div style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; line-height: 1.7;">
+                    روزی که بازار تعطیل بوده را انتخاب کن؛ درصدهای همان روز در اپ‌های تیک‌خورده صفر می‌شوند.
+                </div>
+
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <span style="font-size: 0.85rem; font-weight: 700; color: var(--text-color);">📅 تاریخ:</span>
+                    <select id="zeroPercentYearSelect" onchange="refreshZeroPercentDays(); updateZeroPercentSummary();" style="background: var(--card-bg); color: var(--text-color); border: 1px solid var(--card-border); border-radius: 10px; padding: 6px 10px; font-weight: bold; font-family: inherit; font-size: 0.85rem;"></select>
+                    <select id="zeroPercentMonthSelect" onchange="refreshZeroPercentDays(); updateZeroPercentSummary();" style="background: var(--card-bg); color: var(--text-color); border: 1px solid var(--card-border); border-radius: 10px; padding: 6px 10px; font-weight: bold; font-family: inherit; font-size: 0.85rem;"></select>
+                    <select id="zeroPercentDaySelect" onchange="updateZeroPercentSummary();" style="background: var(--card-bg); color: var(--text-color); border: 1px solid var(--card-border); border-radius: 10px; padding: 6px 10px; font-weight: bold; font-family: inherit; font-size: 0.85rem;"></select>
+                    <button type="button" onclick="setZeroPercentDateToToday()" style="background: rgba(37, 99, 235, 0.12); border: 1px solid rgba(37, 99, 235, 0.35); color: var(--primary-light); border-radius: 10px; padding: 6px 10px; font-weight: bold; font-family: inherit; font-size: 0.78rem; cursor: pointer;">امروز</button>
+                </div>
+
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 0.85rem; font-weight: 700; color: var(--text-color);">📱 اپ‌ها:</span>
+                    <div style="display: flex; gap: 6px;">
+                        <button type="button" onclick="toggleZeroPercentAll(true)" style="background: var(--history-sub-bg); border: 1px solid var(--card-border); color: var(--text-color); border-radius: 10px; padding: 4px 10px; font-family: inherit; font-size: 0.75rem; font-weight: bold; cursor: pointer;">همه</button>
+                        <button type="button" onclick="toggleZeroPercentAll(false)" style="background: var(--history-sub-bg); border: 1px solid var(--card-border); color: var(--text-color); border-radius: 10px; padding: 4px 10px; font-family: inherit; font-size: 0.75rem; font-weight: bold; cursor: pointer;">هیچ‌کدام</button>
+                    </div>
+                </div>
+
+                <div id="zeroPercentAppsList" style="display: flex; flex-direction: column; gap: 6px; max-height: 36vh; overflow-y: auto; padding: 4px;"></div>
+
+                <div id="zeroPercentSummary" style="background: rgba(37, 99, 235, 0.08); border: 1px solid rgba(37, 99, 235, 0.25); border-radius: 12px; padding: 9px 12px; font-size: 0.8rem; font-weight: 700; color: var(--text-color); text-align: center;"></div>
+
+                <div style="background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.35); border-radius: 12px; padding: 9px 12px; font-size: 0.78rem; font-weight: 600; color: var(--negative-color); line-height: 1.7;">
+                    ⚠️ رکوردهای همان روز صفر می‌شوند. بعد از این عملیات می‌توانی از منوی ☰ → «بازگردانی آخرین صفر کردن» مقادیر قبلی را برگردانی.
+                </div>
+            </div>
+
+            <div style="display: flex; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--card-border); background: var(--history-sub-bg);">
+                <button type="button" onclick="closeZeroPercentModal()" style="flex: 1; background: var(--card-bg); border: 1px solid var(--card-border); color: var(--text-color); padding: 10px; border-radius: 12px; font-family: inherit; font-weight: bold; cursor: pointer;">انصراف</button>
+                <button type="button" id="zeroPercentConfirmBtn" onclick="confirmZeroPercent()" style="flex: 2; background: linear-gradient(135deg, #ef4444, #dc2626); color: #fff; border: none; padding: 10px; border-radius: 12px; font-family: inherit; font-weight: 800; cursor: pointer; box-shadow: 0 4px 12px rgba(239, 68, 68, 0.3);">تأیید و صفر کن</button>
             </div>
         </div>
     </div>
@@ -3278,7 +3334,7 @@
                     const timeAgoText = formatTimeAgo(lastItem.timestamp);
                     const dt = formatPersianDateTime(lastItem.timestamp);
                     const isPositive = lastItem.value >= 0;
-                    const valueSign = isPositive ? '+' : '';
+                    const valueSign = lastItem.value > 0 ? '+' : '';
 
                     let profitColorStyle = 'color: var(--positive-color);';
                     if (calcDetails.status === 'recovering') {
@@ -5297,12 +5353,417 @@ ${dayBlocksHtml}
             document.body.style.touchAction = '';
         }
 
+        /* ---------- بازار تعطیل: صفر کردن درصدهای یک روز ---------- */
+        const ZERO_PERCENT_APP_DEFS = [
+            { id: 1, title: 'ثبت درصد ۱ (طلا)', key: 'gold_percents', mirrorKey: 'percents', container: 'array' },
+            { id: 2, title: 'ثبت درصد ۲ (درآمد ثابت)', key: 'kian_percents', container: 'array' },
+            { id: 3, title: 'ثبت درصد ۳ (سهام)', key: 'stock____________tas9yl_new_unified', fallbackKey: 'stock____________tas9ylpercents', container: 'object' },
+            { id: 4, title: 'ثبت درصد ۴ (بازنشستگی)', key: 'mofid_atie_percents', container: 'array' },
+            { id: 5, title: 'ثبت درصد ۵ (سینرژی)', key: 'energy_fund_synergy', container: 'object' },
+            { id: 6, title: 'ثبت درصد ۶ (سیمان)', key: 'cement_factory_percents', container: 'object' },
+            { id: 7, title: 'ثبت درصد ۷ (آهنگ کیان)', key: 'ahang_kian_percents', container: 'object' },
+            { id: 8, title: 'ثبت درصد ۸ (فارما کیان)', key: 'pharma_kian_percents', container: 'object' },
+            { id: 9, title: 'ثبت درصد ۹ (بهاران)', key: 'baharan_percents', container: 'object' },
+            { id: 10, title: 'ثبت درصد ۱۰ (آبادان)', key: 'abadan_percents', container: 'object' },
+            { id: 11, title: 'ثبت درصد ۱۱ (غسالم)', key: 'ghasalem_percents', container: 'object' },
+            { id: 12, title: 'ثبت درصد ۱۲ (داتام)', key: 'datam_percents', container: 'object' },
+            { id: 13, title: 'ثبت درصد ۱۳ (آب)', key: 'abasia_percents', container: 'object' },
+            { id: 14, title: 'ثبت درصد ۱۴ (شاگیر)', key: 'shagdir_percents', container: 'object' },
+            { id: 15, title: 'ثبت درصد ۱۵ (سلیمان)', key: 'soleiman_percents', container: 'object' }
+        ];
+        const ZERO_PERCENT_UNDO_KEY = 'monitor_zero_percent_undo_v1';
+
+        function getZeroPercentSelectedDay() {
+            const y = parseInt((document.getElementById('zeroPercentYearSelect') || {}).value);
+            const m = parseInt((document.getElementById('zeroPercentMonthSelect') || {}).value);
+            const d = parseInt((document.getElementById('zeroPercentDaySelect') || {}).value);
+            if (!y || !m || !d) return null;
+            return { y: y, m: m, d: d };
+        }
+
+        function jalaliDaysInMonth(jy, jm) {
+            if (jm <= 6) return 31;
+            if (jm <= 11) return 30;
+            try {
+                const g = jalaliToGregorian(jy, 12, 30);
+                const fmt = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn', { year: 'numeric', month: 'numeric', day: 'numeric' });
+                const parts = fmt.formatToParts(g).reduce(function (acc, p) { acc[p.type] = parseInt(p.value); return acc; }, {});
+                return (parts.month === 12 && parts.day === 30) ? 30 : 29;
+            } catch (e) {
+                return 29;
+            }
+        }
+
+        function formatZeroPercentDayLabel(day) {
+            return convertDigitsToPersian(String(day.d)) + ' ' + (JALALI_MONTH_NAMES[day.m - 1] || day.m) + ' ' + convertDigitsToPersian(String(day.y));
+        }
+
+        function getZeroPercentDayRange(day) {
+            const g = jalaliToGregorian(day.y, day.m, day.d);
+            const start = new Date(g.getFullYear(), g.getMonth(), g.getDate()).getTime();
+            const end = new Date(g.getFullYear(), g.getMonth(), g.getDate() + 1).getTime();
+            return { start: start, end: end };
+        }
+
+        function getZeroPercentRecordTimestamp(day, range) {
+            const today = getCurrentJalaliDate();
+            const isToday = today.year === day.y && today.month === day.m && today.day === day.d;
+            const now = Date.now();
+            if (isToday && now >= range.start && now < range.end) return now;
+            return Math.min(range.start + 12 * 60 * 60 * 1000, range.end - 1000);
+        }
+
+        function readZeroPercentApp(app) {
+            let raw = localStorage.getItem(app.key);
+            let sourceKey = app.key;
+            if (raw === null && app.fallbackKey) {
+                const fb = localStorage.getItem(app.fallbackKey);
+                if (fb !== null) { raw = fb; sourceKey = app.fallbackKey; }
+            }
+            if (raw === null) {
+                return { raw: null, sourceKey: app.key, list: [], wrapper: null, container: app.container };
+            }
+            let parsed;
+            try { parsed = JSON.parse(raw); } catch (e) { return { raw: raw, sourceKey: sourceKey, error: 'داده‌ی نامعتبر' }; }
+            if (Array.isArray(parsed)) return { raw: raw, sourceKey: sourceKey, list: parsed, wrapper: null, container: 'array' };
+            if (parsed && typeof parsed === 'object' && Array.isArray(parsed.percents)) {
+                return { raw: raw, sourceKey: sourceKey, list: parsed.percents, wrapper: parsed, container: 'object' };
+            }
+            return { raw: raw, sourceKey: sourceKey, error: 'قالب ناشناخته' };
+        }
+
+        function serializeZeroPercentList(list, container, wrapper) {
+            if (container === 'object') {
+                const obj = wrapper || {};
+                obj.percents = list;
+                return JSON.stringify(obj);
+            }
+            return JSON.stringify(list);
+        }
+
+        function buildZeroPercentUpdates(app, range, recordTs) {
+            const data = readZeroPercentApp(app);
+            if (data.error) return { error: data.error };
+            const list = data.list;
+            let zeroed = 0;
+            let hasDayRecord = false;
+            for (let i = 0; i < list.length; i++) {
+                const item = list[i];
+                if (!item || typeof item !== 'object') continue;
+                const ts = normalizeTimestamp(item.timestamp);
+                if (ts === null || ts < range.start || ts >= range.end) continue;
+                hasDayRecord = true;
+                if (Number(item.value) !== 0) {
+                    item.value = 0;
+                    zeroed++;
+                }
+            }
+            let created = false;
+            if (!hasDayRecord) {
+                list.push({ value: 0, timestamp: recordTs });
+                created = true;
+            }
+            if (created) {
+                list.sort(function (a, b) { return (a.timestamp || 0) - (b.timestamp || 0); });
+            }
+            const isPrimarySource = data.sourceKey === app.key;
+            const updates = {};
+            updates[app.key] = serializeZeroPercentList(list, isPrimarySource ? data.container : app.container, isPrimarySource ? data.wrapper : null);
+            if (!isPrimarySource) {
+                updates[data.sourceKey] = serializeZeroPercentList(list, data.container, data.wrapper);
+            }
+            if (app.mirrorKey && localStorage.getItem(app.mirrorKey) !== null) {
+                updates[app.mirrorKey] = serializeZeroPercentList(list, 'array', null);
+            }
+            return { updates: updates, zeroed: zeroed, created: created };
+        }
+
+        function renderZeroPercentAppList() {
+            const container = document.getElementById('zeroPercentAppsList');
+            if (!container) return;
+            container.innerHTML = '';
+            ZERO_PERCENT_APP_DEFS.forEach(function (app) {
+                const label = document.createElement('label');
+                label.style.cssText = 'display: flex; align-items: center; gap: 8px; background: var(--history-sub-bg); border: 1px solid var(--card-border); border-radius: 10px; padding: 7px 10px; font-size: 0.8rem; font-weight: 700; color: var(--text-color); cursor: pointer;';
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.id = 'zeroPercentCb-' + app.id;
+                cb.checked = true;
+                cb.style.cssText = 'accent-color: #ef4444; width: 15px; height: 15px; margin: 0; flex-shrink: 0;';
+                cb.onchange = updateZeroPercentSummary;
+                const span = document.createElement('span');
+                span.textContent = app.title;
+                label.appendChild(cb);
+                label.appendChild(span);
+                container.appendChild(label);
+            });
+        }
+
+        function refreshZeroPercentDays() {
+            const daySelect = document.getElementById('zeroPercentDaySelect');
+            if (!daySelect) return;
+            const y = parseInt(document.getElementById('zeroPercentYearSelect').value);
+            const m = parseInt(document.getElementById('zeroPercentMonthSelect').value);
+            const maxDay = jalaliDaysInMonth(y, m);
+            const prev = parseInt(daySelect.value) || 1;
+            daySelect.innerHTML = '';
+            for (let d = 1; d <= maxDay; d++) {
+                const opt = document.createElement('option');
+                opt.value = String(d);
+                opt.textContent = convertDigitsToPersian(String(d));
+                daySelect.appendChild(opt);
+            }
+            daySelect.value = String(Math.min(prev, maxDay));
+        }
+
+        function setZeroPercentDateToToday() {
+            const t = getCurrentJalaliDate();
+            document.getElementById('zeroPercentYearSelect').value = String(t.year);
+            document.getElementById('zeroPercentMonthSelect').value = String(t.month);
+            refreshZeroPercentDays();
+            document.getElementById('zeroPercentDaySelect').value = String(t.day);
+            updateZeroPercentSummary();
+        }
+
+        function toggleZeroPercentAll(checked) {
+            ZERO_PERCENT_APP_DEFS.forEach(function (app) {
+                const cb = document.getElementById('zeroPercentCb-' + app.id);
+                if (cb) cb.checked = checked;
+            });
+            updateZeroPercentSummary();
+        }
+
+        function getZeroPercentSelectedApps() {
+            return ZERO_PERCENT_APP_DEFS.filter(function (app) {
+                const cb = document.getElementById('zeroPercentCb-' + app.id);
+                return cb && cb.checked;
+            });
+        }
+
+        function updateZeroPercentSummary() {
+            const box = document.getElementById('zeroPercentSummary');
+            if (!box) return;
+            const day = getZeroPercentSelectedDay();
+            const count = getZeroPercentSelectedApps().length;
+            const dayText = day ? formatZeroPercentDayLabel(day) : 'تاریخ نامعتبر';
+            box.textContent = '📅 ' + dayText + ' • 🎯 ' + convertDigitsToPersian(String(count)) + ' اپ انتخاب شده';
+        }
+
+        function openZeroPercentModal() {
+            const modal = document.getElementById('zeroPercentModal');
+            if (!modal) return;
+            const ySel = document.getElementById('zeroPercentYearSelect');
+            const mSel = document.getElementById('zeroPercentMonthSelect');
+            if (!ySel.options.length) {
+                const t = getCurrentJalaliDate();
+                for (let y = t.year - 1; y <= t.year + 1; y++) {
+                    const opt = document.createElement('option');
+                    opt.value = String(y);
+                    opt.textContent = convertDigitsToPersian(String(y));
+                    ySel.appendChild(opt);
+                }
+                JALALI_MONTH_NAMES.forEach(function (name, idx) {
+                    const opt = document.createElement('option');
+                    opt.value = String(idx + 1);
+                    opt.textContent = name;
+                    mSel.appendChild(opt);
+                });
+            }
+            renderZeroPercentAppList();
+            setZeroPercentDateToToday();
+            modal.style.display = 'flex';
+            document.documentElement.style.overflow = 'hidden';
+            document.body.style.overflow = 'hidden';
+            document.addEventListener('keydown', handleZeroPercentModalKeydown);
+        }
+
+        function closeZeroPercentModal() {
+            const modal = document.getElementById('zeroPercentModal');
+            if (!modal) return;
+            modal.style.display = 'none';
+            document.documentElement.style.overflow = '';
+            document.body.style.overflow = '';
+            document.removeEventListener('keydown', handleZeroPercentModalKeydown);
+        }
+
+        function handleZeroPercentModalKeydown(e) {
+            if (e.key === 'Escape') closeZeroPercentModal();
+        }
+
+        function showZeroPercentToast(message, isError) {
+            let toast = document.getElementById('zeroPercentToast');
+            if (!toast) {
+                toast = document.createElement('div');
+                toast.id = 'zeroPercentToast';
+                toast.style.cssText = 'position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); max-width: 90vw; background: var(--card-bg); border: 2px solid var(--positive-color); color: var(--text-color); border-radius: 16px; padding: 12px 18px; font-family: inherit; font-weight: 700; font-size: 0.85rem; box-shadow: 0 10px 30px rgba(0,0,0,0.25); z-index: 1000000; text-align: center; line-height: 1.7;';
+                document.body.appendChild(toast);
+            }
+            toast.style.borderColor = isError ? 'var(--negative-color)' : 'var(--positive-color)';
+            toast.textContent = message;
+            toast.style.display = 'block';
+            clearTimeout(showZeroPercentToast._timer);
+            showZeroPercentToast._timer = setTimeout(function () { toast.style.display = 'none'; }, isError ? 6000 : 4500);
+        }
+
+        function pushZeroPercentCloudSync() {
+            try {
+                if (window.EmaratCloudSync && typeof window.EmaratCloudSync.push === 'function') {
+                    window.EmaratCloudSync.push();
+                } else if (window.parent && window.parent.EmaratCloudSync && typeof window.parent.EmaratCloudSync.push === 'function') {
+                    window.parent.EmaratCloudSync.push();
+                }
+            } catch (e) { /* سینک ابری اختیاری است */ }
+        }
+
+        function confirmZeroPercent() {
+            const day = getZeroPercentSelectedDay();
+            if (!day || !isValidJalaliSelection(day)) {
+                showZeroPercentToast('⚠️ تاریخ انتخاب‌شده معتبر نیست', true);
+                return;
+            }
+            const apps = getZeroPercentSelectedApps();
+            if (!apps.length) {
+                showZeroPercentToast('⚠️ حداقل یک اپ را انتخاب کن', true);
+                return;
+            }
+            const range = getZeroPercentDayRange(day);
+            const recordTs = getZeroPercentRecordTimestamp(day, range);
+            const updates = {};
+            const snapshotItems = [];
+            let zeroedTotal = 0;
+            let createdTotal = 0;
+            const failedApps = [];
+            apps.forEach(function (app) {
+                const result = buildZeroPercentUpdates(app, range, recordTs);
+                if (result.error) { failedApps.push(app.title); return; }
+                zeroedTotal += result.zeroed;
+                if (result.created) createdTotal++;
+                Object.keys(result.updates).forEach(function (k) {
+                    if (updates[k] === undefined) snapshotItems.push({ key: k, raw: localStorage.getItem(k) });
+                    updates[k] = result.updates[k];
+                });
+            });
+            if (!zeroedTotal && !createdTotal) {
+                showZeroPercentToast('ℹ️ رکوردهای این روز از قبل ۰٪ بودند؛ تغییری لازم نبود');
+                closeZeroPercentModal();
+                return;
+            }
+            let ok = true;
+            if (window.EmaratStorage && typeof window.EmaratStorage.safeSetBatch === 'function') {
+                const res = window.EmaratStorage.safeSetBatch(updates);
+                ok = !res || res.ok !== false;
+            } else {
+                try {
+                    Object.keys(updates).forEach(function (k) { localStorage.setItem(k, updates[k]); });
+                } catch (e) { ok = false; }
+            }
+            if (!ok) {
+                showZeroPercentToast('⚠️ ذخیره‌سازی ناموفق بود؛ تغییری اعمال نشد', true);
+                return;
+            }
+            const snapshot = {
+                at: Date.now(),
+                day: day,
+                dayLabel: formatZeroPercentDayLabel(day),
+                items: snapshotItems
+            };
+            try { localStorage.setItem(ZERO_PERCENT_UNDO_KEY, JSON.stringify(snapshot)); } catch (e) { /* بی‌اثر */ }
+
+            resetMonitorCache();
+            renderMonitor();
+            if (typeof renderMonthlyPdfList === 'function') renderMonthlyPdfList();
+            if (typeof renderHistoryMenus === 'function') renderHistoryMenus();
+            updateZeroPercentUndoMenuItem();
+            closeZeroPercentModal();
+            pushZeroPercentCloudSync();
+
+            let msg = '✅ ' + formatZeroPercentDayLabel(day) + ': ' +
+                convertDigitsToPersian(String(zeroedTotal)) + ' رکورد صفر شد' +
+                (createdTotal ? ' و ' + convertDigitsToPersian(String(createdTotal)) + ' رکورد ۰٪ جدید ثبت شد' : '');
+            if (failedApps.length) msg += '\n⚠️ ناموفق: ' + failedApps.join('، ');
+            showZeroPercentToast(msg.replace('\n', ' — '), failedApps.length > 0);
+        }
+
+        function isValidJalaliSelection(day) {
+            if (!day || day.m < 1 || day.m > 12 || day.d < 1 || day.d > 31) return false;
+            if (day.d > jalaliDaysInMonth(day.y, day.m)) return false;
+            return true;
+        }
+
+        function getZeroPercentUndoSnapshot() {
+            try {
+                const raw = localStorage.getItem(ZERO_PERCENT_UNDO_KEY);
+                if (!raw) return null;
+                const snap = JSON.parse(raw);
+                if (!snap || !Array.isArray(snap.items) || !snap.items.length) return null;
+                return snap;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function updateZeroPercentUndoMenuItem() {
+            const item = document.getElementById('zeroPercentUndoMenuItem');
+            const text = document.getElementById('zeroPercentUndoMenuText');
+            if (!item) return;
+            const snap = getZeroPercentUndoSnapshot();
+            if (!snap) { item.style.display = 'none'; return; }
+            item.style.display = 'flex';
+            if (text) text.textContent = 'بازگردانی صفر کردن ' + (snap.dayLabel || '');
+        }
+
+        function undoLastZeroPercent() {
+            const snap = getZeroPercentUndoSnapshot();
+            if (!snap) {
+                showZeroPercentToast('ℹ️ چیزی برای بازگردانی نیست', true);
+                updateZeroPercentUndoMenuItem();
+                return;
+            }
+            const batch = {};
+            const removeKeys = [];
+            snap.items.forEach(function (item) {
+                if (!item || !item.key) return;
+                if (item.raw === null || item.raw === undefined) removeKeys.push(item.key);
+                else batch[item.key] = item.raw;
+            });
+            let ok = true;
+            if (Object.keys(batch).length) {
+                if (window.EmaratStorage && typeof window.EmaratStorage.safeSetBatch === 'function') {
+                    const res = window.EmaratStorage.safeSetBatch(batch);
+                    ok = !res || res.ok !== false;
+                } else {
+                    try {
+                        Object.keys(batch).forEach(function (k) { localStorage.setItem(k, batch[k]); });
+                    } catch (e) { ok = false; }
+                }
+            }
+            if (!ok) {
+                showZeroPercentToast('⚠️ بازگردانی ناموفق بود', true);
+                return;
+            }
+            removeKeys.forEach(function (k) {
+                try {
+                    if (window.EmaratStorage && typeof window.EmaratStorage.safeRemove === 'function') window.EmaratStorage.safeRemove(k);
+                    else localStorage.removeItem(k);
+                } catch (e) { /* بی‌اثر */ }
+            });
+            localStorage.removeItem(ZERO_PERCENT_UNDO_KEY);
+            resetMonitorCache();
+            renderMonitor();
+            if (typeof renderMonthlyPdfList === 'function') renderMonthlyPdfList();
+            if (typeof renderHistoryMenus === 'function') renderHistoryMenus();
+            updateZeroPercentUndoMenuItem();
+            pushZeroPercentCloudSync();
+            showZeroPercentToast('↩️ صفر کردن ' + (snap.dayLabel || '') + ' بازگردانی شد');
+        }
+
         // لود اولیه تم و راه‌اندازی دیدبان
         initTheme();
         updateChartModeButtons();
         resetMonitorCache();
         renderMonitor();
         renderMonthlyPdfList();
+        updateZeroPercentUndoMenuItem();
         fetchTabdealBalanceInBg();
 
         // بازسازی کامل کارت‌ها ~۲۲۰ms روی موبایل طول می‌کشد و اگر وسط اسکرول
