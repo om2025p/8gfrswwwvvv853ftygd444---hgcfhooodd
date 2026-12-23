@@ -3465,8 +3465,10 @@
       }
       return 1;
     }
+    let lbPlayerHits = 0;
     function damagePlayer(amount, pierce = false) {
       if (playerDead || invuln > 0) return;
+      lbPlayerHits++;
       let mul = pierce ? 1 : coverFactor();
       if (playerSide === "atk" && !pierce) mul = Math.min(mul, 0.45);
       if (battleMode && !pierce) mul = Math.min(mul, lbPlayerCover());
@@ -5870,10 +5872,11 @@
       return t < 0.15 || t > maxT ? -1 : t;
     }
     // اولین بدنی که در مسیر گلوله است: سر/تنه/پا (خمیده = کوتاه‌تر)
-    function lbUnitOnRay(from, dir, maxT, shooter) {
+    function lbUnitOnRay(from, dir, maxT, shooter, ignoreSide) {
       let best = null;
       for (const u of lbUnits) {
         if (u === shooter || !u.alive || u.evacuating) continue;
+        if (ignoreSide && u.side === ignoreSide) continue;
         const by = u.mesh ? u.mesh.position.y : 0;
         const shrink = 1 - 0.42 * (u.poseC || 0);
         const parts = (u.downed || u.treating)
@@ -5915,7 +5918,7 @@
       let tHit = from.distanceTo(env.point);
       let kind = env.kind, point = env.point, victim = null, part = null, playerHit = false;
       const soft = lbSoftOnRay(from, dir, Math.min(tHit, W.range));
-      const body = lbUnitOnRay(from, dir, Math.min(tHit, W.range), shooter);
+      const body = lbUnitOnRay(from, dir, Math.min(tHit, W.range), shooter, aimPlayer ? side : null);
       if (soft && (!body || soft.t < body.t)) {
         const o = soft.soft;
         tHit = soft.t;
@@ -6271,10 +6274,16 @@
         }
         case "hide": {
           if (s.side === "enemy" && s.target === "player" && lbRedAlert()) {
-            s.state = "move";
-            s.outPos = { x: playerPos.x + lbRand(-1.6, 1.6), z: playerPos.z + lbRand(-1.6, 1.6) };
-            s.outT = 0;
-            break;
+            // فقط تا محدودهٔ درگیری بدو (۸–۱۰ متر)، بعد بایست و شلیک کن
+            if (s.pos.distanceTo(playerPos) > 11) {
+              const ang = Math.random() * Math.PI * 2;
+              const rad = 7.5 + Math.random() * 3;
+              s.state = "move";
+              s.outPos = { x: playerPos.x + Math.cos(ang) * rad, z: playerPos.z + Math.sin(ang) * rad };
+              s.outT = 0;
+              break;
+            }
+            s.stateT = Math.min(s.stateT, 0.3);
           }
           s.peek = Math.max(0, s.peek - dt * (3.4 + s.p.reaction * 4));
           lbPoseCrouch(s, s.peek);
@@ -7798,7 +7807,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-23.6", tag: "v3.3" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-23.7", tag: "v3.4" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
