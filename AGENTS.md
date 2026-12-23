@@ -3573,3 +3573,15 @@ PUT  /repos/{repo}/contents/{path}                → base64 از FileReader
 - **آرپی‌جی**: `fireRPG` با حداقل برد مسلح‌شدن (۲۲)، پس‌زدگی، مهمات و بارگذاری ۱۰–۱۴s.
 - **گرد میدان**: `spawnDust/dustFactor/updateDust` دقت تانک، آرپی‌جی و تیراندازی پیاده را کم می‌کند.
 - **نبرد پایگاه**: `LB_WEAPONS` (تفنگ/مسلسل/نارنجک)، `lbArcs` (نارنجک و خمپارهٔ ۶۰mm با قوس واقعی)، پوشش یک‌طرفه (`lbCoverFacing`)، گیر مسلسل، بارگذاری بر اساس سلاح.
+
+### بازسازی سرباز و میدان (نسخهٔ ۲)
+- **مش مفصل‌دار**: `createSoldierMesh` با ژیپ/زانو و شانه/آرنج (`userData = {legs, knees, arms, elbows, head, torso, rifle}`). حالت‌های قدیمی که فقط `legs[i].rotation.x` را می‌چرخانند همچنان کار می‌کنند.
+- **ژست‌ها**: `lbPoseCrouch(s, up)` زانو را خم می‌کند و پا را روی زمین نگه می‌دارد: `mesh.y = 0.04 - 0.86*(1-cos θ)`؛ زانو `-2θ`. هرگز `position.y = -0.62` نگذارید (باگ «شناور زیر زمین»).
+- **جسم‌دار بودن**: `lbSoldierBlocked(x,z)` در حرکت بازیکن چک می‌شود (شعاع ۰.۶۲، مجروح‌ها مانع نیستند).
+- **دویدن**: `Shift` یا جوی‌استیک کامل (`mag>0.93`)، `lbStamina` (۰..۱) با نوار `lb-stamina`، سرعت ۴.۶ → ۸.۰۵. `WASD/جهت‌ها` هم حرکت می‌دهند (`lbKeys`).
+- **حباب فکری**: `lbSay(s, text)` + `LB_LINES` (contact/hit/suppress/kill/downed/allyDown/lowAmmo/reload/grenade/mortar/cmd*/victory/defeat/idle)؛ حداکثر ۳ حباب هم‌زمان، `s.talkT` برای فاصلهٔ گفتار، `lbUpdateBubbles` ارتفاع ۳.۲ بالای سر.
+- **فرمانده**: در `lbCommanderStep` پشت خط گشت می‌زند، شعاع ۱۴ متر «روحیه» می‌دهد (`s.cmdBoost = 1.14` → دقت بیشتر و سرکوب سریع‌تر فروکش می‌کند)، `lbFocus[side]` ضعیف‌ترین دشمن را نشانه می‌کند و `lbPickTarget` آن را ترجیح می‌دهد، دستورش را با حباب اعلام می‌کند.
+- **گلولهٔ دیدنی**: `lbTracerGeo` ۰.۱×۰.۱ با متریال additive، عمر `0.24 + dist/900` و فلش دهانهٔ شلیک (`spawnParticle` روشن) در `lbSpawnTracer`.
+- **سیو نسخه ۲**: `collectSave` حالا `battle` را هم می‌فرستد (`lbCollectBattle`/`lbApplyBattle` داخل IIFE و `window.__lb.collect/apply`). `applySave` نسخه ۱ و ۲ را می‌پذیرد؛ وضعیت هر سه حالت ذخیره می‌شود. `collectSave` پیش از `requestAnimationFrame` صدا زده می‌شود، پس `window.__lb` آماده است.
+- **تست**: هوک‌های `window.__lbDbg` (units/commanders/say/soldierBlocked/sprint/stamina/tracers/bubbles/focus/collect/apply) و `window.__dbg` (saveGame/applySave) در کپی تست؛ بررسی پا با `geometry.boundingBox.applyMatrix4(o.matrixWorld)`.
+
