@@ -9,6 +9,21 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="icon" href="favicon.ico" />
   <style>
+    #lb-spec { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: none;
+      flex-direction: column; align-items: center; gap: 4px; z-index: 60;
+      font-family: inherit; direction: rtl; pointer-events: none; }
+    body.lb-spec #lb-spec { display: flex; }
+    #lb-spec .spec-row { display: flex; gap: 12px; align-items: center; font-size: 13px;
+      background: rgba(12,18,24,0.78); border: 1px solid rgba(120,190,230,0.35); border-radius: 10px;
+      padding: 6px 12px; backdrop-filter: blur(4px); white-space: nowrap; }
+    #lb-spec .spec-row b { font-size: 14px; }
+    #lb-spec .spec-hint { font-size: 11px; color: #b9cbd8; background: rgba(12,18,24,0.6);
+      border-radius: 8px; padding: 3px 9px; }
+    #lb-spec #spec-exit { pointer-events: auto; cursor: pointer; background: #17303f; color: #cfe9f5;
+      border: 1px solid rgba(120,190,230,0.45); border-radius: 6px; padding: 1px 8px; font-size: 12px; }
+    body.lb-spec #crosshair, body.lb-spec #fire-btn, body.lb-spec #rc-hud,
+    body.lb-spec #joystick-zone, body.lb-spec #lb-settings, body.lb-spec #lb-result,
+    body.lb-spec #lb-base-panel { display: none !important; }
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
     html, body { width: 100%; height: 100%; overflow: hidden; background: #0b1116; font-family: Tahoma, system-ui, sans-serif; color: #e8f0f5; touch-action: none; }
     canvas { display: block; width: 100%; height: 100%; }
@@ -473,6 +488,19 @@
   <div id="lb-base-panel">
     <div class="lb-base-head"><b>🏥 پایگاه پزشکی</b><button id="lb-base-close" class="rc-mini" title="بازگشت">✕</button></div>
     <div id="lb-base-body"></div>
+  </div>
+
+  <div id="lb-spec">
+    <div class="spec-row">
+      <span style="color:#9ee6a0;">ما <b id="spec-a">0</b></span>
+      <span style="color:#ff8f8f;">دشمن <b id="spec-e">0</b></span>
+      <span style="color:#ffb066;">زخمی <b id="spec-w">0</b></span>
+      <span style="color:#ff7b7b;">کشته <b id="spec-d">0</b></span>
+      <span style="color:#ff9f43;">پیشروی <b id="spec-adv">0%</b></span>
+      <span style="color:#e8f0f5;">⏱ <b id="spec-t">0:00</b></span>
+      <button id="spec-exit" title="بازگشت به سه‌بعدی">V</button>
+    </div>
+    <div class="spec-hint">درگ یا WASD = جابه‌جایی · چرخ ماوس = زوم · V = بازگشت به سه‌بعدی</div>
   </div>
 
   <div id="crosshair"></div>
@@ -3468,6 +3496,7 @@
     let lbPlayerHits = 0;
     function damagePlayer(amount, pierce = false) {
       if (playerDead || invuln > 0) return;
+      if (lbSpectate) return;
       lbPlayerHits++;
       let mul = pierce ? 1 : coverFactor();
       if (playerSide === "atk" && !pierce) mul = Math.min(mul, 0.45);
@@ -3806,6 +3835,7 @@
       else if (k === "h") btnToggle.click();
       else if (k === "n") setNight(!nightMode);
       else if (k === "f2") { e.preventDefault(); setSide(playerSide === "def" ? "atk" : "def"); }
+      else if (k === "v") lbSetSpectate(!lbSpectate);
       else if (k === " " || k === "enter") { e.preventDefault(); playerFire(); }
     });
     elFireBtn.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); playerFire(); });
@@ -3876,8 +3906,8 @@
       right.set(Math.cos(camYaw), 0, -Math.sin(camYaw));
       if (!playerDead) {
         if (battleMode) {
-          let inX = joyX, inY = joyY;
-          const kx = lbKeys.r - lbKeys.l, ky = lbKeys.b - lbKeys.f;
+          let inX = lbSpectate ? 0 : joyX, inY = lbSpectate ? 0 : joyY;
+          const kx = lbSpectate ? 0 : lbKeys.r - lbKeys.l, ky = lbSpectate ? 0 : lbKeys.b - lbKeys.f;
           if (kx || ky) { inX = kx; inY = ky; }
           const mag = Math.min(1, Math.hypot(inX, inY));
           const wantSprint = (lbSprintKey || (mag > 0.93 && !kx && !ky)) && mag > 0.18 && lbStamina > 0.05;
@@ -4635,7 +4665,18 @@
 
       if (battleMode) lbUpdate(dt);
 
-      renderer.render(scene, camera);
+      if (lbSpectate) {
+        const pan = lbSpec.h * 1.5 * Math.min(0.05, dt);
+        if (lbSpecKeys.has("w") || lbSpecKeys.has("arrowup")) lbSpec.z -= pan;
+        if (lbSpecKeys.has("s") || lbSpecKeys.has("arrowdown")) lbSpec.z += pan;
+        if (lbSpecKeys.has("a") || lbSpecKeys.has("arrowleft")) lbSpec.x -= pan;
+        if (lbSpecKeys.has("d") || lbSpecKeys.has("arrowright")) lbSpec.x += pan;
+        lbSpecCamera();
+        lbSyncTokens();
+        lbSpecHud();
+      }
+
+      renderer.render(scene, lbSpectate && lbCam2D ? lbCam2D : camera);
     }
 
     window.addEventListener("resize", () => {
@@ -4681,7 +4722,7 @@
     function lbEnemyLineZ() { return LB_CENTER_Z + lbSideSign("enemy") * LB_LINE_Z; }
     function lbEnemyBaseZ() { return LB_CENTER_Z + lbSideSign("enemy") * (LB_LINE_Z + LB_MED_BEHIND); }
     function lbRedAlert() {
-      if (playerDead) return false;
+      if (playerDead || lbSpectate) return false;
       if ((playerPos.z - lbEnemyLineZ()) * lbSideSign("enemy") > 0) return true;
       return Math.hypot(playerPos.x, playerPos.z - lbEnemyBaseZ()) < 26;
     }
@@ -6122,7 +6163,7 @@
         const score = (0.35 + lbExposure(o)) * 60 / (d + 12) + focusBonus + (o === s.target ? 0.25 : 0);
         if (score > bestScore) { bestScore = score; best = o; }
       }
-      if (!best && !playerDead && s.side === "enemy" && s.pos.distanceTo(playerPos) < 80) best = "player";
+      if (!best && !playerDead && !lbSpectate && s.side === "enemy" && s.pos.distanceTo(playerPos) < 80) best = "player";
       if (best && best !== s.target && s.talkT <= 0 && Math.random() < 0.22) lbSay(s, lbLine("contact"));
       return best;
     }
@@ -7782,6 +7823,168 @@
       });
     })();
 
+    // ==================== نمای دو‌بعدی تماشاگر (کلید V) ====================
+    let lbSpectate = false;
+    let lbCam2D = null, lbTokenRoot = null;
+    const lbTokens = new Map();
+    const lbSpec = { x: 0, z: LB_CENTER_Z, h: 32, dragging: false, lx: 0, ly: 0 };
+    const lbSpecKeys = new Set();
+    let lbSpecEls = null;
+    const LB_TOK_DISC = new THREE.CircleGeometry(1.5, 22);
+    const LB_TOK_ARROW = new THREE.CircleGeometry(0.62, 3);
+    const LB_TOK_BAR = new THREE.PlaneGeometry(2.1, 0.26);
+    const LB_TOK_SQUARE = new THREE.PlaneGeometry(1.6, 1.6);
+
+    function lbTokenFor(key, kind, side) {
+      const cached = lbTokens.get(key);
+      if (cached) return cached;
+      let col = side === "ally" ? 0x9ee6a0 : 0xff8f8f;
+      if (kind === "medic") col = 0x7fd4ff;
+      else if (kind === "crew") col = 0xffd166;
+      else if (kind === "mortar") col = 0xbfc7cc;
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(kind === "mortar" ? LB_TOK_SQUARE : LB_TOK_DISC,
+        new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.9, depthWrite: false }));
+      body.rotation.x = -Math.PI / 2;
+      g.add(body);
+      let arrow = null;
+      if (kind === "unit") {
+        arrow = new THREE.Mesh(LB_TOK_ARROW,
+          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }));
+        arrow.rotation.x = -Math.PI / 2;
+        arrow.position.set(0, 0.02, 1.75);
+        g.add(arrow);
+      }
+      const bar = new THREE.Mesh(LB_TOK_BAR,
+        new THREE.MeshBasicMaterial({ color: 0x7dff9b, transparent: true, opacity: 0.95, depthWrite: false }));
+      bar.rotation.x = -Math.PI / 2;
+      bar.position.set(0, 0.03, -1.95);
+      g.add(bar);
+      g.scale.setScalar(kind === "unit" ? 1 : kind === "mortar" ? 1.2 : 0.7);
+      g.userData = { body, arrow, bar };
+      if (!lbTokenRoot) { lbTokenRoot = new THREE.Group(); scene.add(lbTokenRoot); }
+      lbTokenRoot.add(g);
+      lbTokens.set(key, g);
+      return g;
+    }
+
+    function lbSyncTokens() {
+      const used = new Set();
+      const place = (key, kind, side, x, z, yaw, cond, down, alive) => {
+        const t = lbTokenFor(key, kind, side);
+        used.add(key);
+        t.visible = true;
+        t.position.set(x, 0.06, z);
+        t.rotation.y = yaw;
+        const st = t.userData;
+        st.bar.rotation.z = -yaw;
+        st.bar.scale.x = Math.max(0.06, cond);
+        st.bar.material.color.setHex(cond > 0.55 ? 0x7dff9b : cond > 0.28 ? 0xffd166 : 0xff6b6b);
+        st.body.material.opacity = alive ? (down ? 0.42 : 0.92) : 0.16;
+        if (st.arrow) st.arrow.visible = alive && !down;
+      };
+      for (const u of lbUnits) {
+        u.mesh.visible = false;
+        const cond = u.alive ? (u.downed ? 0.22 : Math.max(0.05, lbCondition(u))) : 0;
+        place(u, "unit", u.side, u.pos.x, u.pos.z, u.mesh.rotation.y, cond, u.downed, u.alive);
+      }
+      for (const o of lbSoft) {
+        o.mesh.visible = false;
+        o.mesh.getWorldPosition(o.pos);
+        place(o, o.kind, o.side, o.pos.x, o.pos.z, 0, o.alive ? o.hp / o.max : 0, !o.alive, o.alive);
+      }
+      for (const side of ["ally", "enemy"]) {
+        const tm = lbMortars[side];
+        if (tm && tm.group) place(tm, "mortar", side, tm.group.position.x, tm.group.position.z, 0, tm.state === "disabled" ? 0.1 : 1, false, true);
+      }
+      for (const [k, t] of lbTokens) if (!used.has(k)) t.visible = false;
+    }
+
+    function lbSpecCamera() {
+      if (!lbCam2D) lbCam2D = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 400);
+      const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+      lbCam2D.top = lbSpec.h;
+      lbCam2D.bottom = -lbSpec.h;
+      lbCam2D.left = -lbSpec.h * aspect;
+      lbCam2D.right = lbSpec.h * aspect;
+      lbCam2D.position.set(lbSpec.x, 90, lbSpec.z);
+      lbCam2D.up.set(0, 0, -1);
+      lbCam2D.lookAt(lbSpec.x, 0, lbSpec.z);
+      lbCam2D.updateProjectionMatrix();
+    }
+
+    function lbSetSpectate(on) {
+      if (on === lbSpectate) return;
+      lbSpectate = on;
+      document.body.classList.toggle("lb-spec", on);
+      if (on) {
+        if (!lbTokenRoot) { lbTokenRoot = new THREE.Group(); scene.add(lbTokenRoot); }
+        lbTokenRoot.visible = true;
+        lbSpec.x = playerPos.x;
+        lbSpec.z = LB_CENTER_Z;
+        lbSpec.h = 32;
+        lbSpec.dragging = false;
+        lbSpecCamera();
+        showToast("👁 نمای تماشاگر — درگ یا WASD جابه‌جایی، چرخ ماوس زوم، V بازگشت");
+      } else {
+        if (lbTokenRoot) lbTokenRoot.visible = false;
+        for (const u of lbUnits) u.mesh.visible = true;
+        for (const o of lbSoft) o.mesh.visible = true;
+        showToast("🎯 برگشتی به سه‌بعدی");
+      }
+    }
+
+    function lbSpecHud() {
+      if (!lbSpecEls) {
+        lbSpecEls = {
+          a: document.getElementById("spec-a"), e: document.getElementById("spec-e"),
+          w: document.getElementById("spec-w"), d: document.getElementById("spec-d"),
+          adv: document.getElementById("spec-adv"), t: document.getElementById("spec-t")
+        };
+      }
+      if (!lbSpecEls.a) return;
+      let a = 0, e = 0, w = 0, d = 0;
+      for (const u of lbUnits) {
+        if (!u.alive) { d++; continue; }
+        if (u.downed) w++;
+        else if (u.side === "ally") a++; else e++;
+      }
+      lbSpecEls.a.textContent = String(a);
+      lbSpecEls.e.textContent = String(e);
+      lbSpecEls.w.textContent = String(w);
+      lbSpecEls.d.textContent = String(d);
+      lbSpecEls.adv.textContent = Math.round((lbAdvance || 0) * 100) + "%";
+      lbSpecEls.t.textContent = Math.floor(lbTime / 60) + ":" + String(Math.floor(lbTime % 60)).padStart(2, "0");
+    }
+
+    renderer.domElement.addEventListener("pointerdown", (e) => {
+      if (!lbSpectate) return;
+      lbSpec.dragging = true;
+      lbSpec.lx = e.clientX;
+      lbSpec.ly = e.clientY;
+      if (renderer.domElement.setPointerCapture) renderer.domElement.setPointerCapture(e.pointerId);
+    });
+    renderer.domElement.addEventListener("pointermove", (e) => {
+      if (!lbSpectate || !lbSpec.dragging) return;
+      const k = (lbSpec.h * 2) / Math.max(1, window.innerHeight);
+      lbSpec.x -= (e.clientX - lbSpec.lx) * k;
+      lbSpec.z -= (e.clientY - lbSpec.ly) * k;
+      lbSpec.lx = e.clientX;
+      lbSpec.ly = e.clientY;
+      lbSpecCamera();
+    });
+    window.addEventListener("pointerup", () => { lbSpec.dragging = false; });
+    window.addEventListener("wheel", (e) => {
+      if (!lbSpectate) return;
+      e.preventDefault();
+      lbSpec.h = THREE.MathUtils.clamp(lbSpec.h * (1 + Math.sign(e.deltaY) * 0.12), 10, 80);
+      lbSpecCamera();
+    }, { passive: false });
+    window.addEventListener("keydown", (e) => { if (lbSpectate) lbSpecKeys.add(e.key.toLowerCase()); });
+    window.addEventListener("keyup", (e) => lbSpecKeys.delete(e.key.toLowerCase()));
+    const lbSpecExit = document.getElementById("spec-exit");
+    if (lbSpecExit) lbSpecExit.addEventListener("click", () => lbSetSpectate(false));
+
     window.__lb = {
       stats: lbStats,
       settings: () => Object.assign({}, lbSettings),
@@ -7807,7 +8010,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-23.7", tag: "v3.4" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-23.8", tag: "v3.5" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
