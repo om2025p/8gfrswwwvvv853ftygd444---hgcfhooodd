@@ -3557,3 +3557,13 @@ PUT  /repos/{repo}/contents/{path}                → base64 از FileReader
 
 ### اتصال
 `sw.js` → `'./monthly-bubbles.js'` در `ASSETS` + `CACHE_NAME = emarat-portal-v160` · آینهٔ اندروید (`gold4`, `gold5`, `monthly-bubbles.js`) همگام شد.
+
+## 🎮 padafand — سندباکس پدافند هوایی (`padafand/index.html`)
+
+- تک‌فایل Three.js؛ حالت‌ها با `?mode=air|tank|battle`؛ انتشار روی GitHub Pages.
+- درجه (۱..۵۰) فقط با تلاش در نبرد: `addXP` → `rankOfXP`؛ هیچ ارث‌بری درجه در ادیتور نیست.
+- ارتقا = «تعمیر میدانی»: `startFieldRepair` (۲.۴ ثانیه، ۵۰٪ جان، بدون شلیک در این مدت، فقط هم‌جبهه‌ها) و `tickFieldRepairs` در `animate`.
+- جبهه: `playerSide` ("def"/"atk") + `setSide` (دکمه HUD و `F2`)؛ `isAlly` و HUD درجه را جابه‌جا می‌کند. پدافند فقط در جبههٔ مهاجم به بازیکن شلیک می‌کند (نشانه‌روی زمینی کند/کم‌برد؛ موشک‌انداز و رادار هدف زمینی نمی‌گیرند).
+- لاشه‌ها (`wrecks`) دائمی‌اند: `flattenWreck` با اصابت راکت/گلوله/موشک (و `flattenWrecksNear` برای موشک سنگین) آن‌ها را «یک‌سان با خاک» می‌کند؛ در آرامش (`combatThreatActive` نادرست، ۲۰ ثانیه) هر ۸ ثانیه یک لاشه برای تمرین منفجر می‌شود.
+- سیو اختیاری: کلید `padafand_save_on` + `padafand_save_v1` در localStorage؛ پیش‌فرض خاموش، autosave هر ۳۰ ثانیه، `applySave/collectSave` فقط در حالت هم‌نام، در `battle` غیرفعال.
+- تست: Puppeteer + `page.evaluateOnNewDocument` برای جایگزینی `requestAnimationFrame` با `__step(n)` — بدون آن، تست‌ها با vsync واقعی فوق‌کند و timeout می‌دهند. `protocolTimeout` را بالا ببر.

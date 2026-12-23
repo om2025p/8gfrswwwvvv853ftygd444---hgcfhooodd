@@ -418,7 +418,9 @@
       </div>
       <div class="rc-btns">
         <button id="rc-night" class="rc-btn" style="grid-column: span 2;">🌙 تم شب: خاموش</button>
-        <button id="rc-side" class="rc-btn" style="grid-column: span 2;">🔄 جبهه: پدافند (ف۲)</button>
+        <button id="rc-side" class="rc-btn" style="grid-column: span 2;">🔄 جبهه: پدافند (F2)</button>
+        <button id="rc-save" class="rc-btn" style="grid-column: span 2;">💾 سیو بازی: خاموش</button>
+        <button id="rc-load" class="rc-btn" style="grid-column: span 2; display:none;">♻️ بازگردانی سیو</button>
         <button id="rc-goto" class="rc-btn">📍 موشک‌انداز</button>
         <button id="rc-taxi" class="rc-btn">🚕 تاکسی</button>
         <button id="rc-editor" class="rc-btn" style="grid-column: span 2;">🛠️ ادیتور نقشه: خاموش</button>
@@ -906,13 +908,66 @@
     }
 
     const wrecks = [];
+    // لاشه با اصابت موشک/گلوله «یک‌سان با خاک» می‌شود: فرومی‌رود، گرد بلند می‌شود و دهانه می‌ماند
+    function flattenWreck(w) {
+      const idx = wrecks.indexOf(w);
+      if (idx === -1) return;
+      wrecks.splice(idx, 1);
+      scene.remove(w.mesh);
+      spawnExplosion(w.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 1.15);
+      createCrater(w.pos.x, w.pos.z, 4.0, 1.1);
+      for (let i = 0; i < 7; i++) {
+        spawnParticle(
+          w.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2.6, 0.5, (Math.random() - 0.5) * 2.6)),
+          new THREE.Vector3((Math.random() - 0.5) * 5, 3 + Math.random() * 4, (Math.random() - 0.5) * 5),
+          0x6b6152, 1.3, 2.8, 3.4, 0.6
+        );
+      }
+      playNoise(0.55, 300, 90, Math.max(0.05, 0.45 - camera.position.distanceTo(w.pos) / 320));
+    }
+
+    function wreckNear(pos, r) {
+      for (const w of wrecks) {
+        if (Math.hypot(w.pos.x - pos.x, w.pos.z - pos.z) < r && Math.abs(pos.y - w.pos.y) < 7) return w;
+      }
+      return null;
+    }
+    function flattenWrecksNear(pos, r) {
+      let n = 0;
+      for (let i = wrecks.length - 1; i >= 0; i--) {
+        const w = wrecks[i];
+        if (Math.hypot(w.pos.x - pos.x, w.pos.z - pos.z) < r) { flattenWreck(w); n++; }
+      }
+      return n;
+    }
+
+    // وقتی حمله‌ای در جریان نیست، لاشه‌ها هدف تمرین نشانه‌گیری می‌شوند
+    let calmT = 0, practiceT = 0;
+    function combatThreatActive() {
+      if (playerSide === "def" && jets.some((j) => !j.dying)) return true;
+      if (groundPhase) return true;
+      if (tanks.some((t) => t.assault && !t.dead)) return true;
+      if (playerSide === "atk" && units.length > 0) return true;
+      return false;
+    }
+    function updateWreckPractice(dt) {
+      if (combatThreatActive()) { calmT = 0; practiceT = 0; return; }
+      calmT += dt;
+      if (calmT < 20 || wrecks.length === 0) return;
+      practiceT += dt;
+      if (practiceT < 8) return;
+      practiceT = 0;
+      flattenWreck(wrecks[Math.floor(Math.random() * wrecks.length)]);
+      showToast("🎯 تمرین نشانه‌گیری — یک لاشه با خاک یک‌سان شد");
+    }
+
     function makeWreck(jet, x, z) {
       const y = getTerrainHeight(x, z);
       if (jet.hpBar) jet.hpBar.visible = false;
       if (jet.mesh.userData.ab) jet.mesh.userData.ab.visible = false;
       jet.mesh.position.set(x, y + 1.2, z);
       jet.mesh.rotation.set((Math.random() - 0.5) * 1.0, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 1.1);
-      wrecks.push({ mesh: jet.mesh, pos: new THREE.Vector3(x, y, z), life: 9, smoke: 0 });
+      wrecks.push({ mesh: jet.mesh, pos: new THREE.Vector3(x, y, z), life: 1e9, smoke: 0, hot: 12, kind: jet.kind || "jet" });
     }
 
     // ---------- درجه و تجربهٔ رزمی (۱ تا ۵۰) ----------
@@ -1943,7 +1998,7 @@
       spawnExplosion(p.clone().add(new THREE.Vector3(0, 1.5, 0)), 1.8);
       createCrater(p.x, p.z, 5, 1.4);
       createCracks(p.x, p.z, 1.1);
-      makeWreck({ mesh: t.mesh, hpBar: t.hpBar, pos: t.pos }, p.x, p.z);
+      makeWreck({ mesh: t.mesh, hpBar: t.hpBar, pos: t.pos, kind: t.kind === "apc" ? "apc" : "tank" }, p.x, p.z);
       const idx = tanks.indexOf(t);
       if (idx !== -1) tanks.splice(idx, 1);
       groundKills++;
@@ -3108,6 +3163,7 @@
 
     function heavyImpact(point) {
       point.y = getTerrainHeight(point.x, point.z);
+      flattenWrecksNear(point, 18);
       createCrater(point.x, point.z, 26, 6.5);
       spawnExplosion(point, 3.4);
       playNoise(1.8, 340, 38, 0.5);
@@ -3536,6 +3592,7 @@
       if (menuOpen) dt = 0;
       lastT = now;
       if (dt > 0) tickFieldRepairs(dt);
+      if (saveOn && dt > 0) { saveT += dt; if (saveT >= 30) { saveT = 0; saveGame(true); } }
 
       if (invuln > 0) invuln = Math.max(0, invuln - dt);
       hurt = Math.max(0, hurt - dt * 1.5);
@@ -3888,6 +3945,7 @@
         } else if (!playerDead && sh.pos.distanceTo(playerPos) < 3) {
           damagePlayer(sh.dmg); addXP(sh.owner, 3); hit = true;
         }
+        if (!hit) { const w = wreckNear(sh.pos, 5.5); if (w) { flattenWreck(w); hit = true; } }
         const groundY = getTerrainHeight(sh.pos.x, sh.pos.z);
         if (hit || sh.age > 4 || sh.pos.y <= groundY) {
           spawnExplosion(sh.pos.clone(), 2.0);
@@ -3962,6 +4020,7 @@
             spawnExplosion(pr.pos.clone(), 1.6); hit = true;
           }
         }
+        if (!hit) { const w = wreckNear(pr.pos, 6.5); if (w) { flattenWreck(w); hit = true; } }
         const prGround = getTerrainHeight(pr.pos.x, pr.pos.z);
         if (hit || pr.age > 4 || pr.pos.y <= prGround) {
           if (!hit && pr.pos.y <= prGround) { createCrater(pr.pos.x, pr.pos.z, 3.4, 1.0); spawnExplosion(pr.pos.clone(), 0.9); }
@@ -4103,6 +4162,7 @@
           spawnExplosion(r.pos.clone(), 1.3);
           hit = true;
         }
+        if (!hit) { const w = wreckNear(r.pos, 5); if (w) { flattenWreck(w); hit = true; } }
         if (hit || r.age > 7 || r.pos.y <= getTerrainHeight(r.pos.x, r.pos.z)) {
           if (!hit && r.pos.y <= getTerrainHeight(r.pos.x, r.pos.z)) {
             createCrater(r.pos.x, r.pos.z, 3.2, 1.0);
@@ -4205,6 +4265,7 @@
             hit = true;
           }
         }
+        if (!hit) { const w = wreckNear(b.pos, 4); if (w) { flattenWreck(w); hit = true; } }
         if (hit || b.age > (b.maxLife || 3.5) || b.pos.y <= getTerrainHeight(b.pos.x, b.pos.z)) {
           if (!hit && !b.friendly && b.pos.y <= getTerrainHeight(b.pos.x, b.pos.z)) {
             createCrater(b.pos.x, b.pos.z, 2.5, 0.8);
@@ -4243,21 +4304,26 @@
       }
       elWarn.classList.toggle("show", heavyMissiles.length > 0);
 
-      // Burning wrecks: smoke keeps rising for a few seconds
+      // لاشه‌ها می‌مانند تا موشک روی همان نقطه بخورد (یا در آرامش برای تمرین منفجر شوند)
       for (let i = wrecks.length - 1; i >= 0; i--) {
         const w = wrecks[i];
-        w.life -= dt;
+        w.hot -= dt;
         w.smoke -= dt;
-        if (w.life > 2 && w.smoke <= 0) {
-          w.smoke = 0.085;
+        if (w.smoke <= 0) {
           const p = w.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2.4, 0.9 + Math.random() * 0.8, (Math.random() - 0.5) * 2.4));
-          spawnParticle(p, new THREE.Vector3((Math.random() - 0.5) * 2.2, 7 + Math.random() * 6, (Math.random() - 0.5) * 2.2), 0x2a2a2a, 1.2, 3.0, 3.6, 0.5);
-          if (Math.random() < 0.4) {
-            spawnParticle(p, new THREE.Vector3((Math.random() - 0.5) * 1.8, 5 + Math.random() * 4, (Math.random() - 0.5) * 1.8), 0xff8a3d, 0.75, 0.6, 2.4, 0.85);
+          if (w.hot > 0) {
+            w.smoke = 0.085;
+            spawnParticle(p, new THREE.Vector3((Math.random() - 0.5) * 2.2, 7 + Math.random() * 6, (Math.random() - 0.5) * 2.2), 0x2a2a2a, 1.2, 3.0, 3.6, 0.5);
+            if (Math.random() < 0.4) {
+              spawnParticle(p, new THREE.Vector3((Math.random() - 0.5) * 1.8, 5 + Math.random() * 4, (Math.random() - 0.5) * 1.8), 0xff8a3d, 0.75, 0.6, 2.4, 0.85);
+            }
+          } else {
+            w.smoke = 1.6;
+            spawnParticle(p, new THREE.Vector3((Math.random() - 0.5) * 1.4, 4 + Math.random() * 3, (Math.random() - 0.5) * 1.4), 0x3a3f42, 1.0, 2.6, 3.2, 0.3);
           }
         }
-        if (w.life <= 0) { scene.remove(w.mesh); wrecks.splice(i, 1); }
       }
+      updateWreckPractice(dt);
 
       // Update Taxis
       for (let i = 0; i < taxis.length; i++) {
@@ -6300,6 +6366,189 @@
     } else {
       menuOpen = true;
       menuEl.classList.add("show");
+    }
+
+    // ---------- ذخیره و بازگردانی بازی (فقط اگر بازیکن خودش روشن کند) ----------
+    const SAVE_KEY = "padafand_save_v1";
+    const SAVE_FLAG = "padafand_save_on";
+    let saveOn = false, saveT = 0;
+    try { saveOn = localStorage.getItem(SAVE_FLAG) === "1"; } catch (e) {}
+
+    const S2 = (v) => Math.round(v * 100) / 100;
+
+    function collectSave() {
+      return {
+        v: 1,
+        mode: desertMode ? "tank" : battleMode ? "battle" : "air",
+        side: playerSide,
+        night: !!nightMode,
+        kills, threat: threatLevel,
+        base: { hp: S2(baseObj.hp), dead: !!baseObj.dead },
+        player: { x: S2(playerPos.x), z: S2(playerPos.z), hp: S2(playerHP), ammo: playerAmmo | 0 },
+        units: units.map((u) => ({ t: u.type, x: S2(u.pos.x), z: S2(u.pos.z), hp: S2(u.hp), xp: u.xp | 0 })),
+        bunkers: bunkers.map((b) => ({ x: S2(b.pos.x), z: S2(b.pos.z), hp: S2(b.hp) })),
+        lights: searchlights.map((l) => ({ x: S2(l.pos.x), z: S2(l.pos.z), dead: !!l.dead })),
+        tanks: tanks.map((t) => ({ k: t.kind || (t.iraqi ? "tank_ir" : "tank"), x: S2(t.pos.x), z: S2(t.pos.z), hp: S2(t.hp), xp: t.xp | 0 })),
+        air: jets.map((j) => ({ k: j.kind || "jet", x: S2(j.pos.x), y: S2(j.pos.y), z: S2(j.pos.z), hp: S2(j.hp), xp: j.xp | 0 })),
+        wrecks: wrecks.map((w) => ({ k: w.kind || "jet", x: S2(w.pos.x), z: S2(w.pos.z) }))
+      };
+    }
+
+    function setSavedXP(e, xp) {
+      e.xp = Math.max(0, xp | 0);
+      e.lvl = rankOfXP(e.xp);
+      if (e.applyVet) e.applyVet();
+      refreshBadge(e);
+    }
+
+    function clearWorldForLoad() {
+      for (const u of units) scene.remove(u.mesh);
+      units.length = 0;
+      for (const t of tanks) scene.remove(t.mesh);
+      tanks.length = 0;
+      for (const j of jets) scene.remove(j.mesh);
+      jets.length = 0;
+      for (const w of wrecks) scene.remove(w.mesh);
+      wrecks.length = 0;
+      for (const b of bunkers) scene.remove(b.mesh);
+      bunkers.length = 0;
+      for (const l of searchlights) { scene.remove(l.mesh); scene.remove(l.beam); }
+      searchlights.length = 0;
+      for (const b of bullets) scene.remove(b.mesh);
+      bullets.length = 0;
+      for (const r of rockets) scene.remove(r.mesh);
+      rockets.length = 0;
+      for (const sh of shells) scene.remove(sh.mesh);
+      shells.length = 0;
+      for (const m of heavyMissiles) { scene.remove(m.mesh); if (m.ring) scene.remove(m.ring); }
+      heavyMissiles.length = 0;
+      for (const sd of soldiers) scene.remove(sd.mesh);
+      soldiers.length = 0;
+    }
+
+    function wreckMeshFor(kind) {
+      if (kind === "tank" || kind === "tank_ir") return createTankMesh(true);
+      if (kind === "apc") return createAPCMesh();
+      if (kind === "drone") return createDroneMesh();
+      if (kind === "heli") return createHeliMesh();
+      return createJetMesh();
+    }
+
+    function applySave(d) {
+      if (!d || d.v !== 1) return false;
+      const mode = desertMode ? "tank" : battleMode ? "battle" : "air";
+      if (d.mode !== mode) return false;
+      clearWorldForLoad();
+      for (const u of d.units || []) {
+        const nu = addUnit(u.t, u.x, u.z);
+        nu.hp = Math.min(nu.maxHp, Math.max(0.1, u.hp));
+        setSavedXP(nu, u.xp);
+      }
+      for (const b of d.bunkers || []) {
+        addBunker(b.x, b.z);
+        const nb = bunkers[bunkers.length - 1];
+        if (nb) nb.hp = Math.min(nb.maxHp, Math.max(0.5, b.hp));
+      }
+      for (const l of d.lights || []) {
+        addSearchlight(l.x, l.z);
+        const nl = searchlights[searchlights.length - 1];
+        if (nl && l.dead) breakSearchlight(nl);
+      }
+      for (const t of d.tanks || []) {
+        if (t.k === "apc") spawnAPCAt(t.x, t.z);
+        else if (t.k === "tank") spawnTank(t.x, t.z, false);
+        else spawnEnemyTankAt(t.x, t.z);
+        const nt = tanks[tanks.length - 1];
+        if (nt) { nt.hp = Math.min(nt.maxHp, Math.max(0.5, t.hp)); setSavedXP(nt, t.xp); }
+      }
+      for (const a of d.air || []) {
+        const na = a.k === "jet" ? spawnFighterAt(a.x, a.z) : spawnAirUnit(a.k, a.x, a.z);
+        if (na) {
+          na.pos.y = a.y;
+          na.mesh.position.copy(na.pos);
+          na.hp = Math.min(na.maxHp, Math.max(0.1, a.hp));
+          setSavedXP(na, a.xp);
+        }
+      }
+      for (const w of d.wrecks || []) {
+        const mesh = wreckMeshFor(w.k);
+        const gy = getTerrainHeight(w.x, w.z);
+        mesh.position.set(w.x, gy + 1.0, w.z);
+        mesh.rotation.set((Math.random() - 0.5) * 0.9, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.9);
+        if (mesh.userData.ab) mesh.userData.ab.visible = false;
+        scene.add(mesh);
+        wrecks.push({ mesh, pos: new THREE.Vector3(w.x, gy, w.z), life: 1e9, smoke: 0, hot: 0, kind: w.k || "jet" });
+      }
+      baseObj.hp = Math.min(baseObj.maxHp, Math.max(1, d.base.hp));
+      if (d.base.dead) damageBase(baseObj.hp + 1);
+      kills = d.kills | 0;
+      threatLevel = Math.max(1, d.threat | 0);
+      playerHP = Math.min(playerMaxHP, Math.max(1, d.player.hp));
+      playerAmmo = Math.max(0, d.player.ammo | 0);
+      playerPos.set(d.player.x, getTerrainHeight(d.player.x, d.player.z) + (battleMode ? 1.62 : 2.4), d.player.z);
+      if (!!nightMode !== !!d.night) setNight(!!d.night);
+      const wantSide = d.side === "atk" ? "atk" : "def";
+      if (wantSide !== playerSide) setSide(wantSide);
+      elThreat.textContent = String(threatLevel);
+      lastBestOwn = lastBestFoe = 0;
+      return true;
+    }
+
+    function saveGame(silent) {
+      if (!saveOn || battleMode) return false;
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(collectSave()));
+        if (!silent) showToast("💾 بازی ذخیره شد");
+        return true;
+      } catch (e) {
+        if (!silent) showToast("⚠️ ذخیره نشد (فضای مرورگر)");
+        return false;
+      }
+    }
+
+    function loadSavedGame() {
+      let d = null;
+      try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || "null"); } catch (e) { return false; }
+      if (!d) return false;
+      try { return applySave(d); } catch (e) { return false; }
+    }
+
+    const btnSave = document.getElementById("rc-save");
+    const btnLoad = document.getElementById("rc-load");
+    function refreshSaveButtons() {
+      if (!btnSave) return;
+      btnSave.textContent = saveOn ? "💾 سیو بازی: روشن" : "💾 سیو بازی: خاموش";
+      btnSave.classList.toggle("active", saveOn);
+      if (btnLoad) btnLoad.style.display = saveOn ? "" : "none";
+    }
+    if (btnSave) {
+      btnSave.addEventListener("click", () => {
+        if (battleMode) { showToast("⚠️ سیو در حالت «نبرد پایگاه» پشتیبانی نمی‌شود"); return; }
+        saveOn = !saveOn;
+        try { localStorage.setItem(SAVE_FLAG, saveOn ? "1" : "0"); } catch (e) {}
+        if (saveOn) { saveGame(false); showToast("💾 سیو روشن شد — هر ۳۰ ثانیه ذخیره می‌شود"); }
+        else {
+          try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+          showToast("💾 سیو خاموش شد و دادهٔ ذخیره‌شده پاک شد");
+        }
+        refreshSaveButtons();
+      });
+    }
+    if (btnLoad) {
+      btnLoad.addEventListener("click", () => {
+        showToast(loadSavedGame() ? "♻️ بازی از سیو بازگردانی شد" : "⚠️ سیو معتبری پیدا نشد");
+      });
+    }
+    refreshSaveButtons();
+    window.addEventListener("beforeunload", () => { if (saveOn) saveGame(true); });
+    document.addEventListener("visibilitychange", () => { if (saveOn && document.hidden) saveGame(true); });
+
+    // اگر بازیکن قبلاً سیو را روشن کرده، بازی خودش ادامه پیدا می‌کند
+    if (saveOn) {
+      try {
+        const d = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
+        if (d) applySave(d);
+      } catch (e) {}
     }
 
     applyTheme();
