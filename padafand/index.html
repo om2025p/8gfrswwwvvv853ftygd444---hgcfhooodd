@@ -390,7 +390,7 @@
         <button id="ed-radar" class="rc-btn">📡 رادار رهگیری</button>
         <button id="ed-bunker" class="rc-btn">🧱 سنگر کیسه‌شنی</button>
         <button id="ed-launcherb" class="rc-btn">🚀 موشک‌انداز در سنگر</button>
-        <button id="ed-abm" class="rc-btn">🛡️ ضدِ موشک بالستیک (ممنوعه)</button>
+        <button id="ed-abm" class="rc-btn">🛡️ پایگاه ضدِ موشک (سنگر + برجک + سیم خاردار)</button>
         <button id="ed-light" class="rc-btn">🔦 نورافکن</button>
       </div>
       <div id="ed-atk" class="ed-group" style="display:none;">
@@ -1544,24 +1544,32 @@
       for (const site of abmSites) {
         site.cd -= dt;
         if (site.dish) site.dish.rotation.y += dt * 1.7;
+        if (site.pending > 0) {
+          site.pending -= dt;
+          if (site.pending <= 0 && site.pendingM && heavyMissiles.indexOf(site.pendingM) >= 0) spawnInterceptor(site, site.pendingM);
+        }
         if (site.cd > 0) continue;
         let best = null, bd = site.range;
         for (const m of heavyMissiles) {
           const d = m.pos.distanceTo(site.pos);
           if (d < bd) { bd = d; best = m; }
         }
-        if (best) { spawnInterceptor(site, best); site.cd = 3.5 + Math.random() * 2; }
+        if (best) {
+          spawnInterceptor(site, best);
+          if (site.salvo) { site.pending = 0.28; site.pendingM = best; }
+          site.cd = (site.reload || 3.5) + Math.random() * (site.salvo ? 0.5 : 2);
+        }
       }
       for (let i = interceptors.length - 1; i >= 0; i--) {
         const it = interceptors[i]; it.age += dt;
         if (heavyMissiles.indexOf(it.target) < 0) { scene.remove(it.mesh); interceptors.splice(i, 1); continue; }
-        const des = it.target.pos.clone().sub(it.pos).normalize().multiplyScalar(265);
+        const des = it.target.pos.clone().sub(it.pos).normalize().multiplyScalar(300);
         it.vel.lerp(des, Math.min(1, dt * 4.5));
         it.pos.addScaledVector(it.vel, dt);
         it.mesh.position.copy(it.pos);
         it.mesh.lookAt(it.pos.clone().add(it.vel));
         if (Math.random() < dt * 26) spawnParticle(it.pos.clone(), new THREE.Vector3(0, 0.4, 0), 0xdfe6ea, 0.5, 0.9, 2.2, 0.5);
-        if (it.pos.distanceTo(it.target.pos) < 7.5) {
+        if (it.pos.distanceTo(it.target.pos) < 9) {
           interceptHeavy(it.target);
           spawnExplosion(it.pos.clone(), 2.2);
           scene.remove(it.mesh); interceptors.splice(i, 1);
@@ -1569,6 +1577,122 @@
         }
         if (it.age > 9) { scene.remove(it.mesh); interceptors.splice(i, 1); }
       }
+    }
+
+
+    // ---------- پایگاه ضدِ موشک: سنگر سیمانی، برجک نگهبانی، حلقهٔ سیم خاردار ----------
+    const abmConcreteMat = new THREE.MeshStandardMaterial({ color: 0xa2a49d, roughness: 0.94, metalness: 0.04, side: THREE.DoubleSide });
+    const abmSteelMat = new THREE.MeshStandardMaterial({ color: 0x5f6a70, roughness: 0.6, metalness: 0.55 });
+    const abmWireMat = new THREE.MeshStandardMaterial({ color: 0x9aa1a7, roughness: 0.5, metalness: 0.7 });
+    const abmLampMat = new THREE.MeshBasicMaterial({ color: 0xffe9b0 });
+    let razorGeoCache = null;
+
+    function razorCoilGeo() {
+      if (razorGeoCache) return razorGeoCache;
+      const pts = [];
+      const len = 5.2, turns = 15;
+      for (let i = 0; i <= 150; i++) {
+        const t = i / 150, a = t * turns * Math.PI * 2;
+        pts.push(new THREE.Vector3(t * len, Math.cos(a) * 0.34, Math.sin(a) * 0.34));
+      }
+      razorGeoCache = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 220, 0.028, 4, false);
+      return razorGeoCache;
+    }
+
+    function buildABMBase(g) {
+      // پد بتنی
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(11, 11.6, 0.5, 24), abmConcreteMat);
+      pad.position.y = 0.22; pad.receiveShadow = true; g.add(pad);
+      // دیوار سیمانی دور سامانه (دهانهٔ ورودی سمت +z)
+      const wall = new THREE.Mesh(new THREE.CylinderGeometry(9.2, 9.2, 2.9, 30, 1, true, Math.PI * 0.3, Math.PI * 1.4), abmConcreteMat);
+      wall.position.y = 1.95; wall.castShadow = true; wall.receiveShadow = true; g.add(wall);
+      const lip = new THREE.Mesh(new THREE.TorusGeometry(9.2, 0.16, 5, 30, Math.PI * 1.4), abmConcreteMat);
+      lip.rotation.x = Math.PI / 2; lip.rotation.z = Math.PI * 0.3; lip.position.y = 3.4; g.add(lip);
+      // تیرهای سقف سنگر
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.35;
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.4, 1.0), abmConcreteMat);
+        beam.position.set(Math.cos(a) * 4.6, 3.62, Math.sin(a) * 4.6);
+        beam.rotation.y = -a; beam.castShadow = true; g.add(beam);
+      }
+      // برجک نگهبانی
+      const tower = new THREE.Group();
+      tower.position.set(-13, 0, -9);
+      for (const [lx, lz] of [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.28, 7.2, 0.28), abmSteelMat);
+        leg.position.set(lx, 3.6, lz); leg.castShadow = true; tower.add(leg);
+        const brace = new THREE.Mesh(new THREE.BoxGeometry(0.14, 4.2, 0.14), abmSteelMat);
+        brace.position.set(lx * 0.55, 2.4, lz * 0.55); brace.rotation.z = lx > 0 ? -0.32 : 0.32; brace.rotation.x = lz > 0 ? 0.32 : -0.32; tower.add(brace);
+      }
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.36, 3.9), abmSteelMat);
+      deck.position.y = 7.3; deck.castShadow = true; tower.add(deck);
+      for (const [px, pz, w, d] of [[0, -1.9, 3.9, 0.1], [0, 1.9, 3.9, 0.1], [-1.9, 0, 0.1, 3.9], [1.9, 0, 0.1, 3.9]]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(w, 0.85, d), abmSteelMat);
+        rail.position.set(px, 7.9, pz); tower.add(rail);
+      }
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(3.15, 1.25, 4), abmConcreteMat);
+      roof.position.y = 9.35; roof.rotation.y = Math.PI / 4; roof.castShadow = true; tower.add(roof);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), abmLampMat);
+      lamp.position.set(0, 8.65, 0); tower.add(lamp);
+      const mgNest = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 1.5, 6), abmSteelMat);
+      mgNest.rotation.x = Math.PI / 2.6; mgNest.position.set(0.9, 8.1, 1.2); tower.add(mgNest);
+      g.add(tower);
+      // حلقهٔ سیم خاردار (دو ردیف) + تیرک‌ها
+      const coil = razorCoilGeo();
+      for (const R of [16.5, 18.7]) {
+        const n = Math.round((Math.PI * 2 * R) / 5.2);
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2;
+          const segMesh = new THREE.Mesh(coil, abmWireMat);
+          segMesh.position.set(Math.cos(a) * R, R > 17 ? 1.05 : 0.62, Math.sin(a) * R);
+          segMesh.rotation.y = -a + Math.PI / 2;
+          g.add(segMesh);
+        }
+      }
+      for (let i = 0; i < 26; i++) {
+        const a = (i / 26) * Math.PI * 2;
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 1.55, 5), abmWireMat);
+        post.position.set(Math.cos(a) * 17.6, 0.78, Math.sin(a) * 17.6); g.add(post);
+      }
+      // انبار مهمات + جعبه‌ها + پرچم
+      const shed = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.6, 3.6), abmConcreteMat);
+      shed.position.set(13, 1.5, -9); shed.castShadow = true; shed.receiveShadow = true; g.add(shed);
+      const shedRoof = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.3, 4.2), abmSteelMat);
+      shedRoof.position.set(13, 2.95, -9); g.add(shedRoof);
+      for (let i = 0; i < 5; i++) {
+        const crate = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.75, 1.0), sandMat);
+        crate.position.set(10.4 + (i % 3) * 1.1, 0.85 + Math.floor(i / 3) * 0.78, -5.4 + (i % 2) * 0.6);
+        crate.rotation.y = (Math.random() - 0.5) * 0.5; crate.castShadow = true; g.add(crate);
+      }
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 8, 6), abmSteelMat);
+      pole.position.set(0, 4.2, 13.5); g.add(pole);
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.3), new THREE.MeshStandardMaterial({ color: 0x2f7a4a, roughness: 0.9, side: THREE.DoubleSide }));
+      flag.position.set(1.15, 7.0, 13.5); g.add(flag);
+      // کیسه‌های شنی گوشه‌ها
+      for (let c = 0; c < 4; c++) {
+        const ca = Math.PI / 4 + c * Math.PI / 2;
+        for (let i = 0; i < 6; i++) {
+          const a2 = ca + (i - 2.5) * 0.12;
+          const bag = new THREE.Mesh(sandGeo, sandMat);
+          bag.position.set(Math.cos(a2) * 12.4, 0.62, Math.sin(a2) * 12.4);
+          bag.rotation.y = -a2; bag.castShadow = true; g.add(bag);
+        }
+      }
+    }
+
+    function addABMBase(x, z) {
+      const g = new THREE.Group();
+      g.position.set(x, getTerrainHeight(x, z), z);
+      scene.add(g);
+      buildABMBase(g);
+      const site = addABM(x, z);
+      site.base = g;
+      site.maxHp = site.hp = 120;      // سامانهٔ مستحکم‌شده
+      site.range = 700;                 // برد رهگیری بالاتر
+      site.reload = 1.3;                // خشاب‌گذاری سریع
+      site.salvo = true;                // دو موشک رهگیر پشت سر هم
+      site.cd = 0.8;
+      return site;
     }
 
     function hurtUnit(u, dmg) {
@@ -3917,8 +4041,8 @@
           } else if (editorTool === "launcherb") {
             addLauncherBunker(pt.x, pt.z);
           } else if (editorTool === "abm") {
-            addABM(pt.x, pt.z);
-            showToast("🛡️ سامانهٔ ضدِ موشک بالستیک مستقر شد");
+            addABMBase(pt.x, pt.z);
+            showToast("🛡️ پایگاه ضدِ موشک بالستیک ساخته شد");
           } else if (editorTool === "light") {
             addSearchlight(pt.x, pt.z);
             applyTheme();
@@ -9925,6 +10049,7 @@
       place: (kind, x, z) => {
         if (kind === "launcherb") return !!addLauncherBunker(x, z);
         if (kind === "abm") return !!addABM(x, z);
+        if (kind === "abmbase") return !!addABMBase(x, z);
         if (kind === "bunker") return !!addBunker(x, z);
         if (kind === "etank") return !!spawnEnemyTankAt(x, z);
         return !!addUnit(kind, x, z);
@@ -9948,7 +10073,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-24.17", tag: "v3.28" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-24.18", tag: "v3.29" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
