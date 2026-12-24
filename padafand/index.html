@@ -6750,28 +6750,51 @@
     const lbJets = [];
     const lbBombs = [];
     let lbJetCd = 22 + Math.random() * 18;
-    const lbJetStats = { drops: 0, bursts: 0, dmg: 0 };
+    const lbJetStats = { drops: 0, bursts: 0, dmg: 0, strafes: 0 };
 
     function lbSpawnBomber() {
       const dirX = Math.random() < 0.5 ? 1 : -1;
       const mesh = createJetMesh();
       mesh.scale.setScalar(1.75);
       const side = Math.random() < 0.62 ? "enemy" : "ally";   // بیشتر روی خط دشمن
-      const z = lbLineZOf(side) + lbRand(-16, 16);
-      const y = 80 + Math.random() * 26;
-      mesh.position.set(-dirX * 420, y, z);
+      const z = lbLineZOf(side) + lbRand(-18, 18);
+      const y = 115 + Math.random() * 30;
+      const x = -dirX * 330;
+      mesh.position.set(x, y, z);
       mesh.rotation.y = dirX > 0 ? Math.PI / 2 : -Math.PI / 2;
       lbRoot.add(mesh);
-      // بمب سرعت افقی جنگنده را دارد؛ پس باید ~lead متر قبل از هدف رها شود
-      const lead = 28 * Math.sqrt((2 * (y - 1)) / 9.81);
       const j = {
-        mesh, dirX, x: -dirX * 420, y, z, speed: 92 + Math.random() * 30,
-        bombs: 2 + Math.floor(Math.random() * 3), dropCd: 0.6, t: 0, side,
-        dropFrom: -dirX * (lead + 80), dropTo: -dirX * (lead - 30)
+        mesh, side, dirX, pos: new THREE.Vector3(x, y, z), x, y, z,
+        vel: new THREE.Vector3(dirX * 92, 0, 0), speed: 92 + Math.random() * 26,
+        t: 0, bombs: 3 + Math.floor(Math.random() * 2), bombCd: 0, fireCd: 0,
+        strafe: 0, passes: 0, goal: null, bank: 0, atk: { st: "approach", t: 8 }
       };
       lbJets.push(j);
-      showToast("✈️ جنگنده در حال عبور از میدان");
+      showToast("✈️ جنگنده در حال حمله به میدان");
       return j;
+    }
+
+    function lbJetTarget(j) {
+      let best = null, bd = Infinity;
+      for (const u of lbUnits) {
+        if (!u.alive || u.downed || u.side === j.side) continue;
+        const d = j.pos.distanceTo(u.pos);
+        if (d < bd) { bd = d; best = u.pos; }
+      }
+      return best ? best.clone() : null;
+    }
+
+    function lbJetStrafe(j, goal) {
+      const aim = goal.clone();
+      aim.x += lbRand(-3.5, 3.5); aim.z += lbRand(-3.5, 3.5);
+      aim.y = getTerrainHeight(aim.x, aim.z) + lbRand(0.3, 1.8);
+      lbSpawnTracer(j.pos.clone(), aim, j.side);
+      for (const u of lbUnits) {
+        if (!u.alive || u.downed || u.side === j.side) continue;
+        if (u.pos.distanceTo(aim) < 3.6) lbHurtSoft(u, 22 + Math.random() * 12);
+      }
+      lbImpact(aim, "sand");
+      lbJetStats.strafes++;
     }
 
     function lbDropBomb(j) {
@@ -6814,18 +6837,56 @@
       for (let i = lbJets.length - 1; i >= 0; i--) {
         const j = lbJets[i];
         j.t += dt;
-        j.x += j.dirX * j.speed * dt;
-        j.mesh.position.x = j.x;
-        j.mesh.position.y = j.y + Math.sin(j.t * 1.6) * 0.8;
-        j.mesh.rotation.z = j.dirX * 0.12;
-        j.dropCd -= dt;
-        const inWindow = j.dirX > 0 ? (j.x >= j.dropFrom && j.x <= j.dropTo) : (j.x <= j.dropFrom && j.x >= j.dropTo);
-        if (j.bombs > 0 && j.dropCd <= 0 && inWindow) {
-          j.bombs--;
-          j.dropCd = 0.18 + Math.random() * 0.16;   // رگبار بمب‌ها نزدیک هم
-          lbDropBomb(j);
+        const A = j.atk;
+        A.t -= dt; j.bombCd -= dt; j.fireCd -= dt;
+        const cx = 0, cz = LB_CENTER_Z;
+        const des = new THREE.Vector3();
+        const tgt = lbJetTarget(j);
+        if (A.st === "approach") {
+          const to = new THREE.Vector3(cx - j.pos.x, 0, cz - j.pos.z);
+          const dxz = to.length() || 1;
+          des.copy(to).divideScalar(dxz).multiplyScalar(1.3);
+          des.y = THREE.MathUtils.clamp((115 - j.pos.y) * 0.02, -0.4, 0.3);
+          if (dxz < 260 || A.t <= 0) {
+            A.st = "dive"; A.t = 15;
+            j.goal = tgt || new THREE.Vector3(lbRand(-45, 45), 0, lbLineZOf(j.side) + lbRand(-12, 12));
+          }
+        } else if (A.st === "dive") {
+          if (!j.goal || (tgt && j.goal.distanceTo(tgt) > 45)) j.goal = tgt || j.goal;
+          const goal = j.goal || new THREE.Vector3(0, 0, cz);
+          const to = new THREE.Vector3(goal.x - j.pos.x, 0, goal.z - j.pos.z);
+          const dxz = to.length() || 1;
+          des.copy(to).divideScalar(dxz).multiplyScalar(1.7);
+          des.y = THREE.MathUtils.clamp((42 - j.pos.y) * 0.04, -1.0, 0.3);
+          if (j.fireCd <= 0 && dxz < 210) { j.fireCd = 0.08 + Math.random() * 0.06; lbJetStrafe(j, goal); }
+          if (j.bombs > 0 && dxz < 72 && j.bombCd <= 0) { j.bombs--; j.bombCd = 0.4; lbDropBomb(j); }
+          if (dxz < 26 || A.t <= 0) { A.st = "climb"; A.t = 6; }
+        } else if (A.st === "climb") {
+          const away = new THREE.Vector3(j.pos.x - cx, 0, j.pos.z - cz);
+          if (away.lengthSq() < 1) away.set(j.dirX, 0, 0);
+          des.copy(away.normalize()).multiplyScalar(1.2);
+          des.y = THREE.MathUtils.clamp((150 - j.pos.y) * 0.02, -0.1, 0.7);
+          if (A.t <= 0) {
+            j.passes++;
+            if (j.passes >= 2) { A.st = "leave"; A.t = 40; }
+            else { A.st = "approach"; A.t = 9; j.bombs = 2 + Math.floor(Math.random() * 2); }
+          }
+        } else {
+          des.set(j.dirX, 0, 0).multiplyScalar(1.2);
+          des.y = THREE.MathUtils.clamp((165 - j.pos.y) * 0.02, -0.2, 0.4);
         }
-        if (Math.abs(j.x) > 440) { lbRoot.remove(j.mesh); lbJets.splice(i, 1); }
+        des.normalize();
+        j.vel.lerp(des.multiplyScalar(j.speed), Math.min(1, dt * (A.st === "dive" ? 2.6 : 1.3)));
+        j.pos.addScaledVector(j.vel, dt);
+        j.pos.y = Math.max(j.pos.y, getTerrainHeight(j.pos.x, j.pos.z) + 16);
+        j.x = j.pos.x; j.y = j.pos.y; j.z = j.pos.z;
+        j.mesh.position.copy(j.pos);
+        j.mesh.position.y += Math.sin(j.t * 1.6) * 0.5;
+        j.mesh.lookAt(j.pos.clone().add(j.vel));
+        const wantBank = (A.st === "dive" ? 0.85 : 0.22) * Math.sign(j.vel.x || j.dirX);
+        j.bank = THREE.MathUtils.lerp(j.bank, wantBank, dt * 3);
+        j.mesh.rotateZ(j.bank);
+        if ((A.st === "leave" && Math.abs(j.pos.x) > 380) || j.t > 130) { lbRoot.remove(j.mesh); lbJets.splice(i, 1); }
       }
       for (let i = lbBombs.length - 1; i >= 0; i--) {
         const b = lbBombs[i];
@@ -9654,7 +9715,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-24.13", tag: "v3.24" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-24.14", tag: "v3.25" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
