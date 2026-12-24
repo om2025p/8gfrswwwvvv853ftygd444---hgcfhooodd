@@ -3854,3 +3854,19 @@ PUT  /repos/{repo}/contents/{path}                → base64 از FileReader
   - انفجار: `spawnExplosion` + ذرات + `lbImpact` + آسیب ۷۰ با شعاع ۱۳ متر + سرکوب + آسیب بازیکن.
 - **ابزار تست**: `__lbDebug.jets()` (live/bombs/cd/drops/bursts/dmg)، `__lbDebug.jetNow()`،
   `__lbDebug.jetStep(sec)` (شبیه‌سازی بدون نیاز به فریم واقعی).
+
+## 2026-12-24 (۱۲) — اندازهٔ زمین به تفکیک حالت (v3.23)
+
+- **حالت اول (`?mode=air`) = ۵٬۰۰۰ متر مربع**: `ARENA = √5000 = 70.71` (۷۰.۷۱ × ۷۰.۷۱).
+- **حالت دوم/سوم (`tank`/`battle`) = ۵ کیلومتر مربع**: `ARENA = 2236`.
+- تشخیص در بالای فایل: `URL_MODE0 = URLSearchParams.get("mode") || "air"` و `BIG_ARENA = URL_MODE0 !== "air"`.
+  چون زمین و «اتاق» در استارتاپ ساخته می‌شوند، `startMode()` اگر کلاس زمین عوض شود
+  صفحه را با `?mode=...` دوباره بارگذاری می‌کند (بدون بازسازی دستی هندسه).
+- **زمین کوچک**: دیوارهای **عمودی و ۱۶ متری** (`WALL_INSET = 0`، `CEILING_Y = 16`)،
+  بدون سقف/خرپا/چراغ (همه داخل `if (BIG_ARENA)`)، آسمان روشن (`openSky` در `applyTheme`).
+- **جمع‌وجور کردن محتوای حالت اول**: `BERM_Z = -min(52, ARENA_HALF*0.8)` (=−۲۸.۳)،
+  `assaultZ = -min(90, ARENA_HALF*0.9)`، شعاع اسپاون تانک `min(165, ARENA_HALF*0.78)`،
+  شعاع چرخش تاکسی `ARENA_HALF*(0.38 + i*0.16)`.
+- **بافت نویز**: `repeat = max(8, ARENA/30)` تا در زمین ۷۰ متری هم کاشی‌ها معقول بمانند.
+- **تأیید**: `__lbDebug.arena()` → air `{size:70.71, area:5000, bermZ:-28.3}`،
+  tank/battle `{size:2236, area:4999696}` — هر سه بدون خطا.

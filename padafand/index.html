@@ -554,10 +554,13 @@
     import * as SkeletonUtils from "./utils/SkeletonUtils.js";
 
     // ---------- World Constants ----------
-    const ARENA = 2236;   // ≈ ۵ کیلومتر مربع (۲۲۳۶² ≈ ۵٬۰۰۰٬۰۰۰ m²)
+    // حالت اول (پدافند هوایی) زمین کوچک ۵٬۰۰۰ متر مربع؛ حالت‌های دیگر ۵ کیلومتر مربع
+    const URL_MODE0 = new URLSearchParams(location.search).get("mode") || "air";
+    const BIG_ARENA = URL_MODE0 !== "air";
+    const ARENA = BIG_ARENA ? 2236 : Math.sqrt(5000);   // ۷۰.۷۱ × ۷۰.۷۱ = ۵٬۰۰۰ m²
     const ARENA_HALF = ARENA / 2;
-    const PLAY_HALF = ARENA_HALF - 10;
-    const CEILING_Y = 500;
+    const PLAY_HALF = ARENA_HALF - (BIG_ARENA ? 10 : 4);
+    const CEILING_Y = BIG_ARENA ? 500 : 16;
     const SEG = 120;
     const CELL = ARENA / SEG;
     const GRID = SEG + 1;
@@ -627,9 +630,10 @@
         return;
       }
       if (terrain.material.map !== groundTex) { terrain.material.map = groundTex; terrain.material.needsUpdate = true; }
-      scene.background.setHex(n ? NIGHT_BG : DAY_BG);
-      scene.fog.color.setHex(n ? NIGHT_FOG : DAY_FOG);
-      scene.fog.density = n ? 0.0024 : 0.0011;
+      const openSky = !BIG_ARENA;   // زمین کوچک سقف ندارد → آسمان روشن
+      scene.background.setHex(n ? NIGHT_BG : openSky ? 0x9dc2e0 : DAY_BG);
+      scene.fog.color.setHex(n ? NIGHT_FOG : openSky ? 0xb6d2e6 : DAY_FOG);
+      scene.fog.density = n ? 0.0024 : openSky ? 0.006 : 0.0011;
       ambient.intensity = n ? 0.13 : 0.85;
       ambient.color.setHex(n ? 0x2c3b52 : 0x8fa3b0);
       hemi.intensity = n ? 0.16 : 0.85;
@@ -684,11 +688,11 @@
     }
 
     function createGroundTexture() {
-      return createNoiseTexture(512, [28, 36, 24], [128, 142, 96], Math.round(ARENA / 30), 0.2);
+      return createNoiseTexture(512, [28, 36, 24], [128, 142, 96], Math.round(Math.max(8, ARENA / 30)), 0.2);
     }
 
     function createSandTexture() {
-      return createNoiseTexture(512, [124, 100, 66], [238, 220, 178], Math.round(ARENA / 34), 0.22);
+      return createNoiseTexture(512, [124, 100, 66], [238, 220, 178], Math.round(Math.max(8, ARENA / 34)), 0.22);
     }
 
     // ---------- Terrain & Craters ----------
@@ -816,7 +820,7 @@
     const lampMat = new THREE.MeshBasicMaterial({ color: 0xbfe9ff });
     const ceilMat = new THREE.MeshStandardMaterial({ color: 0x1c242b, roughness: 0.94, metalness: 0.3 });
 
-    const WALL_INSET = 60;
+    const WALL_INSET = BIG_ARENA ? 60 : 0;
     const innerHalfAt = (y) => ARENA_HALF - WALL_INSET * THREE.MathUtils.clamp(y / CEILING_Y, 0, 1);
     const slopeAngle = Math.atan2(WALL_INSET, CEILING_Y);
     const wallLen = ARENA + (WALL_T + WALL_INSET) * 2;
@@ -842,7 +846,7 @@
     }
 
     const ribGeo = new THREE.BoxGeometry(6, CEILING_Y / Math.cos(slopeAngle), WALL_T + 5);
-    for (let k = -ARENA_HALF + 30; k <= ARENA_HALF - 30; k += 55) {
+    for (let k = -ARENA_HALF + 30; BIG_ARENA && k <= ARENA_HALF - 30; k += 55) {
       for (let s = 0; s < 4; s++) {
         const grp = new THREE.Group();
         grp.rotation.y = (s * Math.PI) / 2;
@@ -855,13 +859,15 @@
     }
 
     const topHalf = innerHalfAt(CEILING_Y) + WALL_T;
-    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(topHalf * 2, topHalf * 2), ceilMat);
-    ceiling.rotation.x = Math.PI / 2;
-    ceiling.position.y = CEILING_Y;
-    scene.add(ceiling);
+    if (BIG_ARENA) {
+      const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(topHalf * 2, topHalf * 2), ceilMat);
+      ceiling.rotation.x = Math.PI / 2;
+      ceiling.position.y = CEILING_Y;
+      scene.add(ceiling);
+    }
 
     const trussHalf = innerHalfAt(CEILING_Y - 5) * 0.97;
-    for (let k = -trussHalf + 25; k <= trussHalf - 25; k += 55) {
+    for (let k = -trussHalf + 25; BIG_ARENA && k <= trussHalf - 25; k += 55) {
       const t1 = new THREE.Mesh(new THREE.BoxGeometry(trussHalf * 2, 3, 3), ribMat);
       t1.position.set(0, CEILING_Y - 5, k);
       scene.add(t1);
@@ -869,7 +875,7 @@
       t2.position.set(k, CEILING_Y - 9, 0);
       scene.add(t2);
     }
-    for (let gx = -1; gx <= 1; gx++) {
+    for (let gx = -1; BIG_ARENA && gx <= 1; gx++) {
       for (let gz = -1; gz <= 1; gz++) {
         const panel = new THREE.Mesh(new THREE.PlaneGeometry(56, 56), lampMat);
         panel.rotation.x = Math.PI / 2;
@@ -1596,8 +1602,8 @@
     const GROUND_KILLS = 100;
     let groundPhase = false, groundWaveTimer = 0, soldierTimer = 0;
     const tanks = [], soldiers = [], shells = [];
-    const BERM_Z = -52;
-    let assaultZ = -90;
+    const BERM_Z = -Math.min(52, ARENA_HALF * 0.8);
+    let assaultZ = -Math.min(90, ARENA_HALF * 0.9);
     let assaultDelay = 0, assaultStarted = true;
     let commanderObj = null;
     const commanderHome = new THREE.Vector3();
@@ -1836,7 +1842,7 @@
     function spawnTank(px, pz, iraqi = false) {
       let x = px, z = pz;
       if (x === undefined) {
-        const ang = Math.random() * Math.PI * 2, d = 165;
+        const ang = Math.random() * Math.PI * 2, d = Math.min(165, ARENA_HALF * 0.78);
         x = Math.cos(ang) * d; z = Math.sin(ang) * d;
       }
       const mesh = createTankMesh(iraqi);
@@ -3541,7 +3547,7 @@
     function spawnTaxi(i) {
       const mesh = createTaxi();
       const hpBar = createHPBar(2.4); hpBar.position.set(0, 2.4, 0); mesh.add(hpBar);
-      const angle = (i / 3) * Math.PI * 2, radius = 45 + i * 22;
+      const angle = (i / 3) * Math.PI * 2, radius = BIG_ARENA ? 45 + i * 22 : ARENA_HALF * (0.38 + i * 0.16);
       scene.add(mesh);
       taxis.push({ mesh, hpBar, angle, radius, speed: 16 + i * 3, dir: i % 2 === 0 ? 1 : -1, spin: 0, hp: 3, maxHp: 3 });
     }
@@ -8904,6 +8910,7 @@
           rec.sort((a, b) => b.n - a.n);
           return rec.slice(0, 4);
         },
+        arena: () => ({ size: +ARENA.toFixed(2), area: Math.round(ARENA * ARENA), big: BIG_ARENA, play: +PLAY_HALF.toFixed(1), bermZ: +BERM_Z.toFixed(1) }),
         jets: () => ({ live: lbJets.length, bombs: lbBombs.length, cd: +lbJetCd.toFixed(1), ...lbJetStats }),
         jetStep: (sec) => { const n = Math.round((sec || 5) * 60); for (let i = 0; i < n; i++) lbJetPass(1 / 60); return lbJetStats; },
         jetNow: () => { lbSpawnBomber(); return lbJets.length; },
@@ -9576,7 +9583,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-24.11", tag: "v3.22" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-24.12", tag: "v3.23" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
@@ -9678,6 +9685,8 @@
     }
 
     function startMode(mode) {
+      const wantBig = mode !== "air";
+      if (wantBig !== BIG_ARENA) { location.href = location.pathname + "?mode=" + mode; return; }
       applyModeInPlace(mode);
     }
 
