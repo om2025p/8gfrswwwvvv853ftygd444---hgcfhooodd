@@ -725,6 +725,7 @@
     }
 
     const craters = [];
+    let terrainRev = 0;
     function getTerrainHeight(x, z) {
       if (lbFlat) return 0;
       let h = baseTerrainHeight(x, z);
@@ -800,6 +801,7 @@
 
     function createCrater(cx, cz, radius = 5.5, depth = 1.9) {
       craters.push({ x: cx, z: cz, r: radius, depth });
+      terrainRev++;
       const pa = terrainGeo.attributes.position;
       const ca = terrainGeo.attributes.color;
       const reach = radius * 1.45;
@@ -1761,10 +1763,11 @@
       site.parts = {
         wall: { kind: "wall", hp: 200, maxHp: 200, meshes: [parts.wall, parts.lip, ...parts.beams], solids: SOL("wall"), center: new THREE.Vector3(x, gy + 1.9, z), radius: 12 },
         tower: { kind: "tower", hp: 120, maxHp: 120, meshes: [parts.tower], solids: SOL("tower"), center: new THREE.Vector3(x - 13, gy + 4.5, z - 9), radius: 4 },
-        shed: { kind: "shed", hp: 110, maxHp: 110, meshes: [parts.shed, parts.shedRoof, ...parts.crates], solids: SOL("shed"), center: new THREE.Vector3(x + 13, gy + 1.6, z - 9), radius: 4.5 },
+        shed: { kind: "shed", hp: 110, maxHp: 110, meshes: [parts.shed, parts.shedRoof, ...parts.crates], roof: parts.shedRoof, solids: SOL("shed"), center: new THREE.Vector3(x + 13, gy + 1.6, z - 9), radius: 4.5 },
         wire: { kind: "wire", hp: 30, maxHp: 30, meshes: [...parts.wireMeshes, ...parts.posts], solids: [], center: new THREE.Vector3(x, gy + 1, z), radius: 19 },
         flag: { kind: "flag", hp: 30, maxHp: 30, meshes: [parts.pole, parts.flag], solids: SOL("flag"), center: new THREE.Vector3(x, gy + 5, z + 13.5), radius: 3 }
       };
+      for (const key in site.parts) site.parts[key].__gy0 = getTerrainHeight(site.parts[key].center.x, site.parts[key].center.z);
       return site;
     }
 
@@ -1830,7 +1833,7 @@
       const c = part.center;
       const gy = getTerrainHeight(c.x, c.z);
       if (part.kind === "tower") {
-        fallingStructs.push({ obj: part.meshes[0], t: 0, dur: 1.7, ax: Math.random() < 0.5 ? "x" : "z", dir: Math.random() < 0.5 ? 1 : -1 });
+        fallingStructs.push({ obj: part.meshes[0], t: 0, dur: 1.7, ax: Math.random() < 0.5 ? "x" : "z", dir: Math.random() < 0.5 ? 1 : -1, baseY: part.meshes[0].position.y });
         spawnRubble(c.x, c.z, 5, 10, 0.9);
         spawnDust(c.clone().setY(gy), 14, 9);
         shake = Math.max(shake, 1.1);
@@ -1869,6 +1872,65 @@
       spawnRubble(c.x, c.z, 3, 4, 0.6);
     }
 
+
+    // ---------- نشستن سازه‌ها با زمین (فرو رفتن در دهانهٔ بمب) ----------
+    function updateStructBases(dt) {
+      const k = Math.min(1, dt * 2.4);
+      for (const site of structBases) {
+        if (!site.base) continue;
+        if (site.__rev !== terrainRev) {
+          site.__rev = terrainRev;
+          const gy = getTerrainHeight(site.pos.x, site.pos.z);
+          site.__gy = gy;
+          for (const key in site.parts) {
+            const part = site.parts[key];
+            const pg = getTerrainHeight(part.center.x, part.center.z);
+            part.__sink = pg - gy;
+            if (part.__gy0 === undefined) part.__gy0 = pg;
+            part.__drop = pg - part.__gy0;
+          }
+        }
+        if (site.__gy === undefined) continue;
+        site.base.position.y += (site.__gy - site.base.position.y) * k;
+        if (site.mesh) site.mesh.position.y += (site.__gy - site.mesh.position.y) * k;
+        for (const key in site.parts) {
+          const part = site.parts[key];
+          if (part.dead) continue;
+          part.sink = (part.sink || 0) + ((part.__sink || 0) - (part.sink || 0)) * k;
+          for (const m of part.meshes) {
+            if (!m) continue;
+            if (m.userData.__by === undefined) m.userData.__by = m.position.y;
+            m.position.y = m.userData.__by + part.sink;
+          }
+          if ((part.__drop || 0) < -1.2 && !part.sagged) {
+            part.sagged = true;
+            part.sink -= 0.9;   // جزئی در خاک فرو می‌رود
+            spawnRubble(part.center.x, part.center.z, 4.5, 7, 0.85);
+            spawnDust(new THREE.Vector3(part.center.x, getTerrainHeight(part.center.x, part.center.z), part.center.z), 8, 6);
+            if (part.kind === "tower") { part.dead = true; collapsePart(site, part); }
+            else if (part.kind === "shed" && part.roof) part.roof.visible = false;
+            else if (part.kind === "wall") {
+              const tx = (Math.random() - 0.5) * 0.22, tz = (Math.random() - 0.5) * 0.22;
+              for (const m of part.meshes) if (m) { m.rotation.x += tx; m.rotation.z += tz; }
+            }
+          }
+        }
+      }
+      // پایگاه اصلی هم با زمین فرو برود
+      if (baseObj.mesh) {
+        const gy = getTerrainHeight(baseObj.pos.x, baseObj.pos.z);
+        baseObj.mesh.position.y += (gy - baseObj.mesh.position.y) * k;
+        baseObj.pos.y = baseObj.mesh.position.y;
+        if (gy < baseObj.__gy0 - 1.4 && !baseObj.__sagged) {
+          baseObj.__sagged = true;
+          baseObj.mesh.rotation.x += (Math.random() - 0.5) * 0.16;
+          baseObj.mesh.rotation.z += (Math.random() - 0.5) * 0.16;
+          spawnRubble(baseObj.pos.x, baseObj.pos.z, 7, 10, 0.9);
+        }
+        if (baseObj.__gy0 === undefined) baseObj.__gy0 = gy;
+      }
+    }
+
     function damageStructsNear(point, dmg, radius) {
       for (const site of structBases) {
         if (!site.parts) continue;
@@ -1889,7 +1951,7 @@
         const k = Math.min(1, F.t / F.dur);
         const e = k * k * (3 - 2 * k);
         F.obj.rotation[F.ax] = F.dir * e * Math.PI * 0.47;
-        F.obj.position.y = -e * 0.8;
+        F.obj.position.y = (F.baseY || 0) - e * 0.8;
         if (k >= 1) {
           fallingStructs.splice(i, 1);
           const wp = new THREE.Vector3();
@@ -5389,6 +5451,7 @@
       updateSpectator(dt);
       updateAutoBuild(dt);
       updateFallingStructs(dt);
+      updateStructBases(dt);
 
       // لاشه‌ها می‌مانند تا موشک روی همان نقطه بخورد (یا در آرامش برای تمرین منفجر شوند)
       for (let i = wrecks.length - 1; i >= 0; i--) {
@@ -5569,11 +5632,11 @@
       if (on) {
         if (!lbSavedTerrainY) lbSavedTerrainY = Float32Array.from(pa.array);
         for (let i = 0; i < pa.count; i++) pa.setY(i, 0);
-        lbFlat = true;
+        lbFlat = true; terrainRev++;
       } else if (lbSavedTerrainY) {
         for (let i = 0; i < pa.count; i++) pa.setY(i, lbSavedTerrainY[i * 3 + 1]);
         lbSavedTerrainY = null;
-        lbFlat = false;
+        lbFlat = false; terrainRev++;
       }
       pa.needsUpdate = true;
       terrainGeo.computeVertexNormals();
@@ -10959,6 +11022,12 @@
       parts: () => structBases.map((b) => b.parts ? Object.fromEntries(Object.entries(b.parts).map(([k, v]) => [k, v.dead ? "خراب" : Math.round(v.hp)])) : null),
       solidsN: () => solids.length,
       rubble: () => rubbleMeshes.length,
+      mainBase: () => ({ y: +baseObj.mesh.position.y.toFixed(2), gy: +getTerrainHeight(baseObj.pos.x, baseObj.pos.z).toFixed(2), sag: !!baseObj.__sagged }),
+      baseY: () => structBases.map((b) => ({
+        y: +b.base.position.y.toFixed(2),
+        gy: +getTerrainHeight(b.pos.x, b.pos.z).toFixed(2),
+        parts: Object.fromEntries(Object.entries(b.parts).map(([k, v]) => [k, +(v.sink || 0).toFixed(2) + (v.sagged ? "!" : "") + (v.dead ? "X" : "")]))
+      })),
       tanksAll: () => tanks.map((t) => ({ ir: !!t.iraqi, x: +t.pos.x.toFixed(1), z: +t.pos.z.toFixed(1), mv: +(t.moving || 0).toFixed(1) })),
       waveTank: () => { spawnEnemyTankAt(); const t = tanks[tanks.length - 1]; return { iraqi: !!t.iraqi, n: tanks.length }; },
       allyTank: () => { spawnTank(); const t = tanks[tanks.length - 1]; return { iraqi: !!t.iraqi, n: tanks.length }; },
@@ -10975,7 +11044,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-24.26", tag: "v3.37" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-24.27", tag: "v3.38" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
