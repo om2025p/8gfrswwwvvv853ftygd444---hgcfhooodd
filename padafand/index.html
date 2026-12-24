@@ -457,6 +457,9 @@
       <div class="rc-rows">
         <div class="rc-row" id="row-jets"><span>هواگرد دشمن:</span><b id="rc-jets" style="color:#ffd166;">0</b></div>
         <div class="rc-row" id="row-kills"><span>ساقط‌شده:</span><b id="rc-kills" style="color:#ff7b7b;">0</b></div>
+        <div class="rc-row" id="row-wave"><span>مأموریت:</span><b id="rc-wave" style="color:#ffd166;">آزاد</b></div>
+        <div class="rc-row" id="row-credits"><span>بودجه:</span><b id="rc-credits" style="color:#9ee6a0;">∞</b></div>
+        <div class="rc-row" id="row-radio"><span>بی‌سیم:</span><b id="rc-radio" style="color:#9ad7ff;font-size:10px;">ساکت</b></div>
         <div class="rc-row" id="row-defense"><span>پدافند:</span><b id="rc-units" style="color:#7fd4ff;">0</b></div>
         <div class="rc-row" id="row-vet"><span>درجهٔ ما:</span><b id="rc-rank" style="color:#ffd166;">▮ سرباز 1</b></div>
         <div class="rc-row" id="row-vet-foe"><span>درجهٔ دشمن:</span><b id="rc-rank-foe" style="color:#ff9f43;">▮ سرباز 1</b></div>
@@ -487,6 +490,13 @@
         <button id="rc-load" class="rc-btn" style="grid-column: span 2; display:none;">♻️ بازگردانی سیو</button>
         <button id="rc-goto" class="rc-btn">📍 موشک‌انداز</button>
         <button id="rc-taxi" class="rc-btn">🚕 تاکسی</button>
+        <button id="rc-mission" class="rc-btn" style="grid-column: span 2;">🎯 مأموریت: آزاد</button>
+        <button id="rc-startwave" class="rc-btn">▶️ شروع موج</button>
+        <button id="rc-intercept" class="rc-btn">🚀 رهگیری دستی</button>
+        <button id="rc-map-save" class="rc-btn">💾 ذخیرهٔ نقشه</button>
+        <button id="rc-map-load" class="rc-btn">📂 بارگذاری</button>
+        <button id="rc-undo" class="rc-btn" style="grid-column: span 2;">↩️ واگرد آخرین استقرار</button>
+        <button id="rc-ground" class="rc-btn" style="grid-column: span 2;">🧍 حالت: فرمانده (Tab)</button>
         <button id="rc-editor" class="rc-btn" style="grid-column: span 2;">🛠️ ادیتور نقشه: خاموش</button>
         <button id="rc-ranks" class="rc-btn" style="grid-column: span 2;">🏅 جدول درجه‌ها (۱ تا ۵۰)</button>
         <button id="lb-settings-btn" class="rc-btn lb-only">⚙️ تنظیمات میدان</button>
@@ -3473,6 +3483,14 @@
 
     function pickJetTarget(j) {
       let best = null, bestD = Infinity;
+      if (j.sead) {
+        for (const u of units) {
+          if (u.type !== "radar") continue;
+          const d = j.pos.distanceTo(u.pos);
+          if (d < bestD) { bestD = d; best = u.pos; }
+        }
+        if (best) return best;
+      }
       for (const u of units) {
         const d = j.pos.distanceTo(u.pos);
         if (d < bestD) { bestD = d; best = u.pos; }
@@ -4084,7 +4102,7 @@
       if (e.pointerId !== lookId) return;
       const moved = Math.hypot(e.clientX - startX, e.clientY - startY);
       lookId = null;
-      if (editorMode && moved < 8) {
+      if (editorMode && moved < 8 && !e.target.closest("#rc-hud") && !e.target.closest("#editor-bar")) {
         ndc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
         raycaster.setFromCamera(ndc, camera);
         const hits = raycaster.intersectObject(terrain);
@@ -4092,33 +4110,35 @@
           const pt = hits[0].point;
           if (editorTool === "del") {
             removeAt(pt);
+          } else if (!missionSpend(editorTool)) {
+            showToast("💸 بودجه کافی نیست — " + (UNIT_COST[editorTool] | 0) + " لازم است");
           } else if (editorTool === "bunker") {
-            addBunker(pt.x, pt.z);
+            placeTracked(() => addBunker(pt.x, pt.z));
           } else if (editorTool === "launcherb") {
-            addLauncherBunker(pt.x, pt.z);
+            placeTracked(() => addLauncherBunker(pt.x, pt.z));
           } else if (editorTool === "abm") {
-            addABMBase(pt.x, pt.z);
+            placeTracked(() => addABMBase(pt.x, pt.z));
             showToast("🛡️ پایگاه ضدِ موشک بالستیک ساخته شد");
           } else if (editorTool === "light") {
-            addSearchlight(pt.x, pt.z);
+            placeTracked(() => addSearchlight(pt.x, pt.z));
             applyTheme();
           } else if (editorTool === "etank") {
-            spawnEnemyTankAt(pt.x, pt.z);
+            placeTracked(() => spawnEnemyTankAt(pt.x, pt.z));
             showToast("🚜 تانک دشمن مستقر شد");
           } else if (editorTool === "apc") {
-            spawnAPCAt(pt.x, pt.z);
+            placeTracked(() => spawnAPCAt(pt.x, pt.z));
             showToast("🚙 نفربر دشمن مستقر شد");
           } else if (editorTool === "drone") {
-            spawnAirUnit("drone", pt.x, pt.z);
+            placeTracked(() => spawnAirUnit("drone", pt.x, pt.z));
             showToast("🛸 پهپاد در آسمان");
           } else if (editorTool === "heli") {
-            spawnAirUnit("heli", pt.x, pt.z);
+            placeTracked(() => spawnAirUnit("heli", pt.x, pt.z));
             showToast("🚁 بالگرد در آسمان");
           } else if (editorTool === "fighter") {
-            spawnFighterAt(pt.x, pt.z);
+            placeTracked(() => spawnFighterAt(pt.x, pt.z));
             showToast("✈️ جنگنده وارد شد");
           } else {
-            addUnit(editorTool, pt.x, pt.z);
+            placeTracked(() => addUnit(editorTool, pt.x, pt.z));
           }
         }
       }
@@ -4392,7 +4412,8 @@
           lbMoveWant.set(0, 0, 0).addScaledVector(fwd, -inY * spd).addScaledVector(right, inX * spd);
           lbMoveVel.lerp(lbMoveWant, 1 - Math.exp(-dt * 8));
         } else {
-          lbMoveWant.set(0, 0, 0).addScaledVector(fwd, -joyY * 26).addScaledVector(right, joyX * 26);
+          const spd = groundMode ? 6.5 : 26;
+          lbMoveWant.set(0, 0, 0).addScaledVector(fwd, -joyY * spd).addScaledVector(right, joyX * spd);
           lbMoveVel.copy(lbMoveWant);
         }
         const nx = playerPos.x + lbMoveVel.x * dt;
@@ -4432,7 +4453,7 @@
         lbBobAmp = Math.max(0, lbBobAmp - dt * 3.5);
       }
 
-      playerPos.y = getTerrainHeight(playerPos.x, playerPos.z) + (playerDead ? 1.1 : battleMode ? 1.62 : 2.4);
+      playerPos.y = getTerrainHeight(playerPos.x, playerPos.z) + (playerDead ? 1.1 : battleMode ? 1.62 : groundMode ? 1.75 : 2.4);
       camera.position.copy(playerPos);
       if (battleMode && lbBobAmp > 0.01) {
         camera.position.addScaledVector(right, Math.sin(lbBobPhase) * 0.032 * lbBobAmp);
@@ -4498,16 +4519,19 @@
             u.yaw += diff * Math.min(1, dt * 3.0 * (u.trackMul || 1));
             u.cooldown -= dt;
             u.mCd -= dt;
-            if (u.type === "point" && u.mCd <= 0 && minD < rng) {
+            if (u.type === "point" && u.mCd <= 0 && minD < rng && (u.mag ?? 1) > 0) {
+              u.mag = Math.max(0, (u.mag ?? 1) - 0.09);
               // سامانهٔ نقطه‌زن: موشک دوربرد با سرعت بالا، هر ۱۰ تا ۱۴ ثانیه
               fireRocket(u, nearest, false, 74);
               u.mCd = (10 + Math.random() * 4) * (u.rateMul || 1);
             }
-            if (u.cooldown <= 0 && minD < rng) {
+            if (u.cooldown <= 0 && minD < rng && (u.mag ?? 1) > 0) {
               if (u.type === "launcher") {
                 fireRocket(u, nearest);
+                u.mag = Math.max(0, (u.mag ?? 1) - 0.055);
                 u.cooldown = (3.2 + Math.random()) * (u.rateMul || 1);
               } else {
+                u.mag = Math.max(0, (u.mag ?? 1) - 0.0016);
                 fireAABullet(u, nearest, false, vsPlayer);
                 // چهارلول ۱۴.۵mm نواخت بسیار بالا، نقطه‌زن کندتر، توپ ۲۳mm میانه
                 const rate = vsPlayer ? 0.9 : u.type === "quad" ? 0.115 : u.type === "point" ? 0.42 : 0.25;
@@ -4517,8 +4541,8 @@
           } else {
             u.yaw += dt * 0.45;
             u.cooldown -= dt;
-            if (u.cooldown <= 0 && minD < rng) {
-              if (u.type === "launcher") { fireRocket(u, nearest, true); u.cooldown = 5.5 + Math.random() * 3; }
+            if (u.cooldown <= 0 && minD < rng && (u.mag ?? 1) > 0) {
+              if (u.type === "launcher") { fireRocket(u, nearest, true); u.mag = Math.max(0, (u.mag ?? 1) - 0.055); u.cooldown = 5.5 + Math.random() * 3; }
               else if (u.type === "quad") { fireAABullet(u, nearest, true); u.cooldown = 0.5 + Math.random() * 0.35; }
               else { fireAABullet(u, nearest, true, vsPlayer); u.cooldown = 0.9 + Math.random() * 0.6; }
             }
@@ -4874,6 +4898,7 @@
         const j = jets[i];
         updateHPBar(j.hpBar, j.hp, j.maxHp);
         if (!j.dying) {
+          if (j.kamikaze) { updateKamikazeJet(j, dt); continue; }
           if (j.kind && j.kind !== "jet") { updateAirTarget(j, dt, now, i); continue; }
           const dist = Math.hypot(j.pos.x, j.pos.z);
           const radial = new THREE.Vector3(j.pos.x, 0, j.pos.z).normalize();
@@ -5001,7 +5026,7 @@
         elThreat.style.color = threatLevel >= 4 ? "#ff5c5c" : threatLevel >= 2 ? "#ff9f43" : "#ffd166";
         elThreatMini.textContent = "تهدید " + threatLevel;
         elThreatMini.style.color = elThreat.style.color;
-        if (jetsEnabled && threatLevel % 2 === 0 && jets.length < MAX_JETS) spawnJet();
+        if (mission.mode === "free" && jetsEnabled && threatLevel % 2 === 0 && jets.length < MAX_JETS) spawnJet();
       }
       elNext.textContent = Math.ceil(THREAT_INTERVAL - threatTimer) + "s";
 
@@ -5178,6 +5203,8 @@
       }
       elWarn.classList.toggle("show", heavyMissiles.length > 0);
       updateABM(dt);
+      updateMission(dt);
+      updateLiaisons(dt);
 
       // لاشه‌ها می‌مانند تا موشک روی همان نقطه بخورد (یا در آرامش برای تمرین منفجر شوند)
       for (let i = wrecks.length - 1; i >= 0; i--) {
@@ -10105,6 +10132,439 @@
       isActive: () => battleMode
     };
 
+    // ================= موتور مأموریت، بودجه، بی‌سیم و واگرد =================
+    let groundMode = false;
+    const MISSION_MODES = [
+      { id: "free", name: "آزاد (تمرین)", credits: Infinity },
+      { id: "w1", name: "موج ۱ — شناسایی", credits: 1500 },
+      { id: "w2", name: "موج ۲ — رگبار", credits: 1900 },
+      { id: "w3", name: "موج ۳ — بمب‌افکن", credits: 2300 },
+      { id: "w4", name: "موج ۴ — یورش زمینی", credits: 2700 },
+      { id: "w5", name: "موج ۵ — نبرد نهایی", credits: 3400 },
+      { id: "survival", name: "بقا (بی‌پایان)", credits: 2100 }
+    ];
+    const UNIT_COST = { aa: 280, quad: 220, launcher: 420, point: 650, radar: 240, bunker: 150, launcherb: 620, abm: 950, light: 120, etank: 0, apc: 0, drone: 0, heli: 0, fighter: 0 };
+    const mission = { mode: "free", modeIdx: 0, phase: "free", wave: 0, totalWaves: 0, prep: 0,
+      credits: Infinity, spent: 0, lastKills: 0, startT: 0, over: false, won: false,
+      spawnQ: [], radioMsg: "ساکت", reliefT: 0 };
+
+    function waveSpec(n) {
+      const air = [["fighter", Math.min(2 + Math.floor(n / 2), 6)]];
+      if (n >= 3) air.push(["bomber", 1]);
+      if (n >= 4) air.push(["sead", 1]);
+      if (n >= 2) air.push(["kamikaze", Math.min(n, 4)]);
+      const ground = n >= 4 ? [["tank", 1 + Math.floor(n / 3)], ["apc", 1]] : [];
+      return { air, ground, heavy: n % 3 === 0 ? 1 : 0 };
+    }
+
+    function setRadio(msg) {
+      mission.radioMsg = msg;
+      const el = document.getElementById("rc-radio");
+      if (el) el.textContent = msg;
+    }
+    function setCreditsText() {
+      const el = document.getElementById("rc-credits");
+      if (el) el.textContent = isFinite(mission.credits) ? String(Math.max(0, Math.round(mission.credits))) : "∞";
+    }
+    function missionSpend(tool) {
+      const cost = UNIT_COST[tool] | 0;
+      if (!isFinite(mission.credits)) return true;
+      if (mission.credits < cost) return false;
+      mission.credits -= cost; mission.spent += cost;
+      setCreditsText();
+      return true;
+    }
+
+    const undoTrack = [];
+    function placeTracked(fn) {
+      const lists = [units, bunkers, abmSites, searchlights, tanks, jets, soldiers];
+      const seen = lists.map((L) => new Set(L));
+      fn();
+      const added = [];
+      lists.forEach((L, li) => { for (const o of L) if (!seen[li].has(o)) added.push({ L, o }); });
+      undoTrack.push(() => {
+        for (const it of added) {
+          const k = it.L.indexOf(it.o);
+          if (k < 0) continue;
+          it.L.splice(k, 1);
+          if (it.o.mesh) scene.remove(it.o.mesh);
+          if (it.o.base) scene.remove(it.o.base);
+          if (it.o.solids) for (const sd of it.o.solids) { const z = solids.indexOf(sd); if (z >= 0) solids.splice(z, 1); }
+        }
+        showToast("↩️ آخرین استقرار برداشته شد");
+      });
+      if (undoTrack.length > 40) undoTrack.shift();
+      return added;
+    }
+
+    // ---------- انواع دشمن ----------
+    function spawnJetKind(kind) {
+      spawnJet();
+      const j = jets[jets.length - 1];
+      if (kind === "bomber") {
+        j.hp = j.maxHp = 9;
+        j.speed = 30; j.speedMul = 0.7;
+        j.heavyCd = 3 + Math.random() * 2.5;
+        j.bomber = true;
+        j.mesh.scale.setScalar(1.45);
+        j.badgeY = 6.8; j.badgeScale = 1.1;
+      } else if (kind === "sead") {
+        j.hp = j.maxHp = 5; j.sead = true; j.speed = 52;
+        showToast("📡 جنگندهٔ SEAD — اول رادارها را می‌زند");
+      }
+      return j;
+    }
+
+    function spawnKamikaze() {
+      const a = Math.random() * Math.PI * 2, d = 150 + Math.random() * 40;
+      const mesh = createDroneMesh();
+      mesh.scale.setScalar(1.3);
+      const p = new THREE.Vector3(Math.cos(a) * d, 120, Math.sin(a) * d);
+      mesh.position.copy(p); scene.add(mesh);
+      const hpBar = createHPBar(3.0);
+      hpBar.position.set(0, 2.6, 0);
+      mesh.add(hpBar);
+      const j = {
+        mesh, hpBar, pos: p, kind: "kamikaze", kamikaze: true, kTgt: null,
+        vel: new THREE.Vector3(0, 0, 0), speed: 62, hp: 2, maxHp: 2,
+        dying: false, st: 0, ct: 0, fireCd: 1e9, heavyCd: 1e9
+      };
+      initVet(j, "jet");
+      j.applyVet = () => { const v = vetStats(j.lvl); j.speed = 62 * v.speed; };
+      j.applyVet();
+      j.badgeY = 3.6; j.badgeScale = 0.7;
+      refreshBadge(j);
+      jets.push(j);
+      return j;
+    }
+
+    function updateKamikazeJet(j, dt) {
+      if (!j.kTgt) {
+        let bd = Infinity;
+        for (const u of units) { const d = j.pos.distanceTo(u.pos); if (d < bd) { bd = d; j.kTgt = { pos: u.pos, unit: u }; } }
+        for (const a of abmSites) { const d = j.pos.distanceTo(a.pos); if (d < bd) { bd = d; j.kTgt = { pos: a.pos, site: a }; } }
+        if (!baseObj.dead) { const d = j.pos.distanceTo(baseObj.pos); if (d < bd) { bd = d; j.kTgt = { pos: baseObj.pos, base: true }; } }
+        if (!j.kTgt && !playerDead) j.kTgt = { pos: playerPos, player: true };
+        if (!j.kTgt) return;
+      }
+      const tp = j.kTgt.pos;
+      const dir = tp.clone().sub(j.pos);
+      const dist = dir.length() || 1;
+      j.vel.lerp(dir.divideScalar(dist).multiplyScalar(j.speed), Math.min(1, dt * 2.4));
+      j.pos.addScaledVector(j.vel, dt);
+      j.mesh.position.copy(j.pos);
+      j.mesh.lookAt(j.pos.clone().add(j.vel));
+      if (Math.random() < dt * 12) spawnParticle(j.pos.clone(), new THREE.Vector3(0, -0.5, 0), 0x2b2b2b, 0.5, 1.0, 2.2, 0.5);
+      const gy = getTerrainHeight(j.pos.x, j.pos.z);
+      if (dist < 6.5 || j.pos.y <= gy + 2) {
+        spawnExplosion(j.pos.clone(), 2.2);
+        spawnDust(j.pos.clone(), 9, 8);
+        if (j.kTgt.unit && units.indexOf(j.kTgt.unit) >= 0) hurtUnit(j.kTgt.unit, 55);
+        else if (j.kTgt.site && abmSites.indexOf(j.kTgt.site) >= 0) hurtABM(j.kTgt.site, 55);
+        else if (j.kTgt.base) damageBase(26);
+        else if (j.kTgt.player && !playerDead && j.pos.distanceTo(playerPos) < 10) damagePlayer(28);
+        scene.remove(j.mesh);
+        const idx = jets.indexOf(j);
+        if (idx >= 0) jets.splice(idx, 1);
+      }
+    }
+
+    // ---------- بی‌سیم: نیرو از پایگاه بیرون می‌آید، به مرکز می‌رود، بی‌سیم می‌زند ----------
+    const liaisons = [];
+    let radioNextT = 28;
+    const RADIO_SNARK = [
+      "ستاد: مهمات نداریم، با همان چیزی که داری بجنگ!",
+      "فرمانده: هر ساعت زنگ می‌زنی؟ صبر کن!",
+      "مرکز: درخواستت رفت بایگانی. موفق باشی.",
+      "ستاد: شما که می‌گفتید بهترین پدافندید…",
+      "پشتیبانی: کامیون پنچر شده، خودت را برسان!",
+      "ستاد: بودجهٔ این ماه تمام شده. سال بعد بزن."
+    ];
+    const RADIO_OK = [
+      "✅ ستاد: تأیید شد، نیرو کمکی و مهمات در راه است",
+      "✅ ستاد: قبول، کاروان حرکت کرد",
+      "✅ مرکز: دریافت شد، ۱۰ دقیقه دیگر برسید"
+    ];
+
+    function dispatchRunner(site) {
+      if (!site || liaisons.length) return;
+      const mesh = createSoldierMesh();
+      const p = new THREE.Vector3(site.pos.x + 2.5, 0, site.pos.z + 2.5);
+      p.y = getTerrainHeight(p.x, p.z);
+      mesh.position.copy(p); scene.add(mesh);
+      liaisons.push({ mesh, pos: mesh.position, state: "walk", t: 0, speed: 3.6, walk: 0 });
+      setRadio("🏃 یک نفر از پایگاه ضدِ موشک برای بی‌سیم راه افتاد");
+    }
+
+    function updateLiaisons(dt) {
+      for (let i = liaisons.length - 1; i >= 0; i--) {
+        const L = liaisons[i];
+        if (L.state === "walk") {
+          const dx = baseObj.pos.x - L.pos.x, dz = baseObj.pos.z - L.pos.z;
+          const dist = Math.hypot(dx, dz) || 1;
+          if (dist < 8) { L.state = "radio"; L.t = 4.5; setRadio("📻 در مرکز بی‌سیم می‌زند…"); continue; }
+          L.pos.x += (dx / dist) * L.speed * dt;
+          L.pos.z += (dz / dist) * L.speed * dt;
+          L.pos.y = getTerrainHeight(L.pos.x, L.pos.z);
+          L.mesh.rotation.y = Math.atan2(dx, dz);
+          soldierWalkAnim(L, dt, L.speed);
+        } else if (L.state === "radio") {
+          L.t -= dt;
+          if (L.t <= 0) { radioRequest(); scene.remove(L.mesh); liaisons.splice(i, 1); }
+        }
+      }
+    }
+
+    function radioRequest() {
+      const roll = Math.random();
+      if (roll < 0.58) {
+        setRadio(RADIO_OK[Math.floor(Math.random() * RADIO_OK.length)]);
+        mission.reliefT = 10 + Math.random() * 8;
+        showToast("📦 درخواست قبول شد — کاروان در راه است");
+      } else if (roll < 0.8) {
+        setRadio("⏳ ستاد: الان نه، نوبت شما بعداً");
+        radioNextT = 22;
+        showToast("📻 درخواست عقب افتاد");
+      } else {
+        setRadio(RADIO_SNARK[Math.floor(Math.random() * RADIO_SNARK.length)]);
+        showToast("📻 جواب سربالا گرفتی!");
+      }
+    }
+
+    function deliverRelief() {
+      for (const u of units) u.mag = 1;
+      for (let i = 0; i < 2; i++) spawnSoldier();
+      setRadio("📦 مهمات رسید · ۲ نیروی کمکی");
+      showToast("📦 کاروان رسید: خشاب‌ها پر شد + ۲ نیرو");
+    }
+
+    // ---------- رهگیری دستی ----------
+    function manualIntercept() {
+      if (!heavyMissiles.length) { showToast("موشکی در راه نیست"); return; }
+      const site = abmSites.find((a) => a.cd <= 0) || abmSites[0];
+      if (!site) { showToast("سامانهٔ ضدِ موشک نداری — یک پایگاه بساز"); return; }
+      spawnInterceptor(site, heavyMissiles[0]);
+      site.cd = Math.max(site.cd || 0, 2.5);
+      setRadio("🚀 رهگیری دستی شلیک شد");
+    }
+
+    // ---------- ذخیره و بازگردانی نقشه ----------
+    function serializeMap() {
+      return {
+        u: units.map((u) => [u.type, +u.pos.x.toFixed(1), +u.pos.z.toFixed(1)]),
+        b: bunkers.map((b) => [+b.pos.x.toFixed(1), +b.pos.z.toFixed(1)]),
+        a: abmSites.map((a) => [+a.pos.x.toFixed(1), +a.pos.z.toFixed(1)]),
+        l: searchlights.map((x) => [+x.pos.x.toFixed(1), +x.pos.z.toFixed(1)]),
+        t: tanks.filter((t) => t.iraqi).map((t) => [t.kind === "apc" ? "apc" : "tank", +t.pos.x.toFixed(1), +t.pos.z.toFixed(1)])
+      };
+    }
+    function applyMapData(d) {
+      clearWorldForLoad();
+      for (const it of d.u || []) addUnit(it[0], it[1], it[2]);
+      for (const it of d.b || []) addBunker(it[0], it[1]);
+      for (const it of d.a || []) addABMBase(it[0], it[1]);
+      for (const it of d.l || []) addSearchlight(it[0], it[1]);
+      for (const it of d.t || []) { if (it[0] === "apc") spawnAPCAt(it[1], it[2]); else spawnEnemyTankAt(it[1], it[2]); }
+      applyTheme();
+    }
+    const MAP_KEY = "pd_map_v1";
+    function saveMapNow() {
+      try {
+        localStorage.setItem(MAP_KEY, JSON.stringify(serializeMap()));
+        showToast("💾 نقشه ذخیره شد (" + units.length + " واحد)");
+      } catch (err) { showToast("💾 ذخیره نشد: حافظهٔ مرورگر بسته است"); }
+    }
+    function loadMapNow() {
+      let raw = null;
+      try { raw = localStorage.getItem(MAP_KEY); } catch (err) { raw = null; }
+      if (!raw) { showToast("📂 نقشهٔ ذخیره‌شده‌ای نیست"); return; }
+      try { applyMapData(JSON.parse(raw)); showToast("📂 نقشه بازگردانی شد"); }
+      catch (err) { showToast("📂 فایل نقشه خراب است"); }
+    }
+
+    // ---------- گزارش پایان ----------
+    const reportEl = document.createElement("div");
+    reportEl.style.cssText = "position:fixed;inset:0;display:none;place-items:center;background:rgba(6,10,14,.72);z-index:95;direction:rtl;";
+    document.body.appendChild(reportEl);
+    function missionReport(title, color, lines) {
+      reportEl.innerHTML = '<div style="width:min(430px,92vw);background:linear-gradient(160deg,rgba(16,24,32,.98),rgba(9,14,19,.98));border:1px solid rgba(120,200,255,.28);border-radius:16px;padding:18px 20px;color:#dfeaf2;box-shadow:0 20px 60px rgba(0,0,0,.6);font-size:13px">' +
+        '<div style="font-size:17px;font-weight:800;color:' + color + ';margin-bottom:12px">' + title + '</div>' +
+        lines.map((l) => '<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px dashed rgba(255,255,255,.08)"><span style="opacity:.72">' + l[0] + '</span><b>' + l[1] + '</b></div>').join("") +
+        '<div style="display:flex;gap:8px;margin-top:14px">' +
+        '<button id="mr-again" style="flex:1;padding:9px;border-radius:10px;border:1px solid rgba(120,200,255,.35);background:rgba(30,60,90,.55);color:#cfe8ff;font:inherit;cursor:pointer">🔁 دوباره</button>' +
+        '<button id="mr-close" style="flex:1;padding:9px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#dfeaf2;font:inherit;cursor:pointer">بستن</button></div></div>';
+      reportEl.style.display = "grid";
+      const again = document.getElementById("mr-again");
+      if (again) again.onclick = () => { reportEl.style.display = "none"; setMission(mission.mode); };
+      const close = document.getElementById("mr-close");
+      if (close) close.onclick = () => { reportEl.style.display = "none"; };
+    }
+
+    function missionEnd(won) {
+      mission.over = true; mission.won = won;
+      const secs = Math.max(1, performance.now() / 1000 - mission.startT);
+      const mm = Math.floor(secs / 60), ss = Math.floor(secs % 60);
+      missionReport(won ? "✅ مأموریت انجام شد" : "❌ پایگاه از دست رفت", won ? "#7dff9b" : "#ff7b7b", [
+        ["موج‌های پاک‌شده", mission.wave + (isFinite(mission.totalWaves) ? " از " + mission.totalWaves : "")],
+        ["زمان", mm + ":" + String(ss).padStart(2, "0")],
+        ["بودجهٔ خرج‌شده", Math.round(mission.spent)],
+        ["جان پایگاه", Math.round(baseObj.hp) + " / " + Math.round(baseObj.maxHp)],
+        ["پدافند باقی‌مانده", units.length + " واحد"],
+        ["سرباز باقی‌مانده", soldiers.length]
+      ]);
+      setRadio(won ? "✅ مأموریت تمام شد" : "❌ ارتباط با مرکز قطع شد");
+    }
+
+    // ---------- چرخهٔ مأموریت ----------
+    function setMission(id) {
+      const def = MISSION_MODES.find((m) => m.id === id) || MISSION_MODES[0];
+      mission.modeIdx = MISSION_MODES.indexOf(def);
+      clearWorldForLoad();
+      for (const L of liaisons) scene.remove(L.mesh);
+      liaisons.length = 0;
+      mission.mode = def.id;
+      mission.credits = def.credits;
+      mission.spent = 0;
+      mission.wave = 0;
+      mission.totalWaves = def.id === "survival" ? Infinity : def.id === "free" ? 0 : parseInt(def.id.slice(1), 10);
+      mission.over = false; mission.won = false;
+      mission.startT = performance.now() / 1000;
+      mission.spawnQ = [];
+      mission.reliefT = 0;
+      mission.lastKills = kills + groundKills;
+      baseObj.hp = baseObj.maxHp; baseObj.dead = false; baseObj.mesh.visible = true;
+      for (const s of soldiers) s.hp = s.maxHp;
+      setCreditsText();
+      reportEl.style.display = "none";
+      const btn = document.getElementById("rc-mission");
+      if (btn) btn.textContent = "🎯 مأموریت: " + def.name;
+      if (def.id === "free") {
+        mission.phase = "free";
+        const el = document.getElementById("rc-wave");
+        if (el) el.textContent = "آزاد";
+        setRadio("ساکت");
+        for (let i = 0; i < 2; i++) spawnJet();
+        showToast("🎯 حالت آزاد — هر چه می‌خواهی بساز");
+      } else {
+        mission.phase = "prep";
+        mission.prep = 45;
+        showToast("🎯 " + def.name + " — ۴۵ ثانیه آماده‌سازی");
+        setRadio("📻 آماده‌سازی؛ درخواست پشتیبانی بفرست");
+      }
+    }
+
+    function missionStartWave() {
+      mission.wave++;
+      mission.phase = "active";
+      const spec = waveSpec(mission.wave);
+      const q = [];
+      let t = 1.5;
+      for (const kd of spec.air) {
+        for (let i = 0; i < kd[1]; i++) { q.push({ t, kind: "air", sub: kd[0] }); t += 3.5 + Math.random() * 3; }
+      }
+      for (const gd of spec.ground) {
+        for (let i = 0; i < gd[1]; i++) { q.push({ t, kind: "ground", sub: gd[0] }); t += 3; }
+      }
+      if (spec.heavy) q.push({ t: t + 5, kind: "heavy" });
+      mission.spawnQ = q;
+      const el = document.getElementById("rc-wave");
+      if (el) el.textContent = "موج " + mission.wave + (isFinite(mission.totalWaves) ? "/" + mission.totalWaves : "");
+      showToast("🚨 موج " + mission.wave + " آغاز شد");
+      setRadio("🚨 تماس با دشمن — موج " + mission.wave);
+    }
+
+    function missionSpawnItem(it) {
+      if (it.kind === "air") {
+        if (it.sub === "kamikaze") spawnKamikaze();
+        else spawnJetKind(it.sub);
+      } else if (it.kind === "ground") {
+        const a = Math.random() * Math.PI * 2, r = 140 + Math.random() * 30;
+        const x = Math.cos(a) * r, z = Math.sin(a) * r;
+        if (it.sub === "apc") spawnAPCAt(x, z); else spawnEnemyTankAt(x, z);
+      } else if (it.kind === "heavy") {
+        const j = jets.find((x) => !x.dying && !x.kamikaze);
+        if (j) launchHeavyMissile(j);
+      }
+    }
+
+    function updateMission(dt) {
+      const totalKills = kills + groundKills;
+      if (totalKills > mission.lastKills) {
+        const d = totalKills - mission.lastKills;
+        mission.lastKills = totalKills;
+        if (isFinite(mission.credits)) { mission.credits += d * 130; setCreditsText(); }
+      }
+      if (mission.reliefT > 0) {
+        mission.reliefT -= dt;
+        if (mission.reliefT <= 0) deliverRelief();
+      }
+      radioNextT -= dt;
+      if (radioNextT <= 0) {
+        radioNextT = 45 + Math.random() * 25;
+        const needAmmo = units.some((u) => (u.mag ?? 1) < 0.45) || baseObj.hp < baseObj.maxHp * 0.6;
+        if (needAmmo && abmSites.length && !liaisons.length) dispatchRunner(abmSites[0]);
+      }
+      if (mission.mode === "free" || mission.over) return;
+      if (baseObj.dead) { missionEnd(false); return; }
+      if (mission.phase === "prep") {
+        mission.prep -= dt;
+        const el = document.getElementById("rc-wave");
+        if (el) el.textContent = "آماده‌سازی " + Math.max(0, Math.ceil(mission.prep)) + "s";
+        if (mission.prep <= 0) missionStartWave();
+        return;
+      }
+      if (mission.phase !== "active") return;
+      for (let i = mission.spawnQ.length - 1; i >= 0; i--) {
+        const it = mission.spawnQ[i];
+        it.t -= dt;
+        if (it.t <= 0) { mission.spawnQ.splice(i, 1); missionSpawnItem(it); }
+      }
+      if (mission.spawnQ.length) return;
+      const airAlive = jets.filter((j) => !j.dying).length;
+      const groundAlive = tanks.filter((t) => t.iraqi).length;
+      if (airAlive || groundAlive || heavyMissiles.length) return;
+      if (mission.wave >= mission.totalWaves) { missionEnd(true); return; }
+      mission.phase = "prep";
+      mission.prep = 30;
+      showToast("✅ موج " + mission.wave + " پاک شد — ۳۰ ثانیه برای تعمیر");
+      setRadio("✅ موج " + mission.wave + " پاک شد");
+    }
+
+    function toggleGround() {
+      groundMode = !groundMode;
+      const b = document.getElementById("rc-ground");
+      if (b) b.textContent = groundMode ? "🧍 حالت: پیاده (Tab)" : "🧍 حالت: فرمانده (Tab)";
+      showToast(groundMode ? "🥾 پیاده شدی — سرعت و برخورد واقعی" : "🦅 حالت فرمانده — دوربین آزاد");
+    }
+
+    const btnMission = document.getElementById("rc-mission");
+    if (btnMission) btnMission.addEventListener("click", () => {
+      const next = MISSION_MODES[(mission.modeIdx + 1) % MISSION_MODES.length];
+      setMission(next.id);
+    });
+    const btnStartWave = document.getElementById("rc-startwave");
+    if (btnStartWave) btnStartWave.addEventListener("click", () => {
+      if (mission.phase === "prep") missionStartWave();
+      else showToast("موجی در انتظار شروع نیست");
+    });
+    const btnIntercept = document.getElementById("rc-intercept");
+    if (btnIntercept) btnIntercept.addEventListener("click", manualIntercept);
+    const btnMapSave = document.getElementById("rc-map-save");
+    if (btnMapSave) btnMapSave.addEventListener("click", saveMapNow);
+    const btnMapLoad = document.getElementById("rc-map-load");
+    if (btnMapLoad) btnMapLoad.addEventListener("click", loadMapNow);
+    const btnUndo = document.getElementById("rc-undo");
+    if (btnUndo) btnUndo.addEventListener("click", () => {
+      const fn = undoTrack.pop();
+      if (fn) fn(); else showToast("چیزی برای واگرد نیست");
+    });
+    const btnGround = document.getElementById("rc-ground");
+    if (btnGround) btnGround.addEventListener("click", toggleGround);
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Tab" && !menuOpen && !battleMode) { e.preventDefault(); toggleGround(); }
+    });
+    setCreditsText();
+
     // قلاب تست ادیتور و سامانهٔ ضدِ موشک
     window.__lbEd = {
       place: (kind, x, z) => {
@@ -10136,9 +10596,32 @@
       pos: () => ({ x: +playerPos.x.toFixed(2), z: +playerPos.z.toFixed(2) }),
       look: (yaw) => { camYaw = yaw; camPitch = 0; camPitch = 0; }
     };
+    window.__lbMis = {
+      s: () => ({ mode: mission.mode, phase: mission.phase, wave: mission.wave, credits: isFinite(mission.credits) ? Math.round(mission.credits) : -1,
+        prep: +mission.prep.toFixed(1), jets: jets.length, iraqi: tanks.filter((t) => t.iraqi).length, heavy: heavyMissiles.length,
+        units: units.length, radio: mission.radioMsg, liaisons: liaisons.length, over: mission.over, report: reportEl.style.display, spent: Math.round(mission.spent) }),
+      set: (id) => setMission(id),
+      start: () => missionStartWave(),
+      skipPrep: () => { if (mission.phase === 'prep') mission.prep = 0.01; },
+      addUnit: (t, x, z) => !!addUnit(t, x, z),
+      spend: (t) => missionSpend(t),
+      killAll: () => { for (const j of jets) j.dying = true; for (const t of [...tanks]) if (t.iraqi) damageTank(t, 999); },
+      radio: () => radioRequest(),
+      liason: () => dispatchRunner(abmSites[0]),
+      save: () => saveMapNow(), load: () => loadMapNow(),
+      undo: () => { const f = undoTrack.pop(); if (f) f(); return undoTrack.length; },
+      ground: () => { toggleGround(); return groundMode; },
+      kamikaze: () => { spawnKamikaze(); return jets.length; },
+      put: (kind, x, z) => { placeTracked(() => (kind === 'abm' ? addABMBase(x, z) : addUnit(kind, x, z))); return units.length; },
+      clearQ: () => { mission.spawnQ.length = 0; },
+      hardKill: () => { for (const j of [...jets]) { scene.remove(j.mesh); jets.splice(jets.indexOf(j), 1); } for (const t of [...tanks]) if (t.iraqi) damageTank(t, 999); },
+      abms: () => abmSites.length,
+      liaisonState: () => liaisons.map((L) => ({ state: L.state, t: +L.t.toFixed(1), d: +Math.hypot(L.pos.x - baseObj.pos.x, L.pos.z - baseObj.pos.z).toFixed(1) })),
+      dom: () => ({ wave: document.getElementById('rc-wave').textContent, radio: document.getElementById('rc-radio').textContent, credits: document.getElementById('rc-credits').textContent })
+    };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-24.19", tag: "v3.30" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-24.20", tag: "v3.31" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
