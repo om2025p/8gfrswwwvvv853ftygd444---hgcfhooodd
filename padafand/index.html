@@ -1479,11 +1479,12 @@
         const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.6, 10), dark);
         wheel.rotation.z = Math.PI / 2; wheel.position.set(wx, 0.75, wz); g.add(wheel);
       }
-      for (const off of [-0.95, 0.95]) {
-        const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 4.6, 10), dark);
-        tube.position.set(off, 3.1, 1.0); tube.castShadow = true; g.add(tube);
-        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.3, 10), body);
-        cap.position.set(off, 5.4, 1.0); g.add(cap);
+      // چهارلول: دو ردیف دو تایی
+      for (const ox of [-0.62, 0.62]) for (const oz of [0.42, 1.62]) {
+        const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 4.8, 9), dark);
+        tube.position.set(ox, 3.2, oz); tube.castShadow = true; g.add(tube);
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.37, 0.28, 9), body);
+        cap.position.set(ox, 5.62, oz); g.add(cap);
       }
       const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 2.2, 8), dark);
       mast.position.set(0, 2.5, -2.3); g.add(mast);
@@ -1517,7 +1518,10 @@
       const start = site.pos.clone().add(new THREE.Vector3(0, 5.8, 0));
       g.position.copy(start);
       scene.add(g);
-      const vel = target.pos.clone().sub(start).normalize().multiplyScalar(160);
+      const toT = target.pos.clone().sub(start);
+      const tti = toT.length() / 380;
+      const lead = target.pos.clone().addScaledVector(target.vel, tti * 0.92);
+      const vel = lead.sub(start).normalize().multiplyScalar(220);
       interceptors.push({ mesh: g, pos: start, vel, target, age: 0 });
       spawnDust(start.clone(), 5, 3.2);
       spawnParticle(start.clone(), new THREE.Vector3(0, 2.4, 0), 0xffd9a0, 1.0, 0.9, 2.6, 0.8);
@@ -1544,9 +1548,15 @@
       for (const site of abmSites) {
         site.cd -= dt;
         if (site.dish) site.dish.rotation.y += dt * 1.7;
-        if (site.pending > 0) {
-          site.pending -= dt;
-          if (site.pending <= 0 && site.pendingM && heavyMissiles.indexOf(site.pendingM) >= 0) spawnInterceptor(site, site.pendingM);
+        if (site.queue && site.queue.length) {
+          for (let q = site.queue.length - 1; q >= 0; q--) {
+            const job = site.queue[q];
+            job.t -= dt;
+            if (job.t <= 0) {
+              if (heavyMissiles.indexOf(job.m) >= 0) spawnInterceptor(site, job.m);
+              site.queue.splice(q, 1);
+            }
+          }
         }
         if (site.cd > 0) continue;
         let best = null, bd = site.range;
@@ -1556,15 +1566,21 @@
         }
         if (best) {
           spawnInterceptor(site, best);
-          if (site.salvo) { site.pending = 0.28; site.pendingM = best; }
+          const extra = (site.tubes || 1) - 1;
+          if (extra > 0) {
+            if (!site.queue) site.queue = [];
+            for (let k = 0; k < extra; k++) site.queue.push({ t: 0.16 * (k + 1), m: best });
+          }
           site.cd = (site.reload || 3.5) + Math.random() * (site.salvo ? 0.5 : 2);
         }
       }
       for (let i = interceptors.length - 1; i >= 0; i--) {
         const it = interceptors[i]; it.age += dt;
         if (heavyMissiles.indexOf(it.target) < 0) { scene.remove(it.mesh); interceptors.splice(i, 1); continue; }
-        const des = it.target.pos.clone().sub(it.pos).normalize().multiplyScalar(300);
-        it.vel.lerp(des, Math.min(1, dt * 4.5));
+        const tti = it.pos.distanceTo(it.target.pos) / 380;
+        const aimPt = it.target.pos.clone().addScaledVector(it.target.vel, tti * 0.92);
+        const des = aimPt.sub(it.pos).normalize().multiplyScalar(380);
+        it.vel.lerp(des, Math.min(1, dt * 7.5));
         it.pos.addScaledVector(it.vel, dt);
         it.mesh.position.copy(it.pos);
         it.mesh.lookAt(it.pos.clone().add(it.vel));
@@ -1680,18 +1696,52 @@
       }
     }
 
+    const solids = [];
+    function solidBlocked(x, z, rad) {
+      for (const o of solids) {
+        if (Math.hypot(x - o.x, z - o.z) < o.r + rad) return true;
+      }
+      return false;
+    }
+    function addSolid(x, z, r) {
+      const o = { x, z, r }; solids.push(o); return o;
+    }
+
     function addABMBase(x, z) {
       const g = new THREE.Group();
       g.position.set(x, getTerrainHeight(x, z), z);
       scene.add(g);
       buildABMBase(g);
+      const mine = [];
+      const addLocal = (lx, lz, r) => { mine.push(addSolid(x + lx, z + lz, r)); };
+      // دیوار سیمانی دور سامانه (دهانهٔ ورودی سمت +z)
+      for (let i = 0; i < 30; i++) {
+        const a = (i / 30) * Math.PI * 2;
+        if (a < Math.PI * 0.3 || a > Math.PI * 1.7) continue;   // دهانه
+        addLocal(Math.sin(a) * 9.2, Math.cos(a) * 9.2, 0.85);
+      }
+      // پایه‌های برجک
+      for (const [lx, lz] of [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]]) addLocal(-13 + lx, -9 + lz, 0.5);
+      // انبار مهمات
+      addLocal(11.9, -9, 2.1); addLocal(14.1, -9, 2.1);
+      // جعبه‌های مهمات
+      for (let i = 0; i < 5; i++) addLocal(10.4 + (i % 3) * 1.1, -5.4 + (i % 2) * 0.6, 0.72);
+      // کیسه‌های شنی چهار گوشه
+      for (let c = 0; c < 4; c++) {
+        const ca = Math.PI / 4 + c * Math.PI / 2;
+        addLocal(Math.cos(ca) * 12.4, Math.sin(ca) * 12.4, 1.05);
+      }
+      // تیرک پرچم
+      addLocal(0, 13.5, 0.3);
       const site = addABM(x, z);
+      site.solids = mine;
       site.base = g;
       site.maxHp = site.hp = 120;      // سامانهٔ مستحکم‌شده
-      site.range = 700;                 // برد رهگیری بالاتر
-      site.reload = 1.3;                // خشاب‌گذاری سریع
-      site.salvo = true;                // دو موشک رهگیر پشت سر هم
-      site.cd = 0.8;
+      site.range = 760;                 // برد رهگیری بالاتر
+      site.reload = 0.7;                // خشاب‌گذاری سریع
+      site.salvo = true;
+      site.tubes = 4;                   // چهارلول → چهار رهگیر در هر درگیری
+      site.cd = 0.5;
       return site;
     }
 
@@ -4011,7 +4061,13 @@
       else if (kind === "l") { scene.remove(searchlights[idx].mesh); scene.remove(searchlights[idx].beam); searchlights.splice(idx, 1); applyTheme(); }
       else if (kind === "t") { scene.remove(tanks[idx].mesh); tanks.splice(idx, 1); }
       else if (kind === "j") { scene.remove(jets[idx].mesh); jets.splice(idx, 1); }
-      else if (kind === "a") { scene.remove(abmSites[idx].mesh); abmSites.splice(idx, 1); }
+      else if (kind === "a") {
+        const site = abmSites[idx];
+        scene.remove(site.mesh);
+        if (site.base) scene.remove(site.base);
+        if (site.solids) for (const o of site.solids) { const k = solids.indexOf(o); if (k >= 0) solids.splice(k, 1); }
+        abmSites.splice(idx, 1);
+      }
     }
 
     window.addEventListener("pointerdown", (e) => {
@@ -4351,8 +4407,13 @@
             if (!lbBlocked(playerPos.x, nz) && !lbSoldierBlocked(playerPos.x, nz)) playerPos.z = nz;
           }
         } else {
-          playerPos.x = nx;
-          playerPos.z = nz;
+          if (!solidBlocked(nx, nz, 0.55)) {
+            playerPos.x = nx;
+            playerPos.z = nz;
+          } else {
+            if (!solidBlocked(nx, playerPos.z, 0.55)) playerPos.x = nx;
+            if (!solidBlocked(playerPos.x, nz, 0.55)) playerPos.z = nz;
+          }
         }
         playerPos.x = THREE.MathUtils.clamp(playerPos.x, -PLAY_HALF, PLAY_HALF);
         playerPos.z = THREE.MathUtils.clamp(playerPos.z, -PLAY_HALF, PLAY_HALF);
@@ -10069,11 +10130,15 @@
       },
       heavyCount: () => heavyMissiles.length,
       etanks: () => tanks.filter((t) => t.iraqi).map((t) => ({ x: +t.pos.x.toFixed(1), z: +t.pos.z.toFixed(1), cd: +t.cooldown.toFixed(1), dry: !!t.dry })),
-      taxis: () => taxis.length
+      taxis: () => taxis.length,
+      blocked: (x, z) => solidBlocked(x, z, 0.55),
+      solidCount: () => solids.length,
+      pos: () => ({ x: +playerPos.x.toFixed(2), z: +playerPos.z.toFixed(2) }),
+      look: (yaw) => { camYaw = yaw; camPitch = 0; camPitch = 0; }
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-24.18", tag: "v3.29" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-24.19", tag: "v3.30" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
@@ -10272,7 +10337,8 @@
       bunkers.length = 0;
       for (const l of searchlights) { scene.remove(l.mesh); scene.remove(l.beam); }
       searchlights.length = 0;
-      for (const a of abmSites) scene.remove(a.mesh);
+      for (const a of abmSites) { scene.remove(a.mesh); if (a.base) scene.remove(a.base); }
+      for (const o of abmSites) if (o.solids) for (const sd of o.solids) { const k = solids.indexOf(sd); if (k >= 0) solids.splice(k, 1); }
       abmSites.length = 0;
       for (const it of interceptors) scene.remove(it.mesh);
       interceptors.length = 0;
