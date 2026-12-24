@@ -4,7 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>نبرد پدافند ۸×۸ — نسخه پیشرفته</title>
-  <meta name="theme-color" content="#0b1116" />
+  <script type="importmap">
+  { "imports": { "three": "./three.module.js" } }
+</script>
+<meta name="theme-color" content="#0b1116" />
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="icon" href="favicon.ico" />
@@ -544,6 +547,9 @@
 
   <script type="module">
     import * as THREE from "./three.module.js";
+    import { MeshBVH, acceleratedRaycast } from "./lib/three-mesh-bvh.module.js";
+    import { mergeGeometries } from "./utils/BufferGeometryUtils.js";
+    THREE.Mesh.prototype.raycast = acceleratedRaycast;
     import { GLTFLoader } from "./loaders/GLTFLoader.js";
     import * as SkeletonUtils from "./utils/SkeletonUtils.js";
 
@@ -5088,6 +5094,7 @@
       if (cov.hp <= 0) {
         cov.hp = 0;
         cov.alive = false;
+        lbBVHDirty = true;
       }
     }
 
@@ -6506,6 +6513,47 @@
 
     const lbShotStats = { total: 0, ally: 0, flesh: 0, near: 0, far: 0, hidden: 0 };
 
+    // ---------- موتور خط دید: three-mesh-bvh (گیت‌هاب gkjohnson/three-mesh-bvh) ----------
+    let lbBVH = null, lbBVHDirty = true, lbBVHTris = 0, lbBVHLastTry = 0;
+    const lbBVHStats = { checks: 0, blocked: 0, disagree: 0, rebuilds: 0 };
+    const _lbRay = new THREE.Ray();
+    const _lbDir = new THREE.Vector3();
+
+    function lbBVHRebuild() {
+      const geos = [];
+      for (const c of lbCovers.concat(lbBaseWalls)) {
+        if (!c.alive || c.hp <= 0) continue;
+        const h = Math.max(0.2, c.height);
+        const g = new THREE.BoxGeometry(c.width, h + 0.1, c.thickness);
+        g.translate(c.group.position.x, (h - 0.1) / 2, c.group.position.z);
+        geos.push(g);
+      }
+      if (!geos.length) { lbBVH = null; lbBVHTris = 0; lbBVHDirty = false; return; }
+      const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
+      for (const g of geos) if (g !== merged) g.dispose();
+      lbBVH = new MeshBVH(merged);
+      lbBVHTris = merged.index ? merged.index.count / 3 : merged.attributes.position.count / 3;
+      merged.dispose();
+      lbBVHDirty = false;
+      lbBVHStats.rebuilds++;
+    }
+
+    // آیا سنگری جلوی مسیر گلوله است؟ (BVH)
+    function lbBVHBlocked(from, aim) {
+      if (lbBVHDirty || !lbBVH) {
+        if (lbTime - lbBVHLastTry > 0.5) { lbBVHLastTry = lbTime; lbBVHRebuild(); }
+      }
+      if (!lbBVH) return null;
+      _lbDir.copy(aim).sub(from);
+      const dist = _lbDir.length();
+      if (dist < 0.5) return false;
+      _lbDir.divideScalar(dist);
+      _lbRay.origin.copy(from);
+      _lbRay.direction.copy(_lbDir);
+      const hit = lbBVH.raycastFirst(_lbRay, THREE.DoubleSide);
+      return !!hit && hit.distance < dist - 0.3;
+    }
+
     // خط دید آزاد است؟ (اگر سنگر/زمین جلوی مسیر گلوله باشد، تیر حرام است)
     function lbHasLOS(from, aim) {
       const dir = aim.clone().sub(from);
@@ -6513,7 +6561,13 @@
       if (dist < 0.5) return true;
       dir.divideScalar(dist);
       const end = lbRayEnd(from, from.clone().addScaledVector(dir, dist));
-      return end.point.distanceTo(from) > dist - 0.3;
+      const analytic = end.point.distanceTo(from) > dist - 0.3;
+      const bvh = lbBVHBlocked(from, aim);
+      if (bvh === null) return analytic;
+      lbBVHStats.checks++;
+      if (bvh) lbBVHStats.blocked++;
+      if (bvh === analytic) lbBVHStats.disagree++;   // bvh=بسته، analytic=باز → تناقض
+      return !bvh;
     }
 
     function lbShoot(s) {
@@ -8240,6 +8294,7 @@
       for (const d of lbDrips) { d.mesh.visible = false; lbDripPool.push(d); }
       lbDrips.length = 0;
       lbRoot.clear();
+      lbBVHDirty = true; lbBVH = null;
       lbUnits.length = 0;
       lbAmmo.stage = "idle"; lbAmmo.t = 0; lbAmmo.side = null; lbAmmo.tent = null; lbAmmo.heli = null;
       lbAmmo.bomber = null; lbAmmo.ralliers = null; lbAmmo.cmdr = null; lbAmmo.target = null;
@@ -8476,6 +8531,9 @@
           bz: lbAmmo.bomber ? +lbAmmo.bomber.pos.z.toFixed(1) : null,
           rally: lbUnits.filter((u) => u.state === "rally").length,
           dead: lbUnits.filter((u) => !u.alive).length }),
+        settings: (k, v) => { lbSettings[k] = v; return lbSettings[k]; },
+        bvh: () => ({ ready: !!lbBVH, tris: lbBVHTris, ...lbBVHStats }),
+        bvhRebuild: () => { lbBVHDirty = true; lbBVHRebuild(); return lbBVHTris; },
         shotStats: () => ({ ...lbShotStats }),
         shotReset: () => { for (const k in lbShotStats) lbShotStats[k] = 0; },
         forceAmmo: (side) => lbAmmoBegin(side || "ally", true),
@@ -9141,7 +9199,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-24.06", tag: "v3.17" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-24.07", tag: "v3.18" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
