@@ -5846,8 +5846,10 @@
       t.tail.material = lbTracerMat[side];
       t.mesh.visible = true;
       t.from.copy(from); t.dir.copy(dir); t.dist = dist; t.trav = 0;
-      t.speed = 165 + Math.random() * 55;          // m/s — سریع، ولی با فاصله چشم قابل دیدن
+      // سرعت آرام و سینمایی: از نمای بالای میدان، پرواز گلوله با چشم دنبال می‌شود
+      t.speed = 42 + Math.random() * 20;           // m/s — ۴۰ متر در حدود یک ثانیه
       t.head.position.copy(from);
+      t.head.scale.setScalar(lbSpectate ? 1.9 : 1);
       t.tail.position.copy(from);
       t.tail.scale.set(1, 1, 0.01);
       lbTracers.push(t);
@@ -6759,7 +6761,7 @@
         const d = Math.min(b.trav, b.dist);
         const px = b.from.x + b.dir.x * d, py = b.from.y + b.dir.y * d, pz = b.from.z + b.dir.z * d;
         b.head.position.set(px, py, pz);
-        const L = Math.max(0.05, Math.min(2.6, b.trav));
+        const L = Math.max(0.05, Math.min(1.5, b.trav));
         b.tail.position.set(px - b.dir.x * L * 0.5, py - b.dir.y * L * 0.5, pz - b.dir.z * L * 0.5);
         b.tail.lookAt(px, py, pz);
         b.tail.scale.set(1, 1, L);
