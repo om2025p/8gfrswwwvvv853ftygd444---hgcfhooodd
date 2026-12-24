@@ -497,6 +497,7 @@
         <button id="rc-map-load" class="rc-btn">📂 بارگذاری</button>
         <button id="rc-undo" class="rc-btn" style="grid-column: span 2;">↩️ واگرد آخرین استقرار</button>
         <button id="rc-ground" class="rc-btn" style="grid-column: span 2;">🧍 حالت: فرمانده (Tab)</button>
+        <button id="rc-spectate" class="rc-btn" style="grid-column: span 2;">🎬 گزارشگر: روشن</button>
         <button id="rc-editor" class="rc-btn" style="grid-column: span 2;">🛠️ ادیتور نقشه: خاموش</button>
         <button id="rc-ranks" class="rc-btn" style="grid-column: span 2;">🏅 جدول درجه‌ها (۱ تا ۵۰)</button>
         <button id="lb-settings-btn" class="rc-btn lb-only">⚙️ تنظیمات میدان</button>
@@ -3967,6 +3968,7 @@
     let lbPlayerHits = 0;
     function damagePlayer(amount, pierce = false) {
       if (playerDead || invuln > 0) return;
+      if (spectate) return;   // خبرنگار در امان است
       if (lbSpectate) return;
       lbPlayerHits++;
       let mul = pierce ? 1 : coverFactor();
@@ -4453,7 +4455,8 @@
         lbBobAmp = Math.max(0, lbBobAmp - dt * 3.5);
       }
 
-      playerPos.y = getTerrainHeight(playerPos.x, playerPos.z) + (playerDead ? 1.1 : battleMode ? 1.62 : groundMode ? 1.75 : 2.4);
+      playerPos.y = (spectate && !battleMode && !editorMode) ? specY
+        : getTerrainHeight(playerPos.x, playerPos.z) + (playerDead ? 1.1 : battleMode ? 1.62 : groundMode ? 1.75 : 2.4);
       camera.position.copy(playerPos);
       if (battleMode && lbBobAmp > 0.01) {
         camera.position.addScaledVector(right, Math.sin(lbBobPhase) * 0.032 * lbBobAmp);
@@ -5205,6 +5208,8 @@
       updateABM(dt);
       updateMission(dt);
       updateLiaisons(dt);
+      updateSpectator(dt);
+      updateAutoBuild(dt);
 
       // لاشه‌ها می‌مانند تا موشک روی همان نقطه بخورد (یا در آرامش برای تمرین منفجر شوند)
       for (let i = wrecks.length - 1; i >= 0; i--) {
@@ -10507,6 +10512,7 @@
       if (mission.mode === "free" || mission.over) return;
       if (baseObj.dead) { missionEnd(false); return; }
       if (mission.phase === "prep") {
+        if (spectate && mission.prep > 6) mission.prep = 6;
         mission.prep -= dt;
         const el = document.getElementById("rc-wave");
         if (el) el.textContent = "آماده‌سازی " + Math.max(0, Math.ceil(mission.prep)) + "s";
@@ -10565,6 +10571,154 @@
     });
     setCreditsText();
 
+    // ================= گزارشگر خودکار (تماشا بدون دکمه) =================
+    let spectate = true;
+    let specSub = { kind: "base", pos: null, dist: 90, dy: 34 };
+    let specT = 0, specOrbit = Math.random() * 6.28, specY = 40, specCapT = 0, specRestartT = 0, autoBuildT = 7;
+    let specAutoStartT = 0, specAutoDone = false;
+
+    const specBar = document.createElement("div");
+    specBar.style.cssText = "position:fixed;top:12px;left:50%;transform:translateX(-50%);display:none;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:rgba(10,14,20,.74);border:1px solid rgba(255,80,80,.45);color:#ffe8e8;font-size:12px;z-index:60";
+    specBar.innerHTML = '<span style="width:8px;height:8px;border-radius:50%;background:#ff4646;box-shadow:0 0 10px #ff4646;display:inline-block"></span> LIVE — گزارشگر میدان';
+    document.body.appendChild(specBar);
+    const specCap = document.createElement("div");
+    specCap.style.cssText = "position:fixed;bottom:70px;left:50%;transform:translateX(-50%);max-width:82vw;padding:8px 16px;border-radius:12px;background:rgba(8,12,17,.8);border:1px solid rgba(120,200,255,.22);color:#e6f1f8;font-size:13px;z-index:60;opacity:0;transition:opacity .35s;text-align:center;pointer-events:none;direction:rtl";
+    document.body.appendChild(specCap);
+
+    function specSay(txt) {
+      specCap.textContent = txt;
+      specCap.style.opacity = "1";
+      specCapT = 5.5;
+    }
+
+    function specPickSubject() {
+      if (heavyMissiles.length) return { kind: "heavy", pos: heavyMissiles[0].pos, dist: 52, dy: 20 };
+      if (interceptors.length) return { kind: "interceptor", pos: interceptors[0].pos, dist: 40, dy: 14 };
+      const kam = jets.filter((j) => j.kamikaze && !j.dying);
+      if (kam.length) return { kind: "kamikaze", pos: kam[0].pos, dist: 48, dy: 12 };
+      const atk = jets.filter((j) => !j.dying && j.atk && j.atk.st !== "patrol");
+      if (atk.length) return { kind: "jet", pos: atk[0].pos, dist: 62, dy: 14 };
+      const anyJet = jets.filter((j) => !j.dying);
+      if (anyJet.length) return { kind: "jet", pos: anyJet[0].pos, dist: 74, dy: 18 };
+      const foe = tanks.filter((t) => t.iraqi);
+      if (foe.length) return { kind: "tank", pos: foe[0].pos, dist: 46, dy: 11 };
+      if (units.length) return { kind: "defense", pos: units[Math.floor(Math.random() * units.length)].pos, dist: 32, dy: 11 };
+      return { kind: "base", pos: baseObj.pos, dist: 85, dy: 32 };
+    }
+
+    const SPEC_LINES = {
+      heavy: "🚨 موشک ممنوعه در راه است — همه چشم به آسمان",
+      interceptor: "🚀 موشک رهگیر در پرواز؛ ثانیه‌های حساس",
+      kamikaze: "🛸 پهپاد انتحاری شیرجه می‌زند",
+      jet: "✈️ جنگندهٔ دشمن در ارتفاع کم؛ پدافند بیدار است",
+      tank: "🚜 ستون زرهی دشمن در حال پیشروی",
+      defense: "🛡️ مواضع پدافندی؛ خدمه سر جایشان",
+      base: "🏕️ گشت آرام روی پایگاه"
+    };
+
+    function updateSpectator(dt) {
+      const on = spectate && !battleMode && !editorMode;
+      specBar.style.display = on ? "flex" : "none";
+      if (specCapT > 0) { specCapT -= dt; if (specCapT <= 0) specCap.style.opacity = "0"; }
+      if (!on) { specCap.style.opacity = "0"; return; }
+
+      // بازگشت خودکار پس از کارنامه
+      if (mission.over) {
+        specRestartT += dt;
+        if (specRestartT > 12) { specRestartT = 0; reportEl.style.display = "none"; setMission(mission.mode); }
+      } else specRestartT = 0;
+
+      if (!specAutoDone && mission.mode === "free") {
+        specAutoStartT += dt;
+        if (specAutoStartT > 6) {
+          specAutoDone = true;
+          setMission("survival");
+          specSay("🎬 نمایش خودکار شروع شد — بقای بی‌پایان");
+        }
+      }
+      specT -= dt;
+      if (specT <= 0) {
+        specT = 6 + Math.random() * 4;
+        specSub = specPickSubject();
+        specSay(SPEC_LINES[specSub.kind] || "");
+      }
+      const sub = specSub;
+      if (!sub.pos) sub.pos = baseObj.pos;
+
+      specOrbit += dt * 0.26;
+      const gy = getTerrainHeight(sub.pos.x, sub.pos.z);
+      const want = new THREE.Vector3(
+        sub.pos.x + Math.cos(specOrbit) * sub.dist,
+        Math.max(gy + 8, (sub.pos.y || gy) + sub.dy),
+        sub.pos.z + Math.sin(specOrbit) * sub.dist
+      );
+      want.x = THREE.MathUtils.clamp(want.x, -PLAY_HALF + 6, PLAY_HALF - 6);
+      want.z = THREE.MathUtils.clamp(want.z, -PLAY_HALF + 6, PLAY_HALF - 6);
+      want.y = Math.max(want.y, getTerrainHeight(want.x, want.z) + 5);
+
+      const k = 1 - Math.exp(-dt * 1.8);
+      playerPos.x += (want.x - playerPos.x) * k;
+      playerPos.z += (want.z - playerPos.z) * k;
+      specY += (want.y - specY) * k;
+
+      const dx = sub.pos.x - playerPos.x, dz = sub.pos.z - playerPos.z;
+      const dy = (sub.pos.y || gy) - specY;
+      const wantYaw = Math.atan2(-dx, -dz);
+      const wantPitch = Math.atan2(dy, Math.hypot(dx, dz) || 1);
+      let dyaw = wantYaw - camYaw;
+      while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+      while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+      camYaw += dyaw * Math.min(1, dt * 2.6);
+      camPitch += (wantPitch - camPitch) * Math.min(1, dt * 2.6);
+
+      lbMoveVel.set(0, 0, 0);
+    }
+
+    function updateAutoBuild(dt) {
+      if (!spectate || editorMode || battleMode || mission.over) return;
+      autoBuildT -= dt;
+      if (autoBuildT > 0) return;
+      autoBuildT = 6 + Math.random() * 5;
+      if (units.length >= 16) return;
+      const cnt = (t) => units.filter((u) => u.type === t).length;
+      let pick = null;
+      if (!abmSites.length) pick = "abm";
+      else if (!cnt("radar")) pick = "radar";
+      else if (cnt("launcher") < 3) pick = "launcher";
+      else if (cnt("aa") < 4) pick = "aa";
+      else if (cnt("quad") < 3) pick = "quad";
+      else if (cnt("point") < 2) pick = "point";
+      else if (cnt("launcherb") < 2) pick = "launcherb";
+      if (!pick) return;
+      // جای مناسب: حلقه‌ای دور پایگاه
+      for (let attempt = 0; attempt < 12; attempt++) {
+        const a = Math.random() * Math.PI * 2, r = 34 + Math.random() * 62;
+        const x = baseObj.pos.x + Math.cos(a) * r, z = baseObj.pos.z + Math.sin(a) * r;
+        if (Math.abs(x) > 180 || Math.abs(z) > 180) continue;
+        if (solidBlocked(x, z, 4)) continue;
+        if (!missionSpend(pick)) return;
+        placeTracked(() => (pick === "abm" ? addABMBase(x, z) : addUnit(pick, x, z)));
+        return;
+      }
+    }
+
+    function setSpectate(on) {
+      spectate = on;
+      for (const id of ["joystick-zone", "fire-btn", "crosshair"]) {
+        const el = document.getElementById(id);
+        if (el) el.style.display = on ? "none" : "";
+      }
+      const b = document.getElementById("rc-spectate");
+      if (b) b.textContent = on ? "🎬 گزارشگر: روشن" : "🎬 گزارشگر: خاموش";
+      if (on) { specT = 0; specSay("🎬 گزارشگر روشن شد — فقط تماشا کن"); }
+      else { specCap.style.opacity = "0"; specBar.style.display = "none"; }
+      showToast(on ? "🎬 حالت گزارشگری — دوربین خودش کار می‌کند" : "🎮 کنترل دست خودت");
+    }
+
+    const btnSpectate = document.getElementById("rc-spectate");
+    if (btnSpectate) btnSpectate.addEventListener("click", () => setSpectate(!spectate));
+    setSpectate(true);
+
     // قلاب تست ادیتور و سامانهٔ ضدِ موشک
     window.__lbEd = {
       place: (kind, x, z) => {
@@ -10621,7 +10775,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-24.20", tag: "v3.31" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-24.21", tag: "v3.32" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
