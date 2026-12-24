@@ -3772,3 +3772,20 @@ PUT  /repos/{repo}/contents/{path}                → base64 از FileReader
     جلوتر از لبهٔ سنگر (`thickness/2 + 0.32`).
   - `sigma`: ۰.۰۰۴۲ → ۰.۰۰۲۶ با سقف ۰.۰۱۲ و افت فاصله ملایم‌تر (`1 + d/220`).
 - **نتیجه**: نرخ اصابت ۳۷٪ → **۶۵٪**، تعداد تیر ۳۱۴ → ۲۵۵، ۴۵ مورد «نگه‌داشتن تیر».
+
+## 2026-12-24 (۷) — موتور خط دید از گیت‌هاب: three-mesh-bvh (v3.18)
+
+- **کتابخانه**: `padafand/lib/three-mesh-bvh.module.js` (v0.8.3، پروژهٔ
+  https://github.com/gkjohnson/three-mesh-bvh ، مجوز MIT — فایل LICENSE کنارش).
+- **import map** در `index.html`: `{ "imports": { "three": "./three.module.js" } }`
+  تا ایمپورت `three` داخل کتابخانه به همان `three.module.js` خودمان وصل شود.
+- **`lbBVHRebuild()`**: برای هر سنگر زنده یک `BoxGeometry` (از `-0.1` تا `height`،
+  هم‌اندازهٔ جعبهٔ تحلیلی) می‌سازد، با `mergeGeometries` یکی می‌کند و `new MeshBVH(...)`
+  می‌زند (۷۶۸ مثلث). با `lbBVHDirty` بعد از ساخت/تخریب سنگر و در `lbTeardown` بازسازی می‌شود.
+- **`lbBVHBlocked(from, aim)`**: `bvh.raycastFirst(ray, DoubleSide)` → اگر فاصلهٔ برخورد
+  از هدف کمتر باشد، خط دید بسته است. `lbHasLOS` حالا **BVH را مرجع** می‌گیرد و اگر
+  BVH آماده نباشد به روش تحلیلی (`lbRayEnd`) برمی‌گردد.
+- **تله**: `lbBVHBlocked` مقدار «بسته» برمی‌گرداند؛ `lbHasLOS` باید `!bvh` بدهد
+  (یک بار معکوس نوشتم و سربازها روی خط باز نگه‌داشتن تیر کردند!).
+- **تأیید**: `__lbDebug.bvh()` → `{ready:true, tris:768, checks:98, blocked:7, disagree:0}`؛
+  `disagree` = تعداد تناقض BVH با روش تحلیلی = **۰**.
