@@ -5106,6 +5106,219 @@
       return "legR";
     }
 
+    // ---------- رویداد نادر: مهمات تمام شد → درخواست هلیکوپتر → جواب سر بالا → خیمه → داوطلب انتحاری ----------
+    const lbAmmo = { stage: "idle", t: 0, side: null, tent: null, heli: null, bomber: null, ralliers: null,
+      cmdr: null, target: null, cool: 55, done: false, checkT: 0 };
+
+    function lbLineZOf(side) { return LB_CENTER_Z + lbSideSign(side) * LB_LINE_Z; }
+
+    function lbBuildTent(side) {
+      const g = new THREE.Group();
+      const sx = lbRand(0, 1) < 0.5 ? -1 : 1;
+      g.position.set(sx * 15 + lbRand(-2, 2), 0, lbLineZOf(side) + lbSideSign(side) * 12);
+      const cloth = new THREE.MeshStandardMaterial({ color: 0x9a8a5e, roughness: 0.96, side: THREE.DoubleSide });
+      const poleMat = new THREE.MeshStandardMaterial({ color: 0x4a3d2a, roughness: 0.9 });
+      const half = 1.55, apex = 2.35, eave = 0.85;
+      const panelLen = Math.hypot(half, apex - eave) + 0.08;
+      const ang = Math.atan2(apex - eave, half);
+      for (const k of [-1, 1]) {
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(panelLen, 0.06, 4.2), cloth);
+        panel.rotation.z = -k * ang;
+        panel.position.set(k * half / 2, (apex + eave) / 2, 0);
+        panel.castShadow = true;
+        panel.receiveShadow = true;
+        g.add(panel);
+      }
+      const back = new THREE.Mesh(new THREE.BoxGeometry(half * 2, apex - 0.1, 0.06), cloth);
+      back.position.set(0, (apex - 0.1) / 2, -2.05);
+      back.castShadow = true;
+      g.add(back);
+      for (const k of [-1, 1]) {
+        for (const zz of [-1.95, 1.95]) {
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, eave + 0.05, 6), poleMat);
+          pole.position.set(k * half, (eave + 0.05) / 2, zz);
+          pole.castShadow = true;
+          g.add(pole);
+        }
+      }
+      for (const zz of [-2.1, 2.1]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, apex, 6), poleMat);
+        leg.position.set(0, apex / 2, zz);
+        g.add(leg);
+      }
+      const ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 4.4, 6), poleMat);
+      ridge.rotation.x = Math.PI / 2;
+      ridge.position.set(0, apex, 0);
+      g.add(ridge);
+      // چند جعبه مهمات خالی و یک چراغ
+      const crateMat = new THREE.MeshStandardMaterial({ color: 0x6d5c3a, roughness: 0.95 });
+      for (const [cx, cz] of [[1.9, 1.2], [2.3, 0.6]]) {
+        const crate = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.45, 0.5), crateMat);
+        crate.position.set(cx, 0.23, cz);
+        crate.castShadow = true;
+        g.add(crate);
+      }
+      lbRoot.add(g);
+      return g;
+    }
+
+    function lbSpawnHeli(side) {
+      const g = new THREE.Group();
+      const hullMat = new THREE.MeshStandardMaterial({ color: 0x3b4438, roughness: 0.7 });
+      const darkMat2 = new THREE.MeshStandardMaterial({ color: 0x2a322c, roughness: 0.75 });
+      const bladeMat = new THREE.MeshStandardMaterial({ color: 0x1d2220, roughness: 0.6 });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.15, 3.6), hullMat);
+      const nose = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.9, 1.0), darkMat2);
+      nose.position.set(0, -0.05, 2.1);
+      const boom = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 3.4), hullMat);
+      boom.position.set(0, 0.25, -3.2);
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.8, 0.5), darkMat2);
+      fin.position.set(0, 0.55, -4.7);
+      const rotor = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.06, 0.34), bladeMat);
+      rotor.position.set(0, 0.85, 0);
+      const tailRotor = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.5, 0.18), bladeMat);
+      tailRotor.position.set(0.16, 0.6, -4.9);
+      const skidMat = new THREE.MeshStandardMaterial({ color: 0x22282a, roughness: 0.8 });
+      for (const m of [body, nose, boom, fin, rotor, tailRotor]) { m.castShadow = true; g.add(m); }
+      for (const k of [-1, 1]) {
+        const skid = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 3.0), skidMat);
+        skid.position.set(k * 0.72, -0.72, 0.2);
+        g.add(skid);
+      }
+      g.position.set(-64, 16, LB_CENTER_Z + lbRand(-3, 3));
+      g.rotation.y = Math.PI / 2;
+      lbRoot.add(g);
+      return { g, rotor, tailRotor, t: 0 };
+    }
+
+    function lbAmmoBegin(side, force) {
+      const A = lbAmmo;
+      const dry = lbUnits.filter((u) => u.side === side && u.alive && !u.downed && !u.treating && u.reserve <= 0 && u.mag <= 0);
+      const pool = dry.length ? dry : (force ? lbUnits.filter((u) => u.side === side && u.alive && !u.downed && !u.treating) : []);
+      if (!pool.length) return false;
+      A.stage = "radio"; A.t = 4.2; A.side = side; A.done = true; A.target = null;
+      A.cmdr = lbCommanders[side] || pool[0];
+      lbSay(pool[Math.floor(Math.random() * pool.length)], lbLine("ammoAsk"), 4.2);
+      showToast("📻 بی‌سیم: «مهمات تموم شده، هلیکوپتر بفرستید»");
+      return true;
+    }
+
+    function lbAmmoEnd() {
+      const A = lbAmmo;
+      if (A.tent) { lbRoot.remove(A.tent); A.tent = null; }
+      for (const u of lbUnits) {
+        if (u.state === "rally") { u.state = "hide"; u.stateT = 0.4; u.outPos = null; }
+      }
+      A.stage = "idle"; A.t = 0; A.bomber = null; A.ralliers = null; A.cmdr = null;
+      A.cool = 1e9;   // یک بار در هر نبرد
+    }
+
+    function lbDetonate(s) {
+      if (!s) return;
+      const p = s.pos.clone().add(new THREE.Vector3(0, 1.1, 0));
+      for (let i = 0; i < 30; i++) {
+        spawnParticle(p.clone(), new THREE.Vector3(lbRand(-6, 6), lbRand(1.5, 9), lbRand(-6, 6)),
+          i % 3 === 0 ? 0xffc46b : 0x2a231c, lbRand(0.14, 0.34), lbRand(0.5, 1.1), 2.6, 0.7);
+      }
+      for (let i = 0; i < 14; i++) {
+        spawnParticle(p.clone(), new THREE.Vector3(lbRand(-8, 8), lbRand(2, 11), lbRand(-8, 8)),
+          0xb9a072, lbRand(0.2, 0.45), lbRand(0.7, 1.4), 3.0, 0.5);
+      }
+      lbImpact(p.clone(), "sand");
+      const R = 8.5;
+      for (const o of lbUnits) {
+        if (!o.alive || o === s) continue;
+        const d = o.pos.distanceTo(s.pos);
+        if (d > R) continue;
+        const dmg = 150 * (1 - d / R);
+        lbHurtSoft(o, o.side === s.side ? dmg * 0.45 : dmg);
+      }
+      if (s.vestMesh) s.vestMesh.visible = false;
+      showToast("💥 انفجار در خط دشمن!");
+      if (s.alive) lbKill(s);
+    }
+
+    function lbAmmoStep(dt) {
+      if (lbEnded) return;
+      const A = lbAmmo;
+      if (A.heli) {
+        const h = A.heli;
+        h.t += dt;
+        h.g.position.x += 26 * dt;
+        h.g.position.y = 16 + Math.sin(h.t * 1.4) * 0.3;
+        h.g.rotation.z = Math.sin(h.t * 0.9) * 0.05;
+        h.rotor.rotation.y += 34 * dt;
+        h.tailRotor.rotation.x += 26 * dt;
+        if (h.g.position.x > 78) { lbRoot.remove(h.g); A.heli = null; }
+      }
+      if (A.stage === "idle") {
+        if (A.done) return;
+        A.cool = Math.max(0, A.cool - dt);
+        if (A.cool > 0) return;
+        A.checkT += dt;
+        if (A.checkT < 3) return;
+        A.checkT = 0;
+        for (const side of ["ally", "enemy"]) {
+          const dry = lbUnits.filter((u) => u.side === side && u.alive && !u.downed && !u.treating && u.reserve <= 0 && u.mag <= 0);
+          if (dry.length >= 3 && Math.random() < 0.5) { lbAmmoBegin(side); break; }
+        }
+        return;
+      }
+      A.t -= dt;
+      if (A.stage === "radio") {
+        if (A.t <= 0) {
+          A.stage = "refusal"; A.t = 4.2;
+          A.heli = lbSpawnHeli(A.side);                  // هلیکوپتر می‌آید، ولی چیزی نمی‌ریزد
+          showToast("🚁 هلیکوپتر آمد... و بدون مهمات رد شد");
+          if (A.cmdr && A.cmdr.alive) lbSay(A.cmdr, lbLine("ammoNo"), 4.2);
+        }
+      } else if (A.stage === "refusal") {
+        if (A.t <= 0) {
+          A.stage = "rally"; A.t = 10;
+          A.tent = lbBuildTent(A.side);
+          const pool = lbUnits.filter((u) => u.side === A.side && u.alive && !u.downed && !u.treating && !u.evacuating);
+          A.ralliers = pool.slice(0, Math.min(7, pool.length));
+          A.ralliers.forEach((u, i) => {
+            const a = (i / Math.max(1, A.ralliers.length)) * Math.PI * 2;
+            u.state = "rally";
+            u.stateT = 10;
+            u.outT = 0;
+            u.outPos = { x: A.tent.position.x + Math.cos(a) * 2.4, z: A.tent.position.z + Math.sin(a) * 1.8 };
+          });
+          if (A.ralliers[0]) lbSay(A.ralliers[0], lbLine("tentRally"), 3.8);
+          showToast("⛺ فرمانده همه را وسط خیمه جمع کرد");
+        }
+      } else if (A.stage === "rally") {
+        if (A.t <= 0) {
+          const pool = (A.ralliers || []).filter((u) => u.alive && !u.downed && !u.treating);
+          if (!pool.length) { lbAmmoEnd(); return; }
+          const b = pool[Math.floor(Math.random() * pool.length)];
+          A.bomber = b;
+          b.bomber = true;
+          b.state = "charge";
+          b.stateT = 60;
+          b.outPos = null;
+          b.outT = 0;
+          b.accMul = (b.accMul || 1) * 1.1;
+          b.hp = Math.min(100, b.hp + 30);   // آدرنالین: تا رسیدن به خط دوام بیاورد
+          A.target = { x: lbRand(-5, 5), z: lbLineZOf(b.side === "ally" ? "enemy" : "ally") };
+          const vest = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.52, 0.3),
+            new THREE.MeshStandardMaterial({ color: 0x8f2020, roughness: 0.8, emissive: 0x3a0808 }));
+          vest.position.set(0, 1.22, 0.1);
+          b.mesh.add(vest);
+          b.vestMesh = vest;
+          lbSay(b, lbLine("volunteer"), 4.2);
+          showToast("💣 یک داوطلب جلیقهٔ انتحاری بست و راه افتاد");
+          A.stage = "charge"; A.t = 60;
+        }
+      } else if (A.stage === "charge") {
+        const b = A.bomber;
+        if (!b) { lbAmmoEnd(); return; }
+        if (!b.alive) { lbDetonate(b); lbAmmoEnd(); return; }   // در راه افتاد → همان‌جا می‌ترکد
+        if (b.state !== "charge" || A.t <= 0) { lbDetonate(b); lbAmmoEnd(); }
+      }
+    }
+
     // نقطهٔ بیرون‌زدن: چند متر از سنگر به سمت خط میانی، ولی هرگز از وسط میدان جلوتر نمی‌رود
     function lbStepOutPos(s) {
       const sign = lbSideSign(s.side);
@@ -5783,6 +5996,25 @@
       cmdRetreat: ["عقب‌نشینی منظم، سنگرها رو نگه دارید", "عقب! ولی پراکنده، نه فرار", "خط دوم، آماده بشید"],
       victory: ["تموم شد... تموم شد!", "خط شکست، ولی ما موندیم", "خدا رو شکر، زنده‌ام"],
       defeat: ["خط شکست... عقب‌نشینی", "دیگه نمی‌شه موند", "مجبوریم بریم"],
+      ammoAsk: [
+        "بی‌سیم به عقب: مهمات تموم کرده، هلیکوپتر بفرستید", "مهمات! تکرار می‌کنم، مهمات!",
+        "خشاب نداریم، هوایی برسونید", "فرمانده، خط خالیه؛ گلوله نداریم", "درخواست فوری: مهمات و خشاب"
+      ],
+      ammoNo: [
+        "عقب: هلیکوپتر در دسترس نیست، خودتون رو با غنیمت سر کنید", "جواب دادن: سوخت نداریم، مهمات نمی‌رسه",
+        "پشت بی‌سیم خندیدن؛ گفتن «با چاقو بجنگید»", "منتظر هلیکوپتر نباشید، دستور نداریم",
+        "عقب گفت: بالاتر از سطح شما، درخواست رد شد"
+      ],
+      tentRally: [
+        "همه بیاید وسط خیمه، تصمیم با ماست", "جمع شید، این وضع نمی‌مونه",
+        "بیاید یه فکری بکنیم، گلوله که نداریم", "خیمه بزنید، حرف حساب دارم"
+      ],
+      volunteer: [
+        "من می‌رم... منو با خودم می‌برم", "کسی که برنگرده، من! من داوطلبم",
+        "من می‌رم تو دلشون، شما فقط دعا کنید", "جلیقه رو بدید به من"
+      ],
+      bomberGo: ["دارم می‌رم، پوشش بدید... نه، پوشش نمی‌خوام", "خداحافظ رفقا", "به مادرم نگید چطور رفتم"],
+      bomberBoom: ["...", "اَللّه‌اکبر", "برای همه‌مون"],
       idle: [
         "دیشب خواب دیدم خونه‌ام", "سیگار داری؟", "این سنگر از دیشب سردتر شده",
         "شنیدی؟ صدای موتور بود", "من دو ماهه نامه نگرفتم", "اگر برگردیم، مهمونی هست",
@@ -6686,6 +6918,32 @@
           }
           break;
         }
+        case "rally": {
+          lbPoseCrouch(s, 1);
+          s.peek = 1;
+          if (s.outPos) {
+            if (lbMoveTowards(s, s.outPos.x, s.outPos.z, 2.3, dt)) s.outPos = null;
+          }
+          s.stateT -= dt;
+          if (s.stateT <= 0 && !s.bomber) { s.state = "hide"; s.stateT = 0.4; }
+          break;
+        }
+        case "charge": {
+          lbPoseCrouch(s, 1);
+          s.peek = 1;
+          const tgt = lbAmmo.target || { x: 0, z: lbLineZOf(s.side === "ally" ? "enemy" : "ally") };
+          lbMoveTowards(s, tgt.x, tgt.z, 4.4, dt);
+          let near = 99;
+          for (const o of lbUnits) {
+            if (o.side === s.side || !o.alive || o.downed) continue;
+            const d = o.pos.distanceTo(s.pos);
+            if (d < near) near = d;
+          }
+          const lineZ = lbLineZOf(s.side === "ally" ? "enemy" : "ally");
+          const crossed = s.side === "ally" ? s.pos.z < lineZ - 1.5 : s.pos.z > lineZ + 1.5;
+          if (near < 2.8 || crossed) { lbDetonate(s); lbAmmoEnd(); }
+          break;
+        }
         case "outfire": {
           const M = LB_FIRE_MODES[s.fireMode] || LB_FIRE_MODES.burst;
           lbPoseCrouch(s, M.stance);
@@ -6773,6 +7031,7 @@
         }
       }
       lbAdvanceStep(dt);
+      lbAmmoStep(dt);
       if (!lbEnded) lbCheckEnd(dt);
     }
 
@@ -7937,6 +8196,9 @@
       lbDrips.length = 0;
       lbRoot.clear();
       lbUnits.length = 0;
+      lbAmmo.stage = "idle"; lbAmmo.t = 0; lbAmmo.side = null; lbAmmo.tent = null; lbAmmo.heli = null;
+      lbAmmo.bomber = null; lbAmmo.ralliers = null; lbAmmo.cmdr = null; lbAmmo.target = null;
+      lbAmmo.cool = 55; lbAmmo.done = false; lbAmmo.checkT = 0;
       lbCovers.length = 0;
       lbBaseWalls.length = 0;
       lbStretchers.length = 0;
@@ -8162,6 +8424,14 @@
           pos: [+b.head.position.x.toFixed(2), +b.head.position.y.toFixed(2), +b.head.position.z.toFixed(2)] })),
         modes: () => lbUnits.filter((u) => u.alive && u.state === "outfire")
           .map((u) => ({ side: u.side, mode: u.fireMode, z: +u.pos.z.toFixed(1), cover: +u.cover.z.toFixed(1) })),
+        ammo: () => ({ stage: lbAmmo.stage, t: +lbAmmo.t.toFixed(1), side: lbAmmo.side,
+          tent: !!lbAmmo.tent, heli: !!lbAmmo.heli,
+          tx: lbAmmo.tent ? +lbAmmo.tent.position.x.toFixed(1) : null,
+          tz: lbAmmo.tent ? +lbAmmo.tent.position.z.toFixed(1) : null, bomber: !!(lbAmmo.bomber && lbAmmo.bomber.alive),
+          bz: lbAmmo.bomber ? +lbAmmo.bomber.pos.z.toFixed(1) : null,
+          rally: lbUnits.filter((u) => u.state === "rally").length,
+          dead: lbUnits.filter((u) => !u.alive).length }),
+        forceAmmo: (side) => lbAmmoBegin(side || "ally", true),
         forceOut: () => { for (const u of lbUnits) { if (u.alive && !u.downed && !u.treating && u.state !== "outfire") { u.state = "move"; u.outPos = lbStepOutPos(u); u.outT = 2.6; u.outCd = 0; } } },
         tick: (n) => { for (let i = 0; i < (n || 1); i++) lbAiStep(1 / LB_AI_HZ); },
         dump: () => lbUnits.filter((u) => u.alive).slice(0, 6).map((u) => ({ st: u.state, outT: +(u.outT || 0).toFixed(1), z: +u.pos.z.toFixed(1), cz: +u.cover.z.toFixed(1) })),
@@ -8824,7 +9094,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-24.04", tag: "v3.15" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-24.05", tag: "v3.16" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
