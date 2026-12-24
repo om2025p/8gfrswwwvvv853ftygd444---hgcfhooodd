@@ -126,3 +126,18 @@ b03111e802dd6dbb3d38c141579f8368a08aba293a479c3863918994187d13b1  Soldier_LowPol
 e5abab6089d66181f755d8878a7ee08c89a0d0358e527b379db86022626b22e0  alternatives/LowpolySoldier.fbx
 2e0e23d9d8793c858de8aa5d9b8fdda03944842ddaac32988e610daafa22492c  alternatives/WW2_Soldier_German.glb
 ```
+
+---
+
+## ۷) چطور مدل را ببینم؟
+
+**الف) نمایشگر زندهٔ تعاملی (بدون نصب چیزی):**
+`https://work-1-bynwetnqpbcflwdk.prod-runtime.all-hands.dev/viewer.html`
+چرخش با درگ، زوم با چرخ ماوس، دکمه‌های «جلو/کنار/پشت/بالا»، پخش کلیپ‌های انیمیشن، نمایش استخوان‌ها (Skeleton) و وایرفریم، و انتخاب بین سه نسخهٔ GLB.
+
+**ب) عکس‌های آماده:** `preview/front.png`, `side.png`, `back.png`, `three_quarter.png`, `in_threejs.png`
+
+**ج) روی سیستم خودت:**
+- ویندوز ۱۰/۱۱: روی `Soldier_LowPoly_GameReady.glb` دوبار کلیک کن → برنامهٔ **3D Viewer** باز می‌شود.
+- Blender: `File → Import → glTF 2.0 (.glb/.gltf)`
+- مرورگر: فایل GLB را در https://gltf-viewer.donmccurdy.com بکش و رها کن.
