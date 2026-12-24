@@ -4,29 +4,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0d141a">
-<title>آزمایشگاه شلیک — نمونه‌های بیرون‌زدن از سنگر</title>
+<title>آزمایشگاه شلیک — حالت‌های شلیک و حالت گلوله</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0d141a; color: #d7e6f0;
     font-family: Tahoma, system-ui, sans-serif; }
   canvas { display: block; width: 100%; height: 100%; }
   #panel { position: fixed; top: 0; left: 0; right: 0; z-index: 60; direction: rtl;
-    display: flex; gap: 8px; padding: 8px; overflow-x: auto;
-    background: linear-gradient(180deg, rgba(8,13,18,0.96), rgba(8,13,18,0.78));
+    display: flex; flex-direction: column; gap: 6px; padding: 8px;
+    background: linear-gradient(180deg, rgba(8,13,18,0.97), rgba(8,13,18,0.80));
     border-bottom: 1px solid rgba(120,190,230,0.25); backdrop-filter: blur(8px); }
-  .card { flex: 0 0 auto; width: 190px; cursor: pointer; text-align: right;
+  .row { display: flex; gap: 8px; overflow-x: auto; align-items: stretch; }
+  .row .lbl { flex: 0 0 auto; align-self: center; font-size: 11px; color: #8fb6cc; width: 62px; }
+  .card { flex: 0 0 auto; width: 178px; cursor: pointer; text-align: right;
     background: #101c26; border: 1px solid rgba(120,190,230,0.28); border-radius: 10px;
-    padding: 7px 9px; transition: border-color .15s, background .15s, transform .12s; }
+    padding: 6px 9px; transition: border-color .15s, background .15s; }
   .card:hover { background: #142532; }
   .card.on { border-color: #59d99a; background: #10281f; box-shadow: 0 0 0 1px rgba(89,217,154,0.35) inset; }
-  .card .t { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: bold; color: #cfe9f5; }
-  .card .t .k { flex: 0 0 auto; width: 18px; height: 18px; border-radius: 5px; display: grid; place-items: center;
-    background: #1d3a4d; color: #9ad7ff; font-size: 11px; }
+  .card .t { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: bold; color: #cfe9f5; }
+  .card .t .k { flex: 0 0 auto; width: 17px; height: 17px; border-radius: 5px; display: grid; place-items: center;
+    background: #1d3a4d; color: #9ad7ff; font-size: 10.5px; }
   .card.on .t .k { background: #1d5a3f; color: #d8ffe9; }
-  .card .d { font-size: 10.5px; color: #8fb6cc; line-height: 1.5; margin-top: 3px; }
-  #tools { display: flex; gap: 6px; align-items: center; margin-inline-start: auto; padding-inline-start: 6px; flex: 0 0 auto; }
-  #tools button { cursor: pointer; background: #17303f; color: #cfe9f5; font-family: inherit; font-size: 11px;
-    border: 1px solid rgba(120,190,230,0.4); border-radius: 7px; padding: 5px 9px; }
-  #tools button.on { background: #1d5a3f; border-color: #59d99a; color: #d8ffe9; }
+  .card .d { font-size: 10px; color: #8fb6cc; line-height: 1.45; margin-top: 2px; }
+  .chip { flex: 0 0 auto; cursor: pointer; background: #17303f; color: #cfe9f5; font-family: inherit; font-size: 11px;
+    border: 1px solid rgba(120,190,230,0.4); border-radius: 8px; padding: 5px 10px; }
+  .chip.on { background: #1d5a3f; border-color: #59d99a; color: #d8ffe9; }
+  .chip.gold.on { background: #4a3a13; border-color: #ffd166; color: #ffe9b0; }
+  #tools { display: flex; gap: 6px; margin-inline-start: auto; align-items: center; }
   #foot { position: fixed; bottom: 8px; left: 8px; right: 8px; z-index: 60; direction: rtl; font-size: 11.5px;
     color: #9fc3d8; background: rgba(8,13,18,0.82); border: 1px solid rgba(120,190,230,0.25);
     border-radius: 9px; padding: 6px 10px; }
@@ -38,12 +41,10 @@
 </head>
 <body>
 <div id="panel">
-  <div id="tools">
-    <button id="btn-replay">▶ پخش دوباره</button>
-    <button id="btn-top">نمای بالا</button>
-  </div>
+  <div class="row" id="row-modes"><span class="lbl">حالت شلیک</span></div>
+  <div class="row" id="row-bullets"><span class="lbl">حالت گلوله</span></div>
 </div>
-<div id="foot">هر چهار نمونه هم‌زمان اجرا می‌شوند. روی هر کارت بزنی، دوربین روی همان سرباز زوم می‌کند. <b>کد انتخاب را برای من بفرست</b> (مثلاً «A»).</div>
+<div id="foot">چهار حالت شلیک هم‌زمان پخش می‌شوند. روی کارت بزنی، دوربین روی همان سرباز زوم می‌کند؛ «حالت گلوله» روی هر چهار نفر اعمال می‌شود. <b>انتخاب نهایی را برایم بنویس</b> (مثلاً «kneel + glow»).</div>
 <div id="err"></div>
 <script type="module">
   const errBox = document.getElementById("err");
@@ -55,17 +56,24 @@
   import { GLTFLoader } from "./loaders/GLTFLoader.js";
   import * as SkeletonUtils from "./utils/SkeletonUtils.js";
 
-  // ---------- نمونه‌ها ----------
-  const VARIANTS = [
-    { key: "A", name: "جهش کوتاه", desc: "۳–۵ متر بیرون می‌زند، ایستاده رگبار، برمی‌گردد",
-      outDist: 4.2, outDur: 2.4, burst: 4, kneel: false, walkFire: false, stayOut: false },
-    { key: "B", name: "تکاور خط‌شکن", desc: "بیرون می‌ماند و پشت سر هم شلیک می‌کند",
-      outDist: 4.8, outDur: 7.5, burst: 14, kneel: false, walkFire: false, stayOut: true },
-    { key: "C", name: "یورش تا خط میانی", desc: "تا وسط میدان می‌دود، زانو می‌زند، شلیک",
-      outDist: 9.6, outDur: 3.4, burst: 5, kneel: true, walkFire: false, stayOut: false },
-    { key: "D", name: "شلیک در حرکت", desc: "راه می‌رود و همان‌طور شلیک می‌کند",
-      outDist: 5.6, outDur: 3.6, burst: 7, kneel: false, walkFire: true, stayOut: false }
+  // ---------- حالت‌های شلیک (همان اعداد بازی) ----------
+  const MODES = [
+    { key: "burst", name: "رگبار ایستاده", desc: "۴–۶ تیر پشت هم، ایستاده", stance: 1.00, shots: [4, 6], gap: [0.10, 0.16], acc: 1.00 },
+    { key: "aimed", name: "تک‌تیر هدفمند", desc: "۲–۳ تیر با فاصله، دقت ×۱.۳", stance: 1.00, shots: [2, 3], gap: [0.55, 0.85], acc: 1.30 },
+    { key: "kneel", name: "زانو زده", desc: "نیمه‌نشسته، ۴–۵ تیر", stance: 0.55, shots: [4, 5], gap: [0.14, 0.20], acc: 1.12 },
+    { key: "prone", name: "خیز", desc: "خمیده، ۳–۴ تیر آرام", stance: 0.84, shots: [3, 4], gap: [0.30, 0.45], acc: 1.18 }
   ];
+
+  // ---------- حالت‌های گلوله ----------
+  const BULLETS = [
+    { key: "round", name: "کرهٔ گرد", desc: "سر کوچک + دنبالهٔ کوتاه (پیش‌فرض بازی)", r: 1.0, tail: 1.2, speed: 45 },
+    { key: "glow", name: "کرهٔ درشت", desc: "سر بزرگ‌تر و روشن‌تر، از بالا خیلی دیده می‌شود", r: 2.1, tail: 1.7, speed: 45 },
+    { key: "streak", name: "رگهٔ نور", desc: "سر ریز + دنبالهٔ بلند، مثل تراسر", r: 0.7, tail: 3.2, speed: 45 },
+    { key: "fast", name: "سریع", desc: "همان کرهٔ گرد ولی ۱۲۰ m/s (برای مقایسه)", r: 1.0, tail: 2.4, speed: 120 }
+  ];
+  let modeIdx = 0;
+  let bulletIdx = 0;
+  const bulletStyle = () => BULLETS[bulletIdx];
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -112,7 +120,7 @@
   const gunMat = new THREE.MeshStandardMaterial({ color: 0x23282c, roughness: 0.6, metalness: 0.4 });
   const dummyMat = new THREE.MeshStandardMaterial({ color: 0x6b2b2b, roughness: 0.9 });
 
-  function sandbagWall(x, z, w, rows = 3, gap = 0) {
+  function sandbagWall(x, z, w, rows = 3) {
     const g = new THREE.Group();
     for (let r = 0; r < rows; r++) {
       const n = Math.max(2, Math.round(w / 0.62));
@@ -129,6 +137,11 @@
     return g;
   }
 
+  function coverWithGap(x, z, width, rows, gap) {
+    const seg = (width - gap) / 2;
+    sandbagWall(x - (gap / 2 + seg / 2), z, seg, rows);
+    sandbagWall(x + (gap / 2 + seg / 2), z, seg, rows);
+  }
 
   function dummy(x, z) {
     const g = new THREE.Group();
@@ -144,12 +157,6 @@
     return g;
   }
 
-  function coverWithGap(x, z, width, rows, gap) {
-    const seg = (width - gap) / 2;
-    sandbagWall(x - (gap / 2 + seg / 2), z, seg, rows);
-    sandbagWall(x + (gap / 2 + seg / 2), z, seg, rows);
-  }
-
   // ---------- گلوله ----------
   const bulletMat = new THREE.MeshBasicMaterial({ color: 0xfff2b0, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
   const tailMat = new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -157,15 +164,19 @@
   const tailGeo = new THREE.CylinderGeometry(0.03, 0.03, 1, 8).rotateX(Math.PI / 2);
   const flashGeo = new THREE.SphereGeometry(0.16, 8, 6);
   const bullets = [];
+  const _zAxis = new THREE.Vector3(0, 0, 1);
 
-  function spawnBullet(from, to, speed) {
+  function spawnBullet(from, to) {
+    const st = bulletStyle();
     const head = new THREE.Mesh(bulletGeo, bulletMat);
     const tail = new THREE.Mesh(tailGeo, tailMat);
+    head.scale.setScalar(st.r);
     head.position.copy(from);
     tail.position.copy(from);
     scene.add(head, tail);
     const dist = from.distanceTo(to);
-    bullets.push({ head, tail, from: from.clone(), dir: to.clone().sub(from).normalize(), dist, trav: 0, speed });
+    bullets.push({ head, tail, from: from.clone(), dir: to.clone().sub(from).normalize(), dist, trav: 0,
+      speed: st.speed, tailLen: st.tail, tailR: Math.max(0.02, 0.03 * Math.min(1.6, st.r)) });
   }
 
   const flashes = [];
@@ -180,7 +191,7 @@
   // ---------- سرباز ----------
   const UP = new THREE.Vector3(0, 1, 0);
   const BONES = { thighR: "THIGHR", calfR: "CALFR", thighL: "THIGHL", calfL: "CALFL",
-    uaR: "UAR", laR: "LAR", uaL: "UAL", laL: "LAL", head: "HEAD", abd: "ABD" };
+    uaR: "UAR", laR: "LAR", uaL: "UAL", laL: "LAL", head: "HEAD" };
   const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.Vector3();
 
   function aimBone(bone, rootQ, x, y, z) {
@@ -206,19 +217,21 @@
     return g;
   }
 
+  const HIDE_Z = 3.6;      // پشت سنگر
+  const OUT_DIST = 4.2;    // متر بیرون از سنگر (بین دو سنگر)
+
   class Trooper {
-    constructor(gltf, variant, x) {
-      this.v = variant;
+    constructor(gltf, mode, x) {
+      this.mode = mode;
       this.x = x;
       this.root = SkeletonUtils.clone(gltf.scene);
       this.root.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; } });
       const glbRifle = this.root.getObjectByName("Assault_Rifle");
       if (glbRifle) glbRifle.visible = false;
-      const holder = new THREE.Group();
-      holder.position.set(x, 0, 3.6);
-      holder.add(this.root);
-      scene.add(holder);
-      this.holder = holder;
+      this.holder = new THREE.Group();
+      this.holder.position.set(x, 0, HIDE_Z);
+      this.holder.add(this.root);
+      scene.add(this.holder);
       this.b = {};
       for (const k in BONES) this.b[k] = this.root.getObjectByName(BONES[k]);
       const hand = this.root.getObjectByName("HANDR");
@@ -226,28 +239,20 @@
       if (hand) hand.add(this.rifle);
       this.mixer = new THREE.AnimationMixer(this.root);
       if (gltf.animations && gltf.animations[0]) this.mixer.clipAction(gltf.animations[0]).play();
-      this.state = "hide";
-      this.stateT = 1.0 + Math.random() * 0.8;
       this.phase = Math.random() * 6;
-      this.walk = 0;
-      this.recoil = 0;
-      this.shots = 0;
-      this.burstLeft = 0;
-      this.fireT = 0;
-      this.trav = 0;
       this.dummy = dummy(x, -12);
       this.reset();
     }
 
     reset() {
       this.state = "hide";
-      this.stateT = 0.9 + Math.random() * 0.9;
-      this.holder.position.set(this.x, 0, 3.6);
+      this.stateT = 0.8 + Math.random() * 0.9;
+      this.holder.position.set(this.x, 0, HIDE_Z);
       this.shots = 0;
-      this.burstLeft = 0;
+      this.left = 0;
       this.fireT = 0;
       this.recoil = 0;
-      this.trav = 0;
+      this.walk = 0;
     }
 
     muzzleWorld() {
@@ -266,38 +271,33 @@
 
     shoot() {
       const from = this.muzzleWorld();
-      const to = this.targetPoint().add(new THREE.Vector3((Math.random() - 0.5) * 0.35, (Math.random() - 0.5) * 0.4, 0));
-      spawnBullet(from, to, 34 + Math.random() * 8);
-      flash(from, 1, 0.06);
+      const spread = 0.35 / (this.mode.acc || 1);
+      const to = this.targetPoint().add(new THREE.Vector3((Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread, 0));
+      spawnBullet(from, to);
+      flash(from, 1 + (bulletStyle().r - 1) * 0.25, 0.06);
       this.recoil = 1;
       this.shots++;
     }
 
     pose(dt, t) {
-      const v = this.v;
-      const crouchAmt = this.state === "hide" ? 1 : (v.kneel && this.state === "fire" ? 0.55 : 0);
-      const stand = 1 - crouchAmt;
+      const moving = this.state === "out" || this.state === "back";
+      const crouchAmt = this.state === "hide" ? 1 : (this.state === "fire" ? 1 - this.mode.stance : 0);
       this.root.getWorldQuaternion(_q2);
       const b = this.b;
 
-      const moving = this.state === "out" || this.state === "back" || (v.stayOut && this.state === "fire" && v.walkFire);
-      if (moving) this.walk += dt * (this.state === "out" && v.outDist > 8 ? 8.5 : 6.2);
+      if (moving) this.walk += dt * 6.2;
       const swing = moving ? Math.sin(this.walk) * 0.55 : 0;
       const knee = moving ? Math.max(0, Math.sin(this.walk + 1.2)) * 0.85 : 0;
-
       const bob = Math.sin(t * 1.7 + this.phase) * 0.025;
       this.root.position.y = -0.42 * crouchAmt;
 
-      // پاها
       aimBone(b.thighR, _q2, 0, -1, swing + 0.55 * crouchAmt);
       aimBone(b.calfR, _q2, 0, -1, -Math.max(knee, 0.85 * crouchAmt));
       aimBone(b.thighL, _q2, 0, -1, -swing + 0.4 * crouchAmt);
       aimBone(b.calfL, _q2, 0, -1, -Math.max(knee * 0.8, 0.7 * crouchAmt));
 
-      // دست‌ها: هدف‌گیری به سمت دشمن (محور -Z)
       const rec = this.recoil * 0.12;
-      const firing = this.state === "fire";
-      const aimUp = firing ? 0.06 : 0.12;
+      const aimUp = this.state === "fire" ? 0.06 : 0.12;
       aimBone(b.uaR, _q2, 0.22, -0.1 + bob - 0.1 * crouchAmt + rec * 0.5, -0.95);
       aimBone(b.laR, _q2, 0.04, 0.06 + rec, -1);
       aimBone(b.uaL, _q2, -0.1, -0.16 + bob - 0.1 * crouchAmt + aimUp * 0.4, -0.9);
@@ -306,54 +306,37 @@
     }
 
     step(dt, t) {
-      const v = this.v;
       this.recoil = Math.max(0, this.recoil - dt * 7);
       this.mixer.update(dt);
+      const M = this.mode;
 
       if (this.state === "hide") {
         this.stateT -= dt;
-        if (this.stateT <= 0) { this.state = "out"; this.trav = 0; }
+        if (this.stateT <= 0) { this.state = "out"; }
       } else if (this.state === "out") {
-        const spd = v.outDist > 8 ? 4.2 : 2.6;
-        const before = this.holder.position.z;
-        this.holder.position.z = Math.max(-v.outDist, before - spd * dt);
-        if (v.walkFire && this.holder.position.z < -1.2) {
+        this.holder.position.z = Math.max(-OUT_DIST, this.holder.position.z - 2.6 * dt);
+        if (this.holder.position.z <= -OUT_DIST + 0.02) {
           this.state = "fire";
-          this.fireT = 0;
-          this.burstLeft = v.burst;
-          this.stateT = v.outDur;
-        } else if (this.holder.position.z <= -v.outDist + 0.02) {
-          this.state = "fire";
-          this.stateT = v.outDur;
-          this.burstLeft = v.burst;
-          this.fireT = 0.15;
+          this.left = Math.round(M.shots[0] + Math.random() * (M.shots[1] - M.shots[0]));
+          this.fireT = 0.2;
         }
       } else if (this.state === "fire") {
-        if (v.stayOut && v.walkFire) {
-          // جابه‌جایی افقی آرام در حال شلیک
-          this.holder.position.x = this.x + Math.sin(t * 0.9 + this.phase) * 1.2;
-        }
-        this.stateT -= dt;
         this.fireT -= dt;
         if (this.fireT <= 0) {
-          if (v.walkFire && this.holder.position.z > -v.outDist) {
-            this.holder.position.z -= 1.1 * dt;
-          }
           this.shoot();
-          this.fireT = 0.16 + Math.random() * 0.18;
-          if (!v.stayOut) this.burstLeft--;
+          this.left--;
+          this.fireT = M.gap[0] + Math.random() * (M.gap[1] - M.gap[0]);
+          if (this.left <= 0) { this.state = "back"; }
         }
-        if (this.stateT <= 0) { this.state = "back"; }
       } else if (this.state === "back") {
-        this.holder.position.x += (this.x - this.holder.position.x) * Math.min(1, dt * 3);
-        this.holder.position.z = Math.min(3.6, this.holder.position.z + 3.0 * dt);
-        if (this.holder.position.z >= 3.58) { this.reset(); }
+        this.holder.position.z = Math.min(HIDE_Z, this.holder.position.z + 3.0 * dt);
+        if (this.holder.position.z >= HIDE_Z - 0.02) { this.reset(); }
       }
       this.pose(dt, t);
     }
   }
 
-  // ---------- چیدمان چهار نمونه ----------
+  // ---------- چیدمان ----------
   const stageX = [10.8, 3.6, -3.6, -10.8];
   const troopers = [];
   let gltfRef = null;
@@ -366,7 +349,7 @@
   const loader = new GLTFLoader();
   loader.load("../Assets/Characters/Soldier_LowPoly/Soldier_LowPoly_GameReady.glb", (g) => {
     gltfRef = g;
-    VARIANTS.forEach((v, i) => troopers.push(new Trooper(g, v, stageX[i])));
+    MODES.forEach((m, i) => troopers.push(new Trooper(g, m, stageX[i])));
   }, undefined, (e) => showErr("مدل بارگذاری نشد: " + (e && e.message ? e.message : "")));
 
   // ---------- دوربین ----------
@@ -386,45 +369,53 @@
     camLookTarget.set(x, 1.15, -2.0);
     updateCards();
   }
-  function overview() {
-    selected = -1;
-    camPosTarget.set(0, 8.4, 19.5);
-    camLookTarget.set(0, 0.55, -8);
-    updateCards();
-  }
 
-  const panel = document.getElementById("panel");
-  function buildCards() {
-    panel.querySelectorAll(".card").forEach((el) => el.remove());
-    const tools = document.getElementById("tools");
-    VARIANTS.forEach((v, i) => {
+  const rowModes = document.getElementById("row-modes");
+  const rowBullets = document.getElementById("row-bullets");
+
+  function buildPanel() {
+    MODES.forEach((m, i) => {
       const el = document.createElement("div");
       el.className = "card";
       el.dataset.i = i;
-      el.innerHTML = `<div class="t"><span class="k">${v.key}</span><span>${v.name}</span></div><div class="d">${v.desc}</div>`;
+      el.innerHTML = `<div class="t"><span class="k">${i + 1}</span><span>${m.name}</span></div><div class="d">${m.desc}</div>`;
       el.addEventListener("click", () => focusStage(i));
-      panel.insertBefore(el, tools);
+      rowModes.appendChild(el);
+    });
+    BULLETS.forEach((b, i) => {
+      const el = document.createElement("button");
+      el.className = "chip gold" + (i === bulletIdx ? " on" : "");
+      el.textContent = b.name;
+      el.title = b.desc;
+      el.addEventListener("click", () => {
+        bulletIdx = i;
+        [...rowBullets.querySelectorAll(".chip.gold")].forEach((c, k) => c.classList.toggle("on", k === i));
+      });
+      rowBullets.appendChild(el);
+    });
+    const tools = document.createElement("div");
+    tools.id = "tools";
+    tools.innerHTML = `<button class="chip" id="btn-replay">▶ پخش دوباره</button><button class="chip" id="btn-top">نمای بالا</button>`;
+    rowBullets.appendChild(tools);
+    document.getElementById("btn-replay").addEventListener("click", () => troopers.forEach((tr) => tr.reset()));
+    document.getElementById("btn-top").addEventListener("click", (e) => {
+      topView = !topView;
+      e.currentTarget.classList.toggle("on", topView);
+      if (topView) {
+        selected = -1; updateCards();
+        camPosTarget.set(0, 33, -5.5);
+        camLookTarget.set(0, 0, -5.6);
+      } else {
+        camPosTarget.set(0, 8.4, 19.5);
+        camLookTarget.set(0, 0.55, -8);
+      }
     });
     updateCards();
   }
   function updateCards() {
-    [...panel.querySelectorAll(".card")].forEach((el, i) => el.classList.toggle("on", i === selected));
+    [...rowModes.querySelectorAll(".card")].forEach((el, i) => el.classList.toggle("on", i === selected));
   }
-  buildCards();
-
-  document.getElementById("btn-replay").addEventListener("click", () => troopers.forEach((tr) => tr.reset()));
-  document.getElementById("btn-top").addEventListener("click", (e) => {
-    topView = !topView;
-    e.currentTarget.classList.toggle("on", topView);
-    if (topView) {
-      selected = -1; updateCards();
-      camPosTarget.set(0, 33, -5.5);
-      camLookTarget.set(0, 0, -5.6);
-    } else {
-      camPosTarget.set(0, 8.4, 19.5);
-      camLookTarget.set(0, 0.55, -8);
-    }
-  });
+  buildPanel();
 
   window.addEventListener("resize", () => {
     camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
@@ -435,10 +426,10 @@
   // ---------- حلقه ----------
   const clock = new THREE.Clock();
   let T = 0;
-  function frame() {
-    const dt = Math.min(0.05, clock.getDelta());
-    T += dt;
 
+  // یک گام شبیه‌سازی (هم برای رندر، هم برای تست سریع بدون انتظار)
+  function stepWorld(dt) {
+    T += dt;
     for (const tr of troopers) tr.step(dt, T);
 
     for (let i = bullets.length - 1; i >= 0; i--) {
@@ -446,12 +437,12 @@
       b.trav += b.speed * dt;
       const f = Math.min(1, b.trav / b.dist);
       b.head.position.copy(b.from).addScaledVector(b.dir, b.trav);
-      const L = Math.max(0.06, Math.min(1.2, b.trav));
+      const L = Math.max(0.06, Math.min(b.tailLen, b.trav));
       b.tail.position.copy(b.from).addScaledVector(b.dir, Math.max(0, b.trav - L / 2));
-      b.tail.scale.set(1, 1, L);
-      b.tail.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), b.dir);
+      b.tail.scale.set(b.tailR / 0.03, b.tailR / 0.03, L);
+      b.tail.quaternion.setFromUnitVectors(_zAxis, b.dir);
       if (f >= 1) {
-        flash(b.head.position, 1.3, 0.09, 0xffb14d);
+        flash(b.head.position, 1.3 + (bulletStyle().r - 1) * 0.4, 0.09, 0xffb14d);
         scene.remove(b.head, b.tail);
         bullets.splice(i, 1);
       }
@@ -462,7 +453,11 @@
       fl.m.material.opacity = Math.max(0, fl.t / fl.life);
       if (fl.t <= 0) { scene.remove(fl.m); fl.m.material.dispose(); flashes.splice(i, 1); }
     }
+  }
 
+  function frame() {
+    const dt = Math.min(0.05, clock.getDelta());
+    stepWorld(dt);
     camPos.lerp(camPosTarget, Math.min(1, dt * 3.2));
     camLook.lerp(camLookTarget, Math.min(1, dt * 3.2));
     camera.position.copy(camPos);
@@ -477,9 +472,15 @@
   window.__lab = {
     ready: () => !!gltfRef && troopers.length === 4,
     pick: (i) => focusStage(i),
+    bullet: (i) => {
+      bulletIdx = i;
+      [...rowBullets.querySelectorAll(".chip.gold")].forEach((c, k) => c.classList.toggle("on", k === i));
+    },
     top: () => document.getElementById("btn-top").click(),
-    states: () => troopers.map((t) => t.state),
-    shots: () => troopers.map((t) => t.shots)
+    states: () => troopers.map((t) => ({ m: t.mode.key, st: t.state, z: +t.holder.position.z.toFixed(2) })),
+    shots: () => troopers.map((t) => t.shots),
+    sim: (n) => { for (let i = 0; i < (n || 60); i++) stepWorld(0.05); },
+    live: () => bullets.map((b) => ({ speed: b.speed, tail: b.tailLen, trav: +b.trav.toFixed(1) }))
   };
 </script>
 </body>
