@@ -4817,6 +4817,14 @@
       if ((playerPos.z - lbEnemyLineZ()) * lbSideSign("enemy") > 0) return true;
       return Math.hypot(playerPos.x, playerPos.z - lbEnemyBaseZ()) < 26;
     }
+    // حالت‌های شلیک بیرون از سنگر (جهش کوتاه): ژست، تعداد تیر، فاصله تیرها و ضریب دقت
+    const LB_FIRE_MODES = {
+      burst: { stance: 1.00, shots: [4, 6], gap: [0.10, 0.16], acc: 1.00 },   // رگبار ایستاده
+      aimed: { stance: 1.00, shots: [2, 3], gap: [0.55, 0.85], acc: 1.30 },   // تک‌تیر هدفمند
+      kneel: { stance: 0.55, shots: [4, 5], gap: [0.14, 0.20], acc: 1.12 },   // زانو زده
+      prone: { stance: 0.84, shots: [3, 4], gap: [0.30, 0.45], acc: 1.18 }    // خیز/خوابیده
+    };
+
     const LB_CENTER_Z = 100;       // میدان نبرد دور از محوطه پدافند هوایی
     const LB_LINE_Z = 23;          // نیم‌فاصله دو خط مقدم = ۴۶ متر
     const LB_MED_BEHIND = 34;      // پایگاه پزشکی ۳۴ متر عقب‌تر از خط خودی (خارج از برد تیر دشمن)
@@ -5096,6 +5104,24 @@
       if (r < 0.76) return "armR";
       if (r < 0.88) return "legL";
       return "legR";
+    }
+
+    // نقطهٔ بیرون‌زدن: چند متر از سنگر به سمت خط میانی، ولی هرگز از وسط میدان جلوتر نمی‌رود
+    function lbStepOutPos(s) {
+      const sign = lbSideSign(s.side);
+      const out = lbRand(3.0, 6.5);
+      const zWant = s.cover.z - sign * out;
+      const zLimit = LB_CENTER_Z + sign * 6;             // ۶ متر مانده به وسط میدان
+      const z = sign > 0 ? Math.max(zWant, zLimit) : Math.min(zWant, zLimit);
+      return { x: s.cover.x + lbRand(-s.cover.width * 0.7, s.cover.width * 0.7), z };
+    }
+
+    function lbPickFireMode(s) {
+      const r = Math.random();
+      if (s.p.accuracy > 0.6 && r < 0.4) return "aimed";
+      if (s.p.courage < 0.45 && r < 0.6) return "kneel";
+      if (r < 0.78) return "burst";
+      return "prone";
     }
 
     function lbSlotPos(cov, slot) {
@@ -6247,7 +6273,7 @@
       const tgt = s.target;
       if (!tgt || (tgt !== "player" && !tgt.alive)) return;
       const tgtHidden = tgt !== "player" && tgt.cover && Math.abs(tgt.pos.z - tgt.cover.z) < 1.9 && (tgt.peek || 0) < 0.4;
-      if (tgtHidden) { s.state = "hide"; s.stateT = 0.25 + Math.random() * 0.35; return; }
+      if (tgtHidden) { s.state = "hide"; s.outT = 0; s.stateT = 0.25 + Math.random() * 0.35; return; }
       if (s.mag <= 0) {
         s.state = "reload";
         s.stateT = s.reloadTime || 2.8;
@@ -6525,6 +6551,7 @@
       }
       s.blood = Math.max(0, s.blood - s.bleed * dt);
       s.suppress = Math.max(0, s.suppress - dt * (0.2 + s.p.courage * 0.22) * (s.cmdBoost ? 1.8 : 1));
+      s.outCd = Math.max(0, (s.outCd || 0) - dt);
       if (s.blood <= 0) { lbKill(s); return; }
       if (s.blood < 25) { lbDown(s); return; }
       lbBleedTick(s, dt);
@@ -6557,8 +6584,18 @@
           const arrived = lbMoveTowards(s, s.outPos ? s.outPos.x : slot.x, s.outPos ? s.outPos.z : tz, spd, dt);
           if (arrived) {
             s.outPos = null;
-            s.state = s.outT > 0 ? "outfire" : "hide";
-            s.stateT = s.outT > 0 ? s.outT : lbRand(0.2, 0.8);
+            if (s.outT > 0) {
+              s.state = "outfire";
+              s.stateT = s.outT;
+              s.fireMode = lbPickFireMode(s);
+              const M = LB_FIRE_MODES[s.fireMode];
+              s.outBurst = Math.round(lbRand(M.shots[0], M.shots[1]));
+              s.outShots = 0;
+              s.fireT = 0.2;
+            } else {
+              s.state = "hide";
+              s.stateT = lbRand(0.2, 0.8);
+            }
           }
           break;
         }
@@ -6627,14 +6664,12 @@
             const hideMul = (1 + s.suppress * 1.9) * (1 - s.p.courage * 0.35) * (s.order === "suppress" ? 0.55 : 1);
             s.state = "hide";
             s.stateT = Math.max(0.12, hideBase * hideMul / Math.max(0.35, aiLevel));
-            // بیرون‌زدن از سنگر برای تغییر موضع
-            if (s.suppress > 0.55 && Math.random() < 0.18 + s.p.courage * 0.3) {
+            // جهش کوتاه: از سنگر بیرون می‌زند، بین دو خط می‌ایستد، شلیک می‌کند و برمی‌گردد
+            if (s.outCd <= 0 && s.mag > 0 && Math.random() < 0.16 + s.p.courage * 0.36) {
               s.state = "move";
-              s.outPos = {
-                x: s.cover.x + lbRand(-s.cover.width * 0.9, s.cover.width * 0.9),
-                z: s.cover.z + lbSideSign(s.side) * lbRand(2.2, 3.6)
-              };
-              s.outT = lbRand(1.4, 3.2);
+              s.outPos = lbStepOutPos(s);
+              s.outT = lbRand(1.6, 3.2);
+              s.outCd = lbRand(9, 16);
             }
           }
           break;
@@ -6652,13 +6687,24 @@
           break;
         }
         case "outfire": {
-          lbPoseCrouch(s, 1);
-          s.peek = 1;
+          const M = LB_FIRE_MODES[s.fireMode] || LB_FIRE_MODES.burst;
+          lbPoseCrouch(s, M.stance);
+          s.peek = M.stance;
           s.fireT -= dt;
           if (s.fireT <= 0) {
             if (s.mag <= 0) { s.state = "move"; s.outPos = { x: slot.x, z: tz }; s.outT = 0; break; }
+            const keepAcc = s.accMul;
+            s.accMul = (keepAcc || 1) * M.acc;
             lbShoot(s);
-            s.fireT = 0.12 + Math.random() * 0.15;
+            s.accMul = keepAcc;
+            s.outShots++;
+            s.fireT = lbRand(M.gap[0], M.gap[1]);
+            if (s.outShots >= s.outBurst) {
+              s.state = "move";
+              s.outPos = { x: slot.x, z: tz };
+              s.outT = 0;
+              break;
+            }
           }
           s.stateT -= dt;
           if (s.stateT <= 0) { s.state = "move"; s.outPos = { x: slot.x, z: tz }; s.outT = 0; }
@@ -8114,6 +8160,12 @@
         tracers: () => lbTracers.map((b) => ({ trav: +b.trav.toFixed(2), dist: +b.dist.toFixed(2), speed: +b.speed.toFixed(1),
           head: b.head.geometry.type, tail: b.tail.geometry.type,
           pos: [+b.head.position.x.toFixed(2), +b.head.position.y.toFixed(2), +b.head.position.z.toFixed(2)] })),
+        modes: () => lbUnits.filter((u) => u.alive && u.state === "outfire")
+          .map((u) => ({ side: u.side, mode: u.fireMode, z: +u.pos.z.toFixed(1), cover: +u.cover.z.toFixed(1) })),
+        forceOut: () => { for (const u of lbUnits) { if (u.alive && !u.downed && !u.treating && u.state !== "outfire") { u.state = "move"; u.outPos = lbStepOutPos(u); u.outT = 2.6; u.outCd = 0; } } },
+        tick: (n) => { for (let i = 0; i < (n || 1); i++) lbAiStep(1 / LB_AI_HZ); },
+        dump: () => lbUnits.filter((u) => u.alive).slice(0, 6).map((u) => ({ st: u.state, outT: +(u.outT || 0).toFixed(1), z: +u.pos.z.toFixed(1), cz: +u.cover.z.toFixed(1) })),
+        outCount: () => lbUnits.filter((u) => u.alive && (u.state === "outfire" || (u.state === "move" && u.outT > 0))).length,
         hero: () => ({ gltf: !!heroGLTF, skinned: !!(heroUnit && heroUnit.heroRoot),
           pos: heroUnit ? [+heroUnit.pos.x.toFixed(1), +heroUnit.pos.z.toFixed(1)] : null }),
         tp: (x, y, z, yaw, pitch) => { playerPos.set(x, y, z); camYaw = yaw; camPitch = pitch; }
@@ -8772,7 +8824,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-24.02", tag: "v3.13" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-24.03", tag: "v3.14" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
