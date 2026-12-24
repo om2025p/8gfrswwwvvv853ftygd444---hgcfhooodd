@@ -3931,3 +3931,31 @@ PUT  /repos/{repo}/contents/{path}                → base64 از FileReader
   برای تغییر اندازه همیشه اول یک اسکرین‌شات مقیاس‌دار نشان بده.
 - **وضعیت تست**: `/tmp/tst` پاک شد؛ محیط تست جدید: `/workspace/t` (npm i puppeteer-core) و
   سرور `python3 -m http.server 12000` از `/workspace/web`.
+
+## 2026-12-24 (۱۷) — ادیتور: موشک‌انداز در سنگر + سامانهٔ ضدِ موشک بالستیک + تانک دشمن همه‌چیز را می‌زند (v3.28)
+
+### ۱) `launcherb` — «🚀 موشک‌انداز در سنگر»
+`addLauncherBunker(x,z)` = `addBunker()` (حلقهٔ ۲۲ کیسه، r=4.3، hp=26) + `addUnit("launcher")`.
+`addBunker` حالا آبجکت سنگر را `return` می‌کند.
+
+### ۲) `abm` — «🛡️ ضدِ موشک بالستیک (ممنوعه)»
+- `abmSites[]` مستقل از `units[]` (تا منطق ضدهوایی خراب نشود): `{mesh,pos,hp:34,cd,range:560,fired}`.
+- `createABMMesh()`: کامیون + دو پرتابگر عمودی + رادار چرخان + نوار جان.
+- `updateABM(dt)` در حلقهٔ اصلی بعد از `heavyMissiles`: نزدیک‌ترین موشک ممنوعه در ۵۶۰ متر →
+  `spawnInterceptor` (سرعت ۲۶۵، هومینگ با lerp) → فاصله < ۷.۵ → `interceptHeavy()`.
+- `interceptHeavy` موشک را از آرایه و صحنه پاک می‌کند + انفجار + توست «🛡️ موشک ممنوعه رهگیری شد».
+- `cd = 3.5–5.5s` بین شلیک‌ها؛ `hurtABM()` برای انهدام توسط تانک/گلوله.
+
+### ۳) تانک دشمن همهٔ تجهیزات خودی را می‌زند
+در حلقهٔ هدف‌گیری تانک (`if (!fireTgt && t.iraqi)`): اول `units` (۲۳۰m، `fireKind="u"`)،
+`abmSites` (۲۴۰m، `"a"`)، `bunkers` (۲۱۰m، `"bk"`) — بعد سرباز/پایگاه/بازیکن.
+`maxRange` برای این سه = ۲۳۰ و `shellType="he"`.
+در برخورد گلوله: `hurtUnit`/`hurtABM`/کاهش `bk.hp`؛ ترکش انفجار هم به units/abmSites/taxis آسیب می‌زند.
+`taxis` با گلولهٔ نزدیک نابود می‌شوند (hp=3).
+
+### تست
+`__lbEd` قلاب جدید: `place(kind,x,z)`, `units()`, `bunkers()`, `sites()`, `heavy(x,z)`, `heavyCount()`, `etanks()`, `taxis()`.
+- `place('launcherb')` → launcher + bunker ✓، `place('abm')` → site ✓
+- `heavy(-4,40)` → بعد از ~۱۴ ثانیه `heavyCount=0`, `fired=1` (رهگیری شد) ✓، توست رهگیری در اسکرین‌شات
+- تانک دشمن: رادار خودی منهدم شد (`units` از ۵ به ۴)، `launcher.hp 6→4` ✓
+- **نکتهٔ محیط**: در هدلس swiftshader شبیه‌سازی ~۰.۲۵× زمان واقعی است؛ برای تست‌های زمان‌محور ۴ برابر صبر کن.
