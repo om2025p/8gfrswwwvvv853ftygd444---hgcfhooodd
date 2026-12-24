@@ -4686,7 +4686,7 @@
       updateHPBar(baseObj.hpBar, baseObj.hp, baseObj.maxHp);
       if (groundPhase) {
         groundWaveTimer += dt;
-        if (!desertMode && groundWaveTimer >= 35 && tanks.length < 6) { groundWaveTimer = 0; spawnTank(); }
+        if (!desertMode && groundWaveTimer >= 35 && tanks.length < 6) { groundWaveTimer = 0; spawnEnemyTankAt(); }
         soldierTimer += dt;
         if (!baseObj.dead && soldierTimer >= 12 && soldiers.length < (desertMode ? 15 : 4)) { soldierTimer = 0; spawnSoldier(); }
       }
@@ -4796,19 +4796,28 @@
           t.pos.y = getTerrainHeight(t.pos.x, t.pos.z);
           t.mesh.position.copy(t.pos);
         } else {
-          const moveTgt = !baseObj.dead ? baseObj.pos : (!playerDead ? playerPos : null);
-          if (moveTgt) {
-            _gwV.subVectors(moveTgt, t.pos); _gwV.y = 0;
+          const anchor = !baseObj.dead ? baseObj.pos : (!playerDead ? playerPos : null);
+          if (anchor) {
+            // پاسداری: نقطهٔ نگهبانی روی حلقهٔ دور پایگاه، نه توقف روی یک نقطه
+            t.holdT = (t.holdT || 0) - dt;
+            const hd2 = t.hold ? Math.hypot(t.hold.x - t.pos.x, t.hold.z - t.pos.z) : 0;
+            if (t.holdT <= 0 || !t.hold || hd2 < 5) {
+              t.holdT = 9 + Math.random() * 7;
+              const ha = Math.random() * Math.PI * 2, hr = 28 + Math.random() * 20;
+              t.hold = { x: anchor.x + Math.cos(ha) * hr, z: anchor.z + Math.sin(ha) * hr };
+            }
+            _gwV.set(t.hold.x - t.pos.x, 0, t.hold.z - t.pos.z);
             const mDist = _gwV.length() || 1;
-            if (mDist > 45) {
+            if (mDist > 3) {
               _gwV.divideScalar(mDist);
-              t.pos.addScaledVector(_gwV, 6 * dt);
+              t.pos.addScaledVector(_gwV, 5.5 * dt);
               t.pos.x = THREE.MathUtils.clamp(t.pos.x, -185, 185);
               t.pos.z = THREE.MathUtils.clamp(t.pos.z, -185, 185);
               t.pos.y = getTerrainHeight(t.pos.x, t.pos.z);
               t.hullYaw = Math.atan2(_gwV.x, _gwV.z);
               t.mesh.rotation.y = t.hullYaw;
-            }
+              t.moving = 5.5;
+            } else { t.moving = 0; }
           }
         }
         // fire at nearby defenders first, otherwise pound the base
@@ -10950,6 +10959,9 @@
       parts: () => structBases.map((b) => b.parts ? Object.fromEntries(Object.entries(b.parts).map(([k, v]) => [k, v.dead ? "خراب" : Math.round(v.hp)])) : null),
       solidsN: () => solids.length,
       rubble: () => rubbleMeshes.length,
+      tanksAll: () => tanks.map((t) => ({ ir: !!t.iraqi, x: +t.pos.x.toFixed(1), z: +t.pos.z.toFixed(1), mv: +(t.moving || 0).toFixed(1) })),
+      waveTank: () => { spawnEnemyTankAt(); const t = tanks[tanks.length - 1]; return { iraqi: !!t.iraqi, n: tanks.length }; },
+      allyTank: () => { spawnTank(); const t = tanks[tanks.length - 1]; return { iraqi: !!t.iraqi, n: tanks.length }; },
       smash: (name) => { for (const bb of structBases) if (bb.parts && bb.parts[name]) hurtStruct(bb, bb.parts[name], 9999); return 1; },
       falling: () => fallingStructs.length,
       hp: () => ({ hp: Math.round(playerHP), dead: playerDead, spec: spectate, side: playerSide }),
@@ -10963,7 +10975,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-24.25", tag: "v3.36" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-24.26", tag: "v3.37" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
