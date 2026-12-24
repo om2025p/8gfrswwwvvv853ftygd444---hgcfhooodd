@@ -3678,3 +3678,26 @@ PUT  /repos/{repo}/contents/{path}                → base64 از FileReader
 - پوز زانو زدن (`LB_KNEEL` در بازی، پریست «زانو زدن» در استودیو) = hipL -87، hipR 33، kneeL 91، kneeR 69، shoulderR -55، elbowR -50، twist -22.
 - `lbFootBottom` حالا مفصل زانو را هم در محاسبهٔ پایین‌ترین نقطه دارد تا زانوی روی زمین دقیقاً روی زمین بنشیند.
 - هزینهٔ `lbGripRifle` برای همهٔ سربازها ≈ 0.15ms در فریم؛ سربازهای دورتر از ۵۰ متر رد می‌شوند.
+
+## 2026-12-24 — گلولهٔ گرد پرنده + تکاور با مدل GLB در «میدان نبرد زنده»
+
+- **گلوله‌ها (`lbSpawnTracer`)**: دیگر کشیده‌شده نیستند. هر شلیک = کرهٔ
+  `SphereGeometry(0.075,8,6)` که با سرعت ۱۶۵-۲۲۰ m/s از دهانه تا نقطهٔ برخورد
+  پرواز می‌کند + دنبالهٔ `CylinderGeometry(0.034,0.034,1,8).rotateX(π/2)` (مقطع
+  دایره‌ای). آپدیت در `lbUpdate` (بلوک `b.trav += b.speed * dt`)، ریسایکل با
+  `lbTracerPool`. آسیب همچنان hitscan است (بالانس دست‌نخورده).
+- **تکاور (`lbPickHero`/`lbHeroSkin`/`lbHeroPose`)**: اولین واحد خودی مدل
+  `Assets/Characters/Soldier_LowPoly/Soldier_LowPoly_GameReady.glb` را می‌گیرد.
+  بدن پروسیجرال `visible=false` می‌شود، تفنگ بازی (`userData.rifle`) دوباره
+  نمایان می‌شود، و اسکلت مدل با `SkeletonUtils.clone` + `AnimationMixer`
+  (کلیپ `male soldier anims`) سوار می‌شود.
+- **مهم**: three.js نام استخوان‌ها را پاک‌سازی می‌کند؛ `UA.R` → `UAR`،
+  `THIGH.R` → `THIGHR`، `HAND.R` → `HANDR` (نقطه حذف می‌شود، نه `_`).
+- **پوز استخوان**: ریگ مدل محورهای نامتعارف دارد؛ به‌جای چرخش محلی از
+  `lbAimBone` (نشانه‌گیری +Y استخوان به سمت دلخواه در فضای والد) استفاده شد.
+- **پاک‌سازی**: `lbTeardown` قبل از dispose، ریشهٔ مدل تکاور را از `s.mesh`
+  جدا می‌کند تا هندسه‌های مشترک GLB از بین نروند (وگرنه ری‌استارت خراب می‌شود).
+- **تست**: `index.html?mode=battle&dbg=1` + `window.__lbDebug` (fire/tracers/hero/tp).
+- **کتابخانه‌ها**: `padafand/loaders/GLTFLoader.js`، `padafand/utils/SkeletonUtils.js`،
+  `padafand/utils/BufferGeometryUtils.js` (three r169؛ ایمپورت `three` به
+  `../three.module.js` وصله شد).
