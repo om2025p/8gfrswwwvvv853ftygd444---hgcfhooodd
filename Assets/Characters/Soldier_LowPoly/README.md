@@ -133,6 +133,7 @@ e5abab6089d66181f755d8878a7ee08c89a0d0358e527b379db86022626b22e0  alternatives/L
 
 **الف) نمایشگر زندهٔ تعاملی (بدون نصب چیزی):**
 `https://work-1-bynwetnqpbcflwdk.prod-runtime.all-hands.dev/viewer.html`
+اگر نسخهٔ قدیمی (با نور آبی) را دیدی، یک‌بار `Ctrl + F5` بزن. کد صفحه در `tools/viewer.html` و کنارش پوشهٔ `model/` (three.js + GLB) لازم است.
 چرخش با درگ، زوم با چرخ ماوس، دکمه‌های «جلو/کنار/پشت/بالا»، پخش کلیپ‌های انیمیشن، نمایش استخوان‌ها (Skeleton) و وایرفریم، و انتخاب بین سه نسخهٔ GLB.
 
 **ب) عکس‌های آماده:** `preview/front.png`, `side.png`, `back.png`, `three_quarter.png`, `in_threejs.png`
