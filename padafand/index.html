@@ -1627,20 +1627,21 @@
     }
 
     function buildABMBase(g) {
+      const out = { beams: [], wireMeshes: [], posts: [], crates: [] };
       // پد بتنی
       const pad = new THREE.Mesh(new THREE.CylinderGeometry(11, 11.6, 0.5, 24), abmConcreteMat);
       pad.position.y = 0.22; pad.receiveShadow = true; g.add(pad);
       // دیوار سیمانی دور سامانه (دهانهٔ ورودی سمت +z)
       const wall = new THREE.Mesh(new THREE.CylinderGeometry(9.2, 9.2, 2.9, 30, 1, true, Math.PI * 0.3, Math.PI * 1.4), abmConcreteMat);
-      wall.position.y = 1.95; wall.castShadow = true; wall.receiveShadow = true; g.add(wall);
+      wall.position.y = 1.95; wall.castShadow = true; wall.receiveShadow = true; g.add(wall); out.wall = wall;
       const lip = new THREE.Mesh(new THREE.TorusGeometry(9.2, 0.16, 5, 30, Math.PI * 1.4), abmConcreteMat);
-      lip.rotation.x = Math.PI / 2; lip.rotation.z = Math.PI * 0.3; lip.position.y = 3.4; g.add(lip);
+      lip.rotation.x = Math.PI / 2; lip.rotation.z = Math.PI * 0.3; lip.position.y = 3.4; g.add(lip); out.lip = lip;
       // تیرهای سقف سنگر
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2 + 0.35;
         const beam = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.4, 1.0), abmConcreteMat);
         beam.position.set(Math.cos(a) * 4.6, 3.62, Math.sin(a) * 4.6);
-        beam.rotation.y = -a; beam.castShadow = true; g.add(beam);
+        beam.rotation.y = -a; beam.castShadow = true; g.add(beam); out.beams.push(beam);
       }
       // برجک نگهبانی
       const tower = new THREE.Group();
@@ -1663,7 +1664,7 @@
       lamp.position.set(0, 8.65, 0); tower.add(lamp);
       const mgNest = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 1.5, 6), abmSteelMat);
       mgNest.rotation.x = Math.PI / 2.6; mgNest.position.set(0.9, 8.1, 1.2); tower.add(mgNest);
-      g.add(tower);
+      g.add(tower); out.tower = tower;
       // حلقهٔ سیم خاردار (دو ردیف) + تیرک‌ها
       const coil = razorCoilGeo();
       for (const R of [16.5, 18.7]) {
@@ -1673,28 +1674,28 @@
           const segMesh = new THREE.Mesh(coil, abmWireMat);
           segMesh.position.set(Math.cos(a) * R, R > 17 ? 1.05 : 0.62, Math.sin(a) * R);
           segMesh.rotation.y = -a + Math.PI / 2;
-          g.add(segMesh);
+          g.add(segMesh); out.wireMeshes.push(segMesh);
         }
       }
       for (let i = 0; i < 26; i++) {
         const a = (i / 26) * Math.PI * 2;
         const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 1.55, 5), abmWireMat);
-        post.position.set(Math.cos(a) * 17.6, 0.78, Math.sin(a) * 17.6); g.add(post);
+        post.position.set(Math.cos(a) * 17.6, 0.78, Math.sin(a) * 17.6); g.add(post); out.posts.push(post);
       }
       // انبار مهمات + جعبه‌ها + پرچم
       const shed = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.6, 3.6), abmConcreteMat);
-      shed.position.set(13, 1.5, -9); shed.castShadow = true; shed.receiveShadow = true; g.add(shed);
+      shed.position.set(13, 1.5, -9); shed.castShadow = true; shed.receiveShadow = true; g.add(shed); out.shed = shed;
       const shedRoof = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.3, 4.2), abmSteelMat);
-      shedRoof.position.set(13, 2.95, -9); g.add(shedRoof);
+      shedRoof.position.set(13, 2.95, -9); g.add(shedRoof); out.shedRoof = shedRoof;
       for (let i = 0; i < 5; i++) {
         const crate = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.75, 1.0), sandMat);
         crate.position.set(10.4 + (i % 3) * 1.1, 0.85 + Math.floor(i / 3) * 0.78, -5.4 + (i % 2) * 0.6);
-        crate.rotation.y = (Math.random() - 0.5) * 0.5; crate.castShadow = true; g.add(crate);
+        crate.rotation.y = (Math.random() - 0.5) * 0.5; crate.castShadow = true; g.add(crate); out.crates.push(crate);
       }
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 8, 6), abmSteelMat);
-      pole.position.set(0, 4.2, 13.5); g.add(pole);
+      pole.position.set(0, 4.2, 13.5); g.add(pole); out.pole = pole;
       const flag = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.3), new THREE.MeshStandardMaterial({ color: 0x2f7a4a, roughness: 0.9, side: THREE.DoubleSide }));
-      flag.position.set(1.15, 7.0, 13.5); g.add(flag);
+      flag.position.set(1.15, 7.0, 13.5); g.add(flag); out.flag = flag;
       // کیسه‌های شنی گوشه‌ها
       for (let c = 0; c < 4; c++) {
         const ca = Math.PI / 4 + c * Math.PI / 2;
@@ -1705,6 +1706,7 @@
           bag.rotation.y = -a2; bag.castShadow = true; g.add(bag);
         }
       }
+      return out;
     }
 
     const solids = [];
@@ -1722,28 +1724,28 @@
       const g = new THREE.Group();
       g.position.set(x, getTerrainHeight(x, z), z);
       scene.add(g);
-      buildABMBase(g);
+      const parts = buildABMBase(g);
       const mine = [];
-      const addLocal = (lx, lz, r) => { mine.push(addSolid(x + lx, z + lz, r)); };
+      const addLocal = (lx, lz, r, part) => { const o = addSolid(x + lx, z + lz, r); o.part = part; mine.push(o); return o; };
       // دیوار سیمانی دور سامانه (دهانهٔ ورودی سمت +z)
       for (let i = 0; i < 30; i++) {
         const a = (i / 30) * Math.PI * 2;
         if (a < Math.PI * 0.3 || a > Math.PI * 1.7) continue;   // دهانه
-        addLocal(Math.sin(a) * 9.2, Math.cos(a) * 9.2, 0.85);
+        addLocal(Math.sin(a) * 9.2, Math.cos(a) * 9.2, 0.85, "wall");
       }
       // پایه‌های برجک
-      for (const [lx, lz] of [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]]) addLocal(-13 + lx, -9 + lz, 0.5);
+      for (const [lx, lz] of [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]]) addLocal(-13 + lx, -9 + lz, 0.5, "tower");
       // انبار مهمات
-      addLocal(11.9, -9, 2.1); addLocal(14.1, -9, 2.1);
+      addLocal(11.9, -9, 2.1, "shed"); addLocal(14.1, -9, 2.1, "shed");
       // جعبه‌های مهمات
-      for (let i = 0; i < 5; i++) addLocal(10.4 + (i % 3) * 1.1, -5.4 + (i % 2) * 0.6, 0.72);
+      for (let i = 0; i < 5; i++) addLocal(10.4 + (i % 3) * 1.1, -5.4 + (i % 2) * 0.6, 0.72, "shed");
       // کیسه‌های شنی چهار گوشه
       for (let c = 0; c < 4; c++) {
         const ca = Math.PI / 4 + c * Math.PI / 2;
         addLocal(Math.cos(ca) * 12.4, Math.sin(ca) * 12.4, 1.05);
       }
       // تیرک پرچم
-      addLocal(0, 13.5, 0.3);
+      addLocal(0, 13.5, 0.3, "flag");
       const site = addABM(x, z);
       site.solids = mine;
       site.base = g;
@@ -1753,6 +1755,16 @@
       site.salvo = true;
       site.tubes = 4;                   // چهارلول → چهار رهگیر در هر درگیری
       site.cd = 0.5;
+      const gy = getTerrainHeight(x, z);
+      const SOL = (name) => mine.filter((o) => o.part === name);
+      structBases.push(site);
+      site.parts = {
+        wall: { kind: "wall", hp: 200, maxHp: 200, meshes: [parts.wall, parts.lip, ...parts.beams], solids: SOL("wall"), center: new THREE.Vector3(x, gy + 1.9, z), radius: 12 },
+        tower: { kind: "tower", hp: 120, maxHp: 120, meshes: [parts.tower], solids: SOL("tower"), center: new THREE.Vector3(x - 13, gy + 4.5, z - 9), radius: 4 },
+        shed: { kind: "shed", hp: 110, maxHp: 110, meshes: [parts.shed, parts.shedRoof, ...parts.crates], solids: SOL("shed"), center: new THREE.Vector3(x + 13, gy + 1.6, z - 9), radius: 4.5 },
+        wire: { kind: "wire", hp: 30, maxHp: 30, meshes: [...parts.wireMeshes, ...parts.posts], solids: [], center: new THREE.Vector3(x, gy + 1, z), radius: 19 },
+        flag: { kind: "flag", hp: 30, maxHp: 30, meshes: [parts.pole, parts.flag], solids: SOL("flag"), center: new THREE.Vector3(x, gy + 5, z + 13.5), radius: 3 }
+      };
       return site;
     }
 
@@ -1779,6 +1791,114 @@
       spawnExplosion(a.pos.clone().setY(a.pos.y + 2.4), 2.6);
       spawnDust(a.pos.clone(), 9, 8);
       showToast("💥 سامانهٔ ضدِ موشک بالستیک منهدم شد");
+    }
+
+
+    // ---------- سازه‌های شکستنی پایگاه ضدِ موشک ----------
+    const structBases = [];
+    const rubbleMeshes = [];
+    const fallingStructs = [];
+    const rubbleGeo = new THREE.BoxGeometry(1, 1, 1);
+
+    function spawnRubble(wx, wz, spread, count, scale = 1) {
+      for (let i = 0; i < count; i++) {
+        const sz = (0.35 + Math.random() * 0.8) * scale;
+        const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * spread;
+        const px = wx + Math.cos(a) * r, pz = wz + Math.sin(a) * r;
+        const m = new THREE.Mesh(rubbleGeo, abmConcreteMat);
+        m.scale.set(sz, sz * (0.35 + Math.random() * 0.5), sz * (0.6 + Math.random() * 0.8));
+        m.position.set(px, getTerrainHeight(px, pz) + sz * 0.2, pz);
+        m.rotation.set(Math.random() * 0.6, Math.random() * 6.283, Math.random() * 0.6);
+        m.castShadow = true; m.receiveShadow = true;
+        scene.add(m);
+        rubbleMeshes.push(m);
+      }
+      while (rubbleMeshes.length > 240) scene.remove(rubbleMeshes.shift());
+    }
+
+    function hurtStruct(site, part, dmg) {
+      if (!site || !site.parts || !part || part.dead || dmg <= 0) return;
+      part.hp -= dmg;
+      spawnParticle(part.center.clone(), new THREE.Vector3(0, 2, 0), 0xcfc6b4, 0.6, 0.9, 2.2, 0.8);
+      if (part.hp > 0) return;
+      part.dead = true;
+      collapsePart(site, part);
+    }
+
+    function collapsePart(site, part) {
+      for (const sd of part.solids) { const i = solids.indexOf(sd); if (i >= 0) solids.splice(i, 1); }
+      const c = part.center;
+      const gy = getTerrainHeight(c.x, c.z);
+      if (part.kind === "tower") {
+        fallingStructs.push({ obj: part.meshes[0], t: 0, dur: 1.7, ax: Math.random() < 0.5 ? "x" : "z", dir: Math.random() < 0.5 ? 1 : -1 });
+        spawnRubble(c.x, c.z, 5, 10, 0.9);
+        spawnDust(c.clone().setY(gy), 14, 9);
+        shake = Math.max(shake, 1.1);
+        playNoise(1.1, 180, 40, 0.45);
+        showToast("🏗️ برجک نگهبانی فرو ریخت");
+        return;
+      }
+      for (const m of part.meshes) if (m) m.visible = false;
+      if (part.kind === "shed") {
+        spawnExplosion(c.clone(), 3.2);
+        spawnRubble(c.x, c.z, 7, 16, 1.1);
+        spawnDust(c.clone().setY(gy), 20, 12);
+        for (let k = 0; k < 16; k++) {
+          spawnParticle(c.clone(), new THREE.Vector3((Math.random() - 0.5) * 16, 6 + Math.random() * 14, (Math.random() - 0.5) * 16), 0xffa03c, 1.2, 1.6, 2.8, 0.85);
+        }
+        for (const u of [...units]) if (u.pos.distanceTo(c) < 13) hurtUnit(u, 45);
+        for (const s2 of [...soldiers]) if (s2.pos.distanceTo(c) < 13) damageSoldier(s2, 40);
+        if (!playerDead && playerPos.distanceTo(c) < 13) damagePlayer(45, true);
+        shake = Math.max(shake, 1.8);
+        playNoise(1.6, 260, 40, 0.5);
+        showToast("💥 انبار مهمات منفجر شد");
+        return;
+      }
+      if (part.kind === "wall") {
+        spawnRubble(c.x, c.z, 10, 18, 1.0);
+        spawnDust(c.clone().setY(gy), 16, 10);
+        playNoise(1.0, 200, 55, 0.35);
+        showToast("🧱 دیوار بتنی شکست — راه باز شد");
+        return;
+      }
+      if (part.kind === "wire") {
+        spawnDust(c.clone().setY(gy), 8, 8);
+        showToast("🌀 سیم خاردار از بین رفت");
+        return;
+      }
+      spawnRubble(c.x, c.z, 3, 4, 0.6);
+    }
+
+    function damageStructsNear(point, dmg, radius) {
+      for (const site of structBases) {
+        if (!site.parts) continue;
+        for (const key in site.parts) {
+          const part = site.parts[key];
+          if (part.dead) continue;
+          const d = part.center.distanceTo(point);
+          const reach = radius + part.radius * 0.55;
+          if (d < reach) hurtStruct(site, part, dmg * (1 - (d / reach) * 0.5));
+        }
+      }
+    }
+
+    function updateFallingStructs(dt) {
+      for (let i = fallingStructs.length - 1; i >= 0; i--) {
+        const F = fallingStructs[i];
+        F.t += dt;
+        const k = Math.min(1, F.t / F.dur);
+        const e = k * k * (3 - 2 * k);
+        F.obj.rotation[F.ax] = F.dir * e * Math.PI * 0.47;
+        F.obj.position.y = -e * 0.8;
+        if (k >= 1) {
+          fallingStructs.splice(i, 1);
+          const wp = new THREE.Vector3();
+          F.obj.getWorldPosition(wp);
+          spawnDust(wp, 18, 10);
+          shake = Math.max(shake, 1.0);
+          playNoise(1.0, 150, 45, 0.45);
+        }
+      }
     }
 
     // ---------- Searchlights (air defense needs them at night) ----------
@@ -3885,6 +4005,7 @@
       for (const a of [...abmSites]) {
         if (Math.hypot(a.pos.x - point.x, a.pos.z - point.z) < 26) hurtABM(a, 60);
       }
+      damageStructsNear(point, 110, 13);
       if (!baseObj.dead && Math.hypot(baseObj.pos.x - point.x, baseObj.pos.z - point.z) < 30) damageBase(25);
       const pd = Math.hypot(playerPos.x - point.x, playerPos.z - point.z);
       if (pd < 32) damagePlayer(150 * (1 - pd / 32), true);
@@ -4622,14 +4743,49 @@
               t.moving = t.v;
             }
           } else {
-            t.moving = 0;
-            t.v *= 0.9;
-            t.mesh.rotation.z *= 0.9; t.mesh.rotation.x *= 0.9;
-            let faceYaw = Math.atan2(baseObj.pos.x - t.pos.x, baseObj.pos.z - t.pos.z) - t.hullYaw;
-            while (faceYaw > Math.PI) faceYaw -= Math.PI * 2;
-            while (faceYaw < -Math.PI) faceYaw += Math.PI * 2;
-            t.hullYaw += faceYaw * Math.min(1, dt * 0.8);
-            t.mesh.rotation.y = t.hullYaw;
+            // مسیر تمام شد: توقف ممنوع — شکار مدافع‌ها و گشت‌زنی دور پایگاه
+            t.patrolT = (t.patrolT || 0) - dt;
+            const hd = t.hunt ? Math.hypot(t.hunt.x - t.pos.x, t.hunt.z - t.pos.z) : 0;
+            if (t.patrolT <= 0 || !t.hunt || hd < 4) {
+              t.patrolT = 5 + Math.random() * 6;
+              let best = null, bd = Infinity;
+              const consider = (px, pz) => { const d = Math.hypot(px - t.pos.x, pz - t.pos.z); if (d < bd) { bd = d; best = { x: px, z: pz }; } };
+              for (const u of units) consider(u.pos.x, u.pos.z);
+              for (const a of abmSites) consider(a.pos.x, a.pos.z);
+              for (const bk of bunkers) consider(bk.pos.x, bk.pos.z);
+              if (!t.prefersBase) for (const sd2 of soldiers) consider(sd2.pos.x, sd2.pos.z);
+              if (best && bd < 170) t.hunt = best;
+              else {
+                const pa2 = Math.random() * Math.PI * 2, pr = 16 + Math.random() * 45;
+                t.hunt = { x: baseObj.pos.x + Math.cos(pa2) * pr, z: baseObj.pos.z + Math.sin(pa2) * pr };
+              }
+            }
+            const hx = t.hunt.x - t.pos.x, hz = t.hunt.z - t.pos.z;
+            const hdist = Math.hypot(hx, hz);
+            if (hdist > 3.2) {
+              const ux = hx / hdist, uz = hz / hdist;
+              t.v += ((t.spd || 5) * (t.speedMul || 1) * 0.78 - t.v) * Math.min(1, dt * 0.55);
+              t.pos.x += ux * t.v * dt;
+              t.pos.z += uz * t.v * dt;
+              t.rockPhase += dt * 2.1;
+              t.mesh.rotation.z = Math.sin(t.rockPhase) * 0.014;
+              t.mesh.rotation.x = Math.sin(t.rockPhase * 0.7 + 1.2) * 0.008;
+              let want2 = Math.atan2(ux, uz) - t.hullYaw;
+              while (want2 > Math.PI) want2 -= Math.PI * 2;
+              while (want2 < -Math.PI) want2 += Math.PI * 2;
+              t.hullYaw += want2 * Math.min(1, dt * 1.1);
+              t.mesh.rotation.y = t.hullYaw;
+              t.moving = t.v;
+            } else {
+              t.moving = 0;
+              t.v *= 0.9;
+              t.mesh.rotation.z *= 0.9; t.mesh.rotation.x *= 0.9;
+              let faceYaw = Math.atan2(baseObj.pos.x - t.pos.x, baseObj.pos.z - t.pos.z) - t.hullYaw;
+              while (faceYaw > Math.PI) faceYaw -= Math.PI * 2;
+              while (faceYaw < -Math.PI) faceYaw += Math.PI * 2;
+              t.hullYaw += faceYaw * Math.min(1, dt * 0.8);
+              t.mesh.rotation.y = t.hullYaw;
+            }
           }
           t.pos.y = getTerrainHeight(t.pos.x, t.pos.z);
           t.mesh.position.copy(t.pos);
@@ -4814,6 +4970,7 @@
           for (const a2 of [...abmSites]) {
             if (a2.pos.distanceTo(sh.pos) < 4.4) hurtABM(a2, 2.4);
           }
+          damageStructsNear(sh.pos, sh.dmg * 2.2, 7);
           for (let k = taxis.length - 1; k >= 0; k--) {
             const tx = taxis[k];
             if (Math.hypot(tx.mesh.position.x - sh.pos.x, tx.mesh.position.z - sh.pos.z) < 3.4) {
@@ -5216,6 +5373,7 @@
       updateLiaisons(dt);
       updateSpectator(dt);
       updateAutoBuild(dt);
+      updateFallingStructs(dt);
 
       // لاشه‌ها می‌مانند تا موشک روی همان نقطه بخورد (یا در آرامش برای تمرین منفجر شوند)
       for (let i = wrecks.length - 1; i >= 0; i--) {
@@ -10274,6 +10432,7 @@
         else if (j.kTgt.site && abmSites.indexOf(j.kTgt.site) >= 0) hurtABM(j.kTgt.site, 55);
         else if (j.kTgt.base) damageBase(26);
         else if (j.kTgt.player && !playerDead && j.pos.distanceTo(playerPos) < 10) damagePlayer(28);
+        damageStructsNear(j.pos, 85, 9);
         scene.remove(j.mesh);
         const idx = jets.indexOf(j);
         if (idx >= 0) jets.splice(idx, 1);
@@ -10782,6 +10941,11 @@
       clearQ: () => { mission.spawnQ.length = 0; },
       hardKill: () => { for (const j of [...jets]) { scene.remove(j.mesh); jets.splice(jets.indexOf(j), 1); } for (const t of [...tanks]) if (t.iraqi) damageTank(t, 999); },
       abms: () => abmSites.length,
+      parts: () => structBases.map((b) => b.parts ? Object.fromEntries(Object.entries(b.parts).map(([k, v]) => [k, v.dead ? "خراب" : Math.round(v.hp)])) : null),
+      solidsN: () => solids.length,
+      rubble: () => rubbleMeshes.length,
+      smash: (name) => { for (const bb of structBases) if (bb.parts && bb.parts[name]) hurtStruct(bb, bb.parts[name], 9999); return 1; },
+      falling: () => fallingStructs.length,
       hp: () => ({ hp: Math.round(playerHP), dead: playerDead, spec: spectate, side: playerSide }),
       spec: (on) => { setSpectate(!!on); return spectate; },
       hv: (x, z) => { heavyImpact(new THREE.Vector3(x, 0, z)); return window.__lbEd.sites(); },
@@ -10793,7 +10957,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-24.23", tag: "v3.34" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-24.24", tag: "v3.35" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
@@ -10995,6 +11159,10 @@
       for (const a of abmSites) { scene.remove(a.mesh); if (a.base) scene.remove(a.base); }
       for (const o of abmSites) if (o.solids) for (const sd of o.solids) { const k = solids.indexOf(sd); if (k >= 0) solids.splice(k, 1); }
       abmSites.length = 0;
+      structBases.length = 0;
+      for (const r of rubbleMeshes) scene.remove(r);
+      rubbleMeshes.length = 0;
+      fallingStructs.length = 0;
       for (const it of interceptors) scene.remove(it.mesh);
       interceptors.length = 0;
       for (const b of bullets) scene.remove(b.mesh);
