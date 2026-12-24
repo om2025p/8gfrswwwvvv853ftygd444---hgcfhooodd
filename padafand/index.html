@@ -3968,7 +3968,6 @@
     let lbPlayerHits = 0;
     function damagePlayer(amount, pierce = false) {
       if (playerDead || invuln > 0) return;
-      if (spectate) return;   // خبرنگار در امان است
       if (lbSpectate) return;
       lbPlayerHits++;
       let mul = pierce ? 1 : coverFactor();
@@ -10575,7 +10574,7 @@
     let spectate = true;
     let specSub = { kind: "base", pos: null, dist: 90, dy: 34 };
     let specT = 0, specOrbit = Math.random() * 6.28, specY = 40, specCapT = 0, specRestartT = 0, autoBuildT = 7;
-    let specAutoStartT = 0, specAutoDone = false;
+    let specAutoStartT = 0, specAutoDone = false, specDeadT = 0;
 
     const specBar = document.createElement("div");
     specBar.style.cssText = "position:fixed;top:12px;left:50%;transform:translateX(-50%);display:none;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:rgba(10,14,20,.74);border:1px solid rgba(255,80,80,.45);color:#ffe8e8;font-size:12px;z-index:60";
@@ -10621,6 +10620,12 @@
       specBar.style.display = on ? "flex" : "none";
       if (specCapT > 0) { specCapT -= dt; if (specCapT <= 0) specCap.style.opacity = "0"; }
       if (!on) { specCap.style.opacity = "0"; return; }
+      // اگر خوردیم و افتادیم، گزارشگر خودش برمی‌گردد
+      if (playerDead) {
+        specDeadT += dt;
+        if (specDeadT > 4) { specDeadT = 0; respawnPlayer(); specSay("🎙️ گزارشگر برگشت به خط"); }
+        return;
+      }
 
       // بازگشت خودکار پس از کارنامه
       if (mission.over) {
@@ -10770,12 +10775,14 @@
       clearQ: () => { mission.spawnQ.length = 0; },
       hardKill: () => { for (const j of [...jets]) { scene.remove(j.mesh); jets.splice(jets.indexOf(j), 1); } for (const t of [...tanks]) if (t.iraqi) damageTank(t, 999); },
       abms: () => abmSites.length,
+      hp: () => ({ hp: Math.round(playerHP), dead: playerDead, spec: spectate, side: playerSide }),
+      hit: (d) => { damagePlayer(d || 200); return { hp: Math.round(playerHP), dead: playerDead }; },
       liaisonState: () => liaisons.map((L) => ({ state: L.state, t: +L.t.toFixed(1), d: +Math.hypot(L.pos.x - baseObj.pos.x, L.pos.z - baseObj.pos.z).toFixed(1) })),
       dom: () => ({ wave: document.getElementById('rc-wave').textContent, radio: document.getElementById('rc-radio').textContent, credits: document.getElementById('rc-credits').textContent })
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-24.21", tag: "v3.32" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-24.22", tag: "v3.33" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
