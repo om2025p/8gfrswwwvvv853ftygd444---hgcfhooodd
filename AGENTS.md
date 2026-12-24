@@ -3987,3 +3987,41 @@ PUT  /repos/{repo}/contents/{path}                → base64 از FileReader
 - `removeAt` و `clearWorldForLoad` گروه پایگاه و برخوردهایش را هم پاک می‌کنند.
 - **تست**: `blocked(±9.2,120)=true`، `blocked(0,129.2)=false` (دهانه)؛ پیاده‌روی از شرق روی x=10.57 متوقف شد؛
   سالو ۴ رهگیر شلیک شد و موشک در ۵ ثانیه رهگیری شد؛ صفر خطا.
+
+## 2026-12-24 (۲۰) — حالت اول «بازی» شد: مأموریت، بودجه، بی‌سیم و نیرو کمکی (v3.31)
+
+### انتخاب حالت در بازی
+دکمهٔ `🎯 مأموریت` در HUD چرخه می‌زند: آزاد → موج ۱ → ۲ → ۳ → ۴ → ۵ → بقا (بی‌پایان).
+`setMission(id)` میدان را پاک می‌کند، بودجه می‌دهد و ۴۵ ثانیه آماده‌سازی می‌گذارد (`▶️ شروع موج` = رد کردن).
+
+### موج‌ها و اقتصاد
+`waveSpec(n)` = جنگنده (۲+⌊n/2⌋ تا ۶) + از موج ۲ پهپاد انتحاری + از ۳ بمب‌افکن + از ۴ SEAD و یورش زمینی + هر ۳ موج یک موشک ممنوعه.
+`UNIT_COST` (aa 280، quad 220، launcher 420، point 650، radar 240، bunker 150، launcherb 620، abm 950، light 120) — `missionSpend(tool)` در مسیر استقرار ادیتور.
+هر انهدام ۱۳۰ بودجه (`updateMission` با دیفِ `kills+groundKills`).
+پایان موج → ۳۰ ثانیه تعمیر؛ موج آخر → `missionReport` (برد/باخت با آمار). باخت = `baseObj.dead`.
+
+### زنجیرهٔ واقع‌گرایانهٔ بی‌سیم (خواستهٔ کاربر)
+`dispatchRunner(site)` یک سرباز از پایگاه ضدِ موشک بیرون می‌آورد (`liaisons[]`)؛ پیاده تا `baseObj.pos` می‌رود (۳.۶ m/s، `soldierWalkAnim`)،
+وقتی < ۸ متر رسید ۴.۵ ثانیه «بی‌سیم می‌زند»، بعد `radioRequest()`:
+- ۵۸٪ تأیید → `mission.reliefT` ۱۰–۱۸s → `deliverRelief()`: همهٔ `u.mag=1` + ۲ سرباز کمکی
+- ۲۲٪ «الان نه» → تلاش بعدی ۲۲s
+- ۲۰٪ **جواب سربالا** (`RADIO_SNARK`: «مهمات نداریم، با همان داری بجنگ!» …)
+محرک: هر ۴۵–۷۰ ثانیه اگر `units.some(u => u.mag < 0.45)` یا `baseObj.hp < 60٪`.
+
+### مهمات واحدها
+`u.mag` (۰..۱): موشک‌انداز ۰.۰۵۵/شلیک، نقطه‌زن ۰.۰۹، توپ/چهارلول ۰.۰۰۱۶؛ با `mag=0` شلیک قطع می‌شود تا کاروان برسد.
+
+### انواع دشمن
+`spawnJetKind("bomber")` (hp 9، کند، بمب سنگین بیشتر، مقیاس ۱.۴۵)، `"sead"` (اول رادار — `pickJetTarget` ج `j.sead`)،
+`spawnKamikaze()` = پهپاد کوچک با `kamikaze:true` داخل `jets[]` و مسیر اختصاصی `updateKamikazeJet` (شیرجه به نزدیک‌ترین سازه/پایگاه، انفجار ۵۵ آسیب).
+
+### ادیتور و نقشه
+`placeTracked(fn)` + `undoTrack` (واگرد). `serializeMap/applyMapData` + `localStorage["pd_map_v1"]` (💾/📂).
+`Tab` = `toggleGround()` (۲۶ → ۶.۵ m/s، دوربین ۱.۷۵m). `🚀 رهگیری دستی` = `manualIntercept()`.
+
+### تست
+`window.__lbMis`: `s()، set()، skipPrep()، killAll()، hardKill()، put()، undo()، save()، load()، liason()، liaisonState()، radio()`.
+- چرخهٔ مأموریت و بودجه (1900 → 430، خرید ۶۵۰ رد شد) ✓
+- واگرد: abms 1→0، units 4→3 ✓ · نقشه 5→0→5 ✓
+- موج ۱: پس از حذف دشمن `over:true, report:grid` ✓ · بی‌سیم: walk→radio→«تأیید شد» ✓
+- صفر خطا
