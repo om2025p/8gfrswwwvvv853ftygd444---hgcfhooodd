@@ -6388,7 +6388,10 @@
     }
 
     function lbMuzzle(s) {
-      return s.pos.clone().add(new THREE.Vector3(Math.sin(s.yaw) * 0.55, 1.35 + s.peek * 0.1, Math.cos(s.yaw) * 0.55));
+      const top = s.cover ? s.cover.height : 1.3;
+      const y = Math.max(1.35, top + 0.14) + (s.peek || 0) * 0.1;
+      const ahead = s.cover ? s.cover.thickness * 0.5 + 0.32 : 0.55;
+      return s.pos.clone().add(new THREE.Vector3(Math.sin(s.yaw) * ahead, y, Math.cos(s.yaw) * ahead));
     }
 
     // ---------- بالستیک واقعی: گلوله از دهانه تا اولین برخورد یک مسیر دارد ----------
@@ -6501,6 +6504,18 @@
       return { point, kind, victim, part, playerHit, dist: tHit };
     }
 
+    const lbShotStats = { total: 0, ally: 0, flesh: 0, near: 0, far: 0, hidden: 0 };
+
+    // خط دید آزاد است؟ (اگر سنگر/زمین جلوی مسیر گلوله باشد، تیر حرام است)
+    function lbHasLOS(from, aim) {
+      const dir = aim.clone().sub(from);
+      const dist = dir.length();
+      if (dist < 0.5) return true;
+      dir.divideScalar(dist);
+      const end = lbRayEnd(from, from.clone().addScaledVector(dir, dist));
+      return end.point.distanceTo(from) > dist - 0.3;
+    }
+
     function lbShoot(s) {
       const tgt = s.target;
       if (!tgt || (tgt !== "player" && !tgt.alive)) return;
@@ -6512,11 +6527,35 @@
         if (s.reserve <= 0 && s.talkT <= 0) lbSay(s, lbLine("lowAmmo"));
         return;
       }
-      s.mag--;
       const W = s.w || LB_WEAPONS.rifle;
       const from = lbMuzzle(s);
       const isPlayer = tgt === "player";
       const tgtPos = isPlayer ? playerPos.clone() : tgt.pos.clone();
+      // هدف پشت سنگر است؟ فشنگ حرام نکن؛ فقط گاهی آتش سرکوب
+      if (!isPlayer) {
+        const aimChk = tgtPos.clone().add(new THREE.Vector3(0, 1.52 * (1 - 0.42 * (tgt.poseC || 0)), 0));
+        const suppressShot = s.suppress > 0.9 || Math.random() < 0.12;
+        if (!lbHasLOS(from, aimChk) && !suppressShot) {
+          lbShotStats.hidden++;
+          s.holdT = (s.holdT || 0) + 1;
+          if (s.state === "outfire") {
+            // وسط میدان است و دید ندارد → برگرد به سنگر
+            const slot = lbSlotPos(s.cover, s.slot);
+            let tz = slot.z;
+            if (s.side === "enemy") tz += s.march * 18;
+            if (s.side === "ally") tz += s.retreat * 9;
+            s.state = "move";
+            s.outPos = { x: slot.x, z: tz };
+            s.outT = 0;
+          } else {
+            s.state = "hide";
+            s.stateT = 0.3 + Math.random() * 0.5;
+          }
+          s.outT = s.outT || 0;
+          return;
+        }
+      }
+      s.mag--;
       if (s.wkey === "grenade") { lbThrowGrenade(s, tgtPos); addXP(s, 2); return; }
       // پراکندگی: مهارت، جراحت دست، سرکوب، وضعیت بدن، گرد و خاک و فاصله
       const shrink = isPlayer ? 1 : 1 - 0.42 * (tgt.poseC || 0);
@@ -6526,10 +6565,16 @@
       const sup = 1 + Math.min(1.2, s.suppress * 1.15);
       const stance = 1.3 - 0.3 * (s.peek || 0);
       const haze = 1 + 0.9 * (1 - Math.min(1, dustFactor(from)));
-      const sigma = (0.0042 / Math.max(0.5, skill * lbArmFactor(s) * (s.cmdBoost || 1))) * sup * stance * haze * (1 + d / 150);
+      // پراکندگی: نشانه‌روی آموزش‌دیده (قبلاً ۰.۰۰۴۲ بود و ۶۲٪ تیرها به سنگر/زمین می‌خورد)
+      let sigma = (0.0026 / Math.max(0.6, skill * lbArmFactor(s) * (s.cmdBoost || 1))) * sup * stance * haze * (1 + d / 220);
+      sigma = Math.min(sigma, 0.012);
       const dir = lbSpreadDir(from, aim, sigma);
       if (W.jam && Math.random() < W.jam) { s.state = "reload"; s.stateT = 3.2 + Math.random() * 2.4; showToast("🔧 مسلسل گیر کرد — در حال رفع گیر"); }
       const res = lbResolveShot(from, dir, W, s.side, s, isPlayer);
+      lbShotStats.total++;
+      if (res.victim) { if (res.victim.side === s.side) lbShotStats.ally++; else lbShotStats.flesh++; }
+      else if (res.soft) { if (res.soft.side === s.side) lbShotStats.ally++; else lbShotStats.flesh++; }
+      else if (res.dist < 6) lbShotStats.near++; else lbShotStats.far++;
       if (res.soft) {
         if (res.soft.side === s.side) lbImpact(res.point, "flesh");
         else {
@@ -8431,6 +8476,8 @@
           bz: lbAmmo.bomber ? +lbAmmo.bomber.pos.z.toFixed(1) : null,
           rally: lbUnits.filter((u) => u.state === "rally").length,
           dead: lbUnits.filter((u) => !u.alive).length }),
+        shotStats: () => ({ ...lbShotStats }),
+        shotReset: () => { for (const k in lbShotStats) lbShotStats[k] = 0; },
         forceAmmo: (side) => lbAmmoBegin(side || "ally", true),
         forceOut: () => { for (const u of lbUnits) { if (u.alive && !u.downed && !u.treating && u.state !== "outfire") { u.state = "move"; u.outPos = lbStepOutPos(u); u.outT = 2.6; u.outCd = 0; } } },
         tick: (n) => { for (let i = 0; i < (n || 1); i++) lbAiStep(1 / LB_AI_HZ); },
@@ -9094,7 +9141,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-24.05", tag: "v3.16" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-24.06", tag: "v3.17" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
