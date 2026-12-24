@@ -4114,3 +4114,16 @@ PUT  /repos/{repo}/contents/{path}                → base64 از FileReader
 
 تست: `waveTank → iraqi:true` ✓ · تانک دشمن پیوسته ۵.۳ m/s حرکت می‌کند ✓ · تانک خودی ۵.۵ m/s به نقطهٔ پاسداری می‌رود (نه پارک) ✓ · صفر خطا.
 قلاب تست: `__lbMis.tanksAll()`, `__lbMis.waveTank()`, `__lbMis.allyTank()`.
+
+## 2026-12-24 (۲۷) — سازه‌ها با زمین فرو می‌روند (v3.38)
+
+`updateStructBases(dt)` هر فریم (بعد از `updateFallingStructs`):
+- `terrainRev` در `createCrater`/`lbSetFlatTerrain` زیاد می‌شود؛ فقط وقتی زمین عوض شود دوباره حساب می‌کند.
+- `site.base.position.y` و `site.mesh.position.y` نرم (k = dt×2.4) به `getTerrainHeight(site.pos)` می‌رسند → **پایگاه در دهانهٔ بمب می‌نشیند**.
+- هر قطعه `part.__sink = ground(part.center) − ground(site)` می‌گیرد → روی دیوارهٔ دهانه سرجایش می‌ماند (ممکن است مثبت باشد = بالا آمدن روی لبه).
+- `part.__drop = ground(part.center) − __gy0` → اگر بیش از ۱.۲ متر افت کند «نیمه‌فروریخته»: ۰.۹ متر در خاک فرو می‌رود، آوار+گردوخاک، و بر اساس نوع: برجک می‌افتد (`collapsePart`)، سقف انبار پنهان می‌شود، دیوار کج می‌شود.
+- پایگاه اصلی (`baseObj.mesh`) هم فرو می‌رود و اگر >۱.۴ متر افت کند کج می‌شود + آوار.
+- `fallingStructs` حالا `baseY` را نگه می‌دارد تا برجکِ درون چاله بیرون نپرد.
+- **تله**: `__gy0` باید بعد از ساخت `site.parts` مقدار بگیرد (اگر قبلش باشد حلقه روی undefined اجرا و بی‌اثر می‌شود).
+
+تست: پایگاه `y: 0.82 → −5.52 → −12.08` با `gy` ✓ · همهٔ قطعات `sagged` ✓ · برجک افتاد (X) ✓ · آوار ۳۵ ✓ · پایگاه اصلی `0 → −6.4`, `sag: true` ✓ · صفر خطا.
