@@ -3804,3 +3804,23 @@ PUT  /repos/{repo}/contents/{path}                → base64 از FileReader
 - **گارد رگبار**: `if (s.state !== "fire") break;` بعد از `lbShoot` تا `duck` حالت hold را خراب نکند.
 - **نتیجه (۸۰ ثانیه، ۲۴ سرباز)**: ۳۶۸ تیر، ۲۱۱ اصابت (۵۷٪)، ۵۷۷ مورد نگه‌داشتن تیر،
   چرخهٔ نشستن ۲–۴ ثانیه (نه ۰.۳ ثانیه). `bvh disagree` ≈ ۰.۵٪.
+
+## 2026-12-24 (۹) — موتور فیزیک Rapier برای گلولهٔ AI (v3.20)
+
+- **کتابخانه**: `padafand/lib/rapier3d-compat.js` v0.14.0 (پروژهٔ https://github.com/dimforge/rapier.js ،
+  Apache-2.0 — `rapier3d.LICENSE`). WASM داخل خودِ فایل است، پس import map لازم ندارد.
+- **`lbPhysInit()`** در ورود به نبرد (`battleMode = true`): `RAPIER.init()` و ساخت
+  `World({y:-9.81})` با `timestep = 1/60`. اگر خطا داد → `lbPhysFailed` و برگشت خودکار به hitscan.
+- **`lbPhysBuildCovers()`**: برای هر سنگر زنده یک `RigidBodyDesc.fixed()` + `ColliderDesc.cuboid`
+  (هم‌اندازهٔ جعبهٔ BVH). بعد از هر بازسازی BVH هم صدا زده می‌شود.
+- **`lbPhysSyncUnits()`**: هر سرباز زنده یک کپسول `kinematicPositionBased` (ارتفاع کپسول با
+  خمیده/ایستاده عوض می‌شود) + یک کپسول برای بازیکن؛ هر فریم با `setNextKinematicTranslation`.
+- **`lbPhysFire()`**: گلولهٔ دینامیک `ball(0.07)`، سرعت `W.speed || 620`، `gravityScale 0.5`،
+  `setCcdEnabled(true)`؛ `COLLISION_EVENTS` روی همهٔ کالی��رها.
+- **`lbPhysStep(dt)`** در `lbAiStep`: گام ثابت ۱/۶۰ (حداکثر ۴ گام در فریم) + `drainCollisionEvents`:
+  گلوله-سرباز (آسیب بر اساس ارتفاع برخورد: سر/تنه/پا)، گلوله-بازیکن (`damagePlayer`)،
+  گلوله-سنگر (`lbImpact` + `lbDamageCover` + سرکوب هدف اگر نزدیک بود). گلوله بعد از ۲.۲ ثانیه پاک می‌شود.
+- **نکتهٔ مهم**: در `lbShoot` اگر `lbPhys` آماده باشد، به‌جای `lbResolveShot` فقط `lbPhysFire` می‌شود
+  و `return` — یعنی آسیب در لحظهٔ برخورد فیزیکی اعمال می‌شود، نه لحظهٔ شلیک.
+- **تأیید**: `__lbDebug.phys()` → `{ready:true, bodies:89, colliders:89}`؛ ۲۶۱ تیر / ۱۵۳ اصابت (۵۹٪)؛
+  FPS در هدلس SwiftShader همان ۴ (قبل از rapier هم ۴ بود → افت ندارد).
