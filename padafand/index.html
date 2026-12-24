@@ -9,6 +9,29 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="icon" href="favicon.ico" />
   <style>
+    #pose-ui { position: fixed; top: 8px; left: 8px; width: min(320px, 80vw); max-height: calc(100vh - 16px);
+      overflow-y: auto; display: none; z-index: 70; direction: rtl; font-size: 12px;
+      background: rgba(10,16,22,0.94); border: 1px solid rgba(120,190,230,0.4); border-radius: 12px;
+      padding: 10px; color: #d7e6f0; backdrop-filter: blur(6px); }
+    body.pose-open #pose-ui { display: block; }
+    body.pose-open #crosshair, body.pose-open #fire-btn, body.pose-open #joystick-zone,
+    body.pose-open #rc-hud, body.pose-open #lb-spec, body.pose-open #spec-open { display: none !important; }
+    #pose-ui h3 { margin: 0 0 6px; font-size: 13px; color: #9ad7ff; display: flex; justify-content: space-between; align-items: center; }
+    #pose-ui .p-row { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+    #pose-ui button { cursor: pointer; background: #17303f; color: #cfe9f5; border: 1px solid rgba(120,190,230,0.4);
+      border-radius: 6px; padding: 3px 7px; font-size: 11px; font-family: inherit; }
+    #pose-ui button.on { background: #1d5a3f; border-color: #59d99a; color: #d8ffe9; }
+    #pose-ui label.sl { display: block; margin: 3px 0; }
+    #pose-ui label.sl span { display: flex; justify-content: space-between; font-size: 11px; color: #b9cbd8; }
+    #pose-ui input[type=range] { width: 100%; height: 16px; }
+    #pose-ui textarea { width: 100%; height: 78px; font-size: 10px; direction: ltr; background: #0b131a;
+      color: #9fe0b5; border: 1px solid rgba(120,190,230,0.35); border-radius: 6px; }
+    #pose-ui .p-sec { border-top: 1px solid rgba(120,190,230,0.2); margin-top: 8px; padding-top: 6px; }
+    #pose-ui.pose-min #pose-sliders, #pose-ui.pose-min .p-sec, #pose-ui.pose-min #pose-presets { display: none; }
+    body.pose-only #menu { display: none !important; }
+    #pose-ui .p-hint { font-size: 10.5px; color: #8fb6cc; line-height: 1.5; margin: 2px 0 6px; }
+    #pose-ui .p-hint b { color: #ffd166; }
+    #pose-ui .p-sec > b { color: #ffd166; font-size: 11px; }
     #spec-open { position: fixed; right: 10px; top: 50%; transform: translateY(-50%); z-index: 55;
       width: 44px; height: 44px; border-radius: 50%; display: none;
       background: rgba(12,18,24,0.72); color: #cfe9f5; border: 1px solid rgba(120,190,230,0.45);
@@ -520,6 +543,8 @@
 
   <script type="module">
     import * as THREE from "./three.module.js";
+    import { GLTFLoader } from "./loaders/GLTFLoader.js";
+    import * as SkeletonUtils from "./utils/SkeletonUtils.js";
 
     // ---------- World Constants ----------
     const ARENA = 400;
@@ -1631,6 +1656,45 @@
       return g;
     }
 
+    // دست پنج‌انگشتی: مچ در مبدأ، انگشت‌ها دور استوانه‌ای به شعاع R می‌پیچند (بدون فرو رفتن در لوله)
+    function createHand(skin) {
+      const g = new THREE.Group();
+      const W = { x: -0.005, y: -0.088 };
+      const R = 0.047;
+      const seg = (w, h, d) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), skin);
+        m.castShadow = true;
+        return m;
+      };
+      const palm = seg(0.055, 0.075, 0.07);
+      palm.position.set(W.x + 0.055, W.y + 0.012, 0);
+      palm.rotation.z = -0.5;
+      g.add(palm);
+      for (let i = 0; i < 4; i++) {
+        const f = new THREE.Group();
+        f.position.z = -0.033 + i * 0.022;
+        for (let k = 0; k < 3; k++) {
+          const th = (-0.35 + k * 0.62) * Math.PI;
+          const b = seg(0.016, 0.032, 0.017);
+          b.position.set(W.x + Math.cos(th) * R, W.y + Math.sin(th) * R, 0);
+          b.rotation.z = th + Math.PI / 2;
+          f.add(b);
+        }
+        g.add(f);
+      }
+      const th2 = new THREE.Group();
+      th2.position.z = 0.036;
+      for (let k = 0; k < 2; k++) {
+        const th = (1.15 + k * 0.5) * Math.PI;
+        const b = seg(0.019, 0.034, 0.019);
+        b.position.set(W.x + Math.cos(th) * R, W.y + Math.sin(th) * R, 0);
+        b.rotation.z = th + Math.PI / 2;
+        th2.add(b);
+      }
+      g.add(th2);
+      return g;
+    }
+
     // سرباز با مفصل زانو و آرنج: پای روی زمین، نشستن با خم‌شدن مفاصل
     function createSoldierMesh(uniformColor = 0x4d5a3f) {
       const g = new THREE.Group();
@@ -1673,6 +1737,7 @@
       helmet.position.y = 0.04; head.add(helmet);
       const pack = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.48, 0.2), metal);
       pack.position.set(0, 0.29, -0.24); chest.add(pack);
+      const hands = [], forearms = [];
       for (const side of [-1, 1]) {
         const shoulder = new THREE.Group();
         shoulder.position.set(side * 0.32, 0.55, 0);
@@ -1685,11 +1750,9 @@
         const fore = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.28, 0.15), uniform);
         fore.position.y = -0.14;
         elbow.add(fore);
-        const hand = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), skin);
-        hand.position.y = -0.3;
-        elbow.add(hand);
         chest.add(shoulder);
         arms.push(shoulder); elbows.push(elbow);
+        forearms.push(fore);
       }
       // تفنگ در دست راست: لوله، بدنه، خشاب
       const rifle = new THREE.Group();
@@ -1703,12 +1766,23 @@
       const magBox = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.17, 0.08), metal);
       magBox.position.set(0, -0.13, 0.02);
       rifle.add(magBox);
-      rifle.position.set(0.02, -0.3, 0.08);
-      rifle.rotation.x = Math.PI / 2;   // لوله هم‌راستای ساعد تا رو به جلو بگیرد
+      rifle.position.set(-0.3, -0.2, 0.12);
+      const grip = new THREE.Object3D();
+      grip.position.set(0, -0.045, 0.14);   // جای دست چپ روی محافظ لوله
+      rifle.add(grip);
+      const handR = createHand(skin);
+      handR.position.set(-0.005, -0.088, -0.02);
+      handR.rotation.set(0, 0, Math.PI);
+      rifle.add(handR);
+      const handL = createHand(skin);
+      handL.position.set(-0.005, -0.088, 0.14);
+      handL.rotation.set(0, 0, Math.PI);
+      rifle.add(handL);
+      hands.push(handL, handR);
       elbows[1].add(rifle);
       arms[1].rotation.x = -1.0;
       elbows[1].rotation.x = -0.5;
-      g.userData = { legs, knees, arms, elbows, head, torso, rifle, chest };
+      g.userData = { legs, knees, arms, elbows, head, torso, rifle, chest, hands, forearms, grip };
       return g;
     }
 
@@ -3839,6 +3913,7 @@
     document.addEventListener("fullscreenchange", syncFsBtn);
     document.addEventListener("webkitfullscreenchange", syncFsBtn);
     window.addEventListener("keydown", (e) => {
+      if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
       const k = e.key.toLowerCase();
       if (k === "f") toggleFullscreen();
       else if (k === "h") btnToggle.click();
@@ -3867,8 +3942,9 @@
     const _gwV = new THREE.Vector3();
     function animate(now) {
       requestAnimationFrame(animate);
-      let dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000));
-      if (menuOpen) dt = 0;
+      const rawDt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000));
+      let dt = rawDt;
+      if (menuOpen || poseOpen) dt = 0;
       lastT = now;
       if (dt > 0) tickFieldRepairs(dt);
       if (dt > 0) updateDust(dt);
@@ -4685,7 +4761,12 @@
         lbSpecHud();
       }
 
-      renderer.render(scene, lbSpectate && lbCam2D ? lbCam2D : camera);
+      if (poseOpen && poseScene) {
+        lbPoseFrame(rawDt);
+        renderer.render(poseScene, poseCam);
+      } else {
+        renderer.render(scene, lbSpectate && lbCam2D ? lbCam2D : camera);
+      }
     }
 
     window.addEventListener("resize", () => {
@@ -5022,6 +5103,100 @@
       return { x: cov.x + dx, z: cov.z + dz };
     }
 
+    // ---------- تکاور ویژه: یک سرباز با مدل سه‌بعدی واقعی (Assets/Characters/Soldier_LowPoly) ----------
+    let heroGLTF = null, heroPending = null, heroUnit = null;
+    const heroLoader = new GLTFLoader();
+    const HERO_PATHS = [
+      "../Assets/Characters/Soldier_LowPoly/Soldier_LowPoly_GameReady.glb",
+      "./Assets/Characters/Soldier_LowPoly/Soldier_LowPoly_GameReady.glb",
+      "Assets/Characters/Soldier_LowPoly/Soldier_LowPoly_GameReady.glb"
+    ];
+    (function loadHeroModel() {
+      let i = 0;
+      const next = () => {
+        if (i >= HERO_PATHS.length) { console.warn("مدل تکاور بارگذاری نشد"); return; }
+        heroLoader.load(HERO_PATHS[i++], (g) => {
+          heroGLTF = g;
+          if (heroPending) lbHeroSkin(heroPending);
+        }, undefined, next);
+      };
+      next();
+    })();
+
+    const _heroUp = new THREE.Vector3(0, 1, 0);
+    const _heroQ = new THREE.Quaternion();
+    const _heroRootQ = new THREE.Quaternion();
+    const _heroV = new THREE.Vector3();
+    const HERO_BONE_NAMES = {
+      thighR: "THIGHR", calfR: "CALFR", thighL: "THIGHL", calfL: "CALFL",
+      uaR: "UAR", laR: "LAR", uaL: "UAL", laL: "LAL"
+    };
+
+    function lbHeroSkin(s) {
+      if (!s || !heroGLTF || s.heroRoot) return;
+      heroPending = null;
+      const root = SkeletonUtils.clone(heroGLTF.scene);
+      root.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; } });
+      const gltfRifle = root.getObjectByName("Assault_Rifle");
+      if (gltfRifle) gltfRifle.visible = false;   // تفنگ خود مدل با پوز دست جور درنمی‌آید
+      // بدن پروسیجرال پنهان می‌شود؛ تفنگ بازی (که با همان ریگ پوز می‌گیرد) نمایان می‌ماند
+      s.mesh.traverse((o) => { if (o.isMesh) o.visible = false; });
+      const gameRifle = s.mesh.userData && s.mesh.userData.rifle;
+      if (gameRifle) gameRifle.traverse((o) => { if (o.isMesh) o.visible = true; });
+      s.mesh.add(root);
+      const mixer = new THREE.AnimationMixer(root);
+      const clip = heroGLTF.animations[0];
+      if (clip) mixer.clipAction(clip).play();
+      const bones = {};
+      for (const k in HERO_BONE_NAMES) bones[k] = root.getObjectByName(HERO_BONE_NAMES[k]);
+      s.heroRoot = root;
+      s.heroMixer = mixer;
+      s.heroBones = bones;
+    }
+
+    // استخوان‌ها با نشانه‌گیری در فضای والد پوز می‌گیرند (ریگ مدل محورهای نامتعارف دارد)
+    function lbAimBone(bone, x, y, z) {
+      if (!bone) return;
+      bone.parent.updateWorldMatrix(true, false);
+      bone.parent.getWorldQuaternion(_heroQ);
+      _heroV.set(x, y, z).applyQuaternion(_heroRootQ).applyQuaternion(_heroQ.invert()).normalize();
+      bone.quaternion.setFromUnitVectors(_heroUp, _heroV);
+    }
+
+    function lbHeroPose(s, t) {
+      const root = s.heroRoot;
+      if (!root) return;
+      root.getWorldQuaternion(_heroRootQ);
+      const b = s.heroBones || {};
+      const crouch = 1 - Math.min(1, Math.max(0, (s.peek || 0) * 1.3));
+      const walk = s.moving ? Math.sin(s.walk || 0) * 0.55 : 0;
+      const knee = s.moving ? Math.max(0, Math.sin((s.walk || 0) + 1.2)) * 0.85 : 0;
+      const bob = Math.sin(t * 1.6 + (s.phase || 0)) * 0.03;
+      root.position.y = -0.42 * crouch;
+      lbAimBone(b.thighR, 0, -1, walk + 0.55 * crouch);
+      lbAimBone(b.calfR, 0, -1, -Math.max(knee, 0.85 * crouch));
+      lbAimBone(b.thighL, 0, -1, -walk + 0.4 * crouch);
+      lbAimBone(b.calfL, 0, -1, -Math.max(knee * 0.8, 0.7 * crouch));
+      lbAimBone(b.uaR, 0.22, -0.1 + bob - 0.1 * crouch, 0.95);
+      lbAimBone(b.laR, 0.04, 0.06, 1);
+      lbAimBone(b.uaL, -0.1, -0.16 + bob - 0.1 * crouch, 0.9);
+      lbAimBone(b.laL, 0.34, 0.06, 0.94);
+    }
+
+
+    function lbPickHero() {
+      heroUnit = null;
+      heroPending = null;
+      const s = lbUnits.find((u) => u.side === "ally");
+      if (!s) return;
+      heroUnit = s;
+      s.isHero = true;
+      s.p.accuracy = 1;
+      s.accMul = Math.max(s.accMul || 1, 1.15);
+      if (heroGLTF) lbHeroSkin(s);
+      else heroPending = s;
+    }
+
     function lbCreateSoldier(side, cover, slot) {
       const mesh = createSoldierMesh(side === "ally" ? 0x4d5a3f : 0x6f5c38);
       const hpBar = createHPBar(0.78);
@@ -5087,6 +5262,8 @@
       let min = Infinity;
       for (let i = 0; i < u.legs.length; i++) {
         const phi = u.legs[i].rotation.x;
+        const kneeY = 0.86 - 0.44 * Math.cos(phi) - 0.05;   // مفصل زانو در زانو زدن پایین‌ترین نقطه است
+        if (kneeY < min) min = kneeY;
         const kap = u.knees ? u.knees[i].rotation.x : 0;
         const cp = Math.cos(phi), sp = Math.sin(phi), ck = Math.cos(kap), sk = Math.sin(kap);
         // پایین‌ترین گوشهٔ جعبهٔ چکمه (۰.۲×۰.۱۲×۰.۳) — نه مرکز کف؛ با خم شدن زانو پنجه پایین‌تر می‌رود
@@ -5126,25 +5303,66 @@
       return mesh.position.y;
     }
 
+    // پوز زانو زدنِ طراحی‌شده در استودیو (زانوی چپ بالا، زانوی راست روی زمین)
+    const LB_KNEEL = { hipL: -87, hipR: 33, kneeL: 91, kneeR: 69, chest: 0, shoulderL: -20, shoulderR: -55, elbowL: -70, elbowR: -50 };
+    const LB_STAND = { shoulderL: -31, shoulderR: -54, elbowL: -49, elbowR: -31 };
+
     function lbPoseCrouch(s, up) {
       const u = s.mesh.userData;
+      if (lbPoseOverride) { lbApplyPose(s.mesh, lbPoseOverride); s.poseC = THREE.MathUtils.clamp(1 - up, 0, 1); lbSnapFeet(s.mesh); return; }
       const c = THREE.MathUtils.clamp(1 - up, 0, 1);
-      const th = 0.6 * c;
-      for (let i = 0; i < u.legs.length; i++) {
-        u.legs[i].rotation.x = -th;
-        if (u.knees) u.knees[i].rotation.x = 2 * th;
+      const D = Math.PI / 180;
+      const mix = (a, b) => (a + (b - a) * c) * D;
+      u.legs[0].rotation.x = mix(0, LB_KNEEL.hipL);
+      u.legs[1].rotation.x = mix(0, LB_KNEEL.hipR);
+      if (u.knees) {
+        u.knees[0].rotation.x = mix(0, LB_KNEEL.kneeL);
+        u.knees[1].rotation.x = mix(0, LB_KNEEL.kneeR);
       }
-      if (u.chest) u.chest.rotation.x = -0.13 * c;
+      if (u.chest) u.chest.rotation.x = mix(0, LB_KNEEL.chest);
       if (u.arms) {
-        u.arms[1].rotation.x = -0.95 - 0.2 * c;
-        u.arms[0].rotation.x = -0.55 - 0.35 * c;
+        u.arms[1].rotation.x = mix(LB_STAND.shoulderR, LB_KNEEL.shoulderR);
+        u.arms[0].rotation.x = mix(LB_STAND.shoulderL, LB_KNEEL.shoulderL);
         if (u.elbows) {
-          u.elbows[1].rotation.x = -0.55;
-          u.elbows[0].rotation.x = -0.85 + 0.3 * c;
+          u.elbows[1].rotation.x = mix(LB_STAND.elbowR, LB_KNEEL.elbowR);
+          u.elbows[0].rotation.x = mix(LB_STAND.elbowL, LB_KNEEL.elbowL);
         }
       }
       s.poseC = c;
       if (s.mesh.rotation.z === 0) lbSnapFeet(s.mesh);
+    }
+
+    // گرفتن دو‌دستی سلاح: دست چپ دقیقاً روی گریپ لوله می‌نشیند (حل تحلیلی، بدون IK تکراری)
+    const _grV1 = new THREE.Vector3(), _grV2 = new THREE.Vector3(), _grV3 = new THREE.Vector3();
+    const _grQ1 = new THREE.Quaternion(), _grQ2 = new THREE.Quaternion();
+    const _grDown = new THREE.Vector3(0, -1, 0);
+
+    function lbGripRifle(mesh) {
+      const u = mesh.userData;
+      if (!u || !u.grip || !u.hands || !u.forearms || !u.arms || !u.elbows) return;
+      if (mesh.rotation.z !== 0) return;   // افتاده یا در حال سقوط
+      // لوله همیشه افقی رو به جلو: چرخش بازو/آرنج را خنثی می‌کنیم (aim با rifleTilt)
+      u.rifle.rotation.x = -(u.arms[1].rotation.x + u.elbows[1].rotation.x) + (u.rifleTilt || 0);
+      // بدون updateMatrixWorld کامل: از ماتریس‌های فریم قبل استفاده می‌کنیم (تأخیر یک فریم، نامحسوس)
+      u.grip.getWorldPosition(_grV1);
+      u.arms[0].getWorldPosition(_grV2);
+      const dirS = _grV3.copy(_grV1).sub(_grV2);
+      if (dirS.lengthSq() < 1e-6) return;
+      dirS.normalize();
+      _grQ1.setFromUnitVectors(_grDown, dirS);
+      u.arms[0].parent.getWorldQuaternion(_grQ2);
+      u.arms[0].quaternion.copy(_grQ2.invert().multiply(_grQ1));
+      u.arms[0].updateMatrix();
+      u.arms[0].matrixWorld.multiplyMatrices(u.arms[0].parent.matrixWorld, u.arms[0].matrix);
+      const E = _grV2.copy(u.elbows[0].position).applyMatrix4(u.arms[0].matrixWorld);
+      const dirF = _grV3.copy(_grV1).sub(E);
+      const dist = dirF.length();
+      if (dist < 0.02) return;
+      dirF.normalize();
+      _grQ1.setFromUnitVectors(_grDown, dirF);
+      u.elbows[0].parent.getWorldQuaternion(_grQ2);
+      u.elbows[0].quaternion.copy(_grQ2.invert().multiply(_grQ1));
+      u.forearms[0].scale.y = THREE.MathUtils.clamp(dist / 0.28, 0.75, 1.7);
     }
 
     function lbArmFactor(s) {
@@ -5600,7 +5818,11 @@
       lbDrips.push(d);
     }
 
-    const lbTracerGeo = new THREE.BoxGeometry(0.07, 0.07, 1);
+    // گلولهٔ گرد: یک کرهٔ کوچک که واقعاً از دهانه تا هدف پرواز می‌کند
+    const lbTracerGeo = new THREE.SphereGeometry(0.075, 8, 6);
+    // دنبالهٔ گلوله — مقطع دایره‌ای (استوانه) نه چهارگوش
+    const lbTailGeo = new THREE.CylinderGeometry(0.034, 0.034, 1, 8);
+    lbTailGeo.rotateX(Math.PI / 2);
     const lbTracerMat = {
       ally: new THREE.MeshBasicMaterial({ color: 0xffe8a0, transparent: true, opacity: 0.62, blending: THREE.AdditiveBlending, depthWrite: false }),
       enemy: new THREE.MeshBasicMaterial({ color: 0xff9b5c, transparent: true, opacity: 0.62, blending: THREE.AdditiveBlending, depthWrite: false })
@@ -5608,23 +5830,31 @@
     const lbTracerPool = [];
 
     function lbSpawnTracer(from, to, side) {
-      const dist = from.distanceTo(to);
+      const dist = Math.max(0.8, from.distanceTo(to));
+      const dir = to.clone().sub(from).normalize();
       let t = lbTracerPool.pop();
       if (!t) {
-        const mesh = new THREE.Mesh(lbTracerGeo, lbTracerMat[side]);
-        t = { mesh, pos: new THREE.Vector3(), vel: new THREE.Vector3(), life: 0 };
-        lbRoot.add(mesh);
+        const group = new THREE.Group();
+        const head = new THREE.Mesh(lbTracerGeo, lbTracerMat[side]);
+        const tail = new THREE.Mesh(lbTailGeo, lbTracerMat[side]);
+        group.add(head, tail);
+        lbRoot.add(group);
+        t = { mesh: group, head, tail, from: new THREE.Vector3(), dir: new THREE.Vector3(),
+              dist: 0, trav: 0, speed: 0 };
       }
-      t.mesh.material = lbTracerMat[side];
+      t.head.material = lbTracerMat[side];
+      t.tail.material = lbTracerMat[side];
       t.mesh.visible = true;
-      t.mesh.scale.set(1, 1, Math.max(0.5, dist));
-      t.pos.copy(from).addScaledVector(to.clone().sub(from).normalize(), dist * 0.5);
-      t.mesh.position.copy(t.pos);
-      t.mesh.lookAt(to);
-      t.life = 0.24 + Math.min(0.28, dist / 900);
+      t.from.copy(from); t.dir.copy(dir); t.dist = dist; t.trav = 0;
+      // سرعت آرام و سینمایی: از نمای بالای میدان، پرواز گلوله با چشم دنبال می‌شود
+      t.speed = 42 + Math.random() * 20;           // m/s — ۴۰ متر در حدود یک ثانیه
+      t.head.position.copy(from);
+      t.head.scale.setScalar(lbSpectate ? 1.9 : 1);
+      t.tail.position.copy(from);
+      t.tail.scale.set(1, 1, 0.01);
       lbTracers.push(t);
-      // دهانهٔ شلیک: چشمک کوچک و کوتاه تا گلوله دیده شود ولی چشم را نزند
-      spawnParticle(from.clone(), new THREE.Vector3(0, 0.2, 0), 0xffdca0, 0.12, 0.045, 0.9, 0.55);
+      // دهانهٔ شلیک: چشمک گرد کوتاه
+      spawnParticle(from.clone(), new THREE.Vector3(0, 0.2, 0), 0xffdca0, 0.13, 0.045, 0.9, 0.55);
     }
 
     // ---------- حباب فکری ----------
@@ -6461,6 +6691,11 @@
       lbDripStep(dt);
       lbSoundCd = Math.max(0, lbSoundCd - dt);
       for (const s of lbUnits) lbSoldierStep(s, dt);
+      for (const s of lbUnits) {
+        if (!s.alive || s.downed || s.treating || s.evacuating || s.dragging) continue;
+        if (s.mesh.position.distanceToSquared(camera.position) > 2500) continue;   // فقط سربازهای نزدیک
+        lbGripRifle(s.mesh);
+      }
       lbCommanderStep(dt);
       lbMedicalStep(dt);
       lbUpdateBeds(dt);
@@ -6482,6 +6717,10 @@
     // ---------- استخر گلوله/دود و به‌روزرسانی قاب ----------
     function lbUpdate(dt) {
       lbTime += dt;
+      if (heroUnit && heroUnit.heroMixer) {
+        heroUnit.heroMixer.update(dt);
+        lbHeroPose(heroUnit, lbTime);
+      }
       lbAiAcc += dt;
       lbUpdateArcs(dt);
       lbUpdateMarks(dt);
@@ -6517,11 +6756,19 @@
       if (guard >= 6) lbAiAcc = 0;
 
       for (let i = lbTracers.length - 1; i >= 0; i--) {
-        const t = lbTracers[i];
-        t.life -= dt;
-        if (t.life <= 0) {
-          t.mesh.visible = false;
-          lbTracerPool.push(t);
+        const b = lbTracers[i];
+        b.trav += b.speed * dt;
+        const d = Math.min(b.trav, b.dist);
+        const px = b.from.x + b.dir.x * d, py = b.from.y + b.dir.y * d, pz = b.from.z + b.dir.z * d;
+        b.head.position.set(px, py, pz);
+        const L = Math.max(0.05, Math.min(1.5, b.trav));
+        b.tail.position.set(px - b.dir.x * L * 0.5, py - b.dir.y * L * 0.5, pz - b.dir.z * L * 0.5);
+        b.tail.lookAt(px, py, pz);
+        b.tail.scale.set(1, 1, L);
+        if (b.trav >= b.dist) {
+          spawnParticle(b.head.position.clone(), b.dir.clone().multiplyScalar(3), 0xffd9a0, 0.15, 0.06, 1.6, 0.45);
+          b.mesh.visible = false;
+          lbTracerPool.push(b);
           lbTracers.splice(i, 1);
         }
       }
@@ -7546,6 +7793,7 @@
 
       lbBuildAllCovers();
       lbSpawnSide("ally", Math.round(lbSettings.squad));
+      lbPickHero();
       lbSpawnSide("enemy", Math.round(lbSettings.squad));
       lbCreateCommander("ally");
       lbCreateCommander("enemy");
@@ -7597,6 +7845,13 @@
     }
 
     function lbTeardown() {
+      // مدل تکاور قبل از پاک‌سازی جدا می‌شود تا هندسه‌های GLB (مشترک با نسخهٔ اصلی) dispose نشوند
+      if (heroUnit) {
+        if (heroUnit.heroMixer) heroUnit.heroMixer.stopAllAction();
+        if (heroUnit.heroRoot && heroUnit.mesh) heroUnit.mesh.remove(heroUnit.heroRoot);
+        heroUnit = null;
+      }
+      heroPending = null;
       const shared = new Set([sandMat, whiteMat, redMat, skinMat, yardMetal, yardDark, yardWood, concreteMat,
         lbTracerMat.ally, lbTracerMat.enemy, lbBloodPoolMat, lbDripMat]);
       for (const key of ["sandbag", "concrete", "earth"]) for (const m of lbMaterials[key]) shared.add(m);
@@ -7836,6 +8091,19 @@
     function lbStart() { lbSetup(); }
     function lbRestart() { lbSetup(); showToast("🔄 میدان از نو ساخته شد"); }
 
+    // قلاب تست (فقط با ?dbg=1): شلیک دستی، شمارش گلوله‌های در پرواز، وضعیت تکاور و جابه‌جایی دوربین
+    if (new URLSearchParams(location.search).get("dbg") === "1") {
+      window.__lbDebug = {
+        fire: (from, to, side) => lbSpawnTracer(new THREE.Vector3(from[0], from[1], from[2]), new THREE.Vector3(to[0], to[1], to[2]), side || "ally"),
+        tracers: () => lbTracers.map((b) => ({ trav: +b.trav.toFixed(2), dist: +b.dist.toFixed(2), speed: +b.speed.toFixed(1),
+          head: b.head.geometry.type, tail: b.tail.geometry.type,
+          pos: [+b.head.position.x.toFixed(2), +b.head.position.y.toFixed(2), +b.head.position.z.toFixed(2)] })),
+        hero: () => ({ gltf: !!heroGLTF, skinned: !!(heroUnit && heroUnit.heroRoot),
+          pos: heroUnit ? [+heroUnit.pos.x.toFixed(1), +heroUnit.pos.z.toFixed(1)] : null }),
+        tp: (x, y, z, yaw, pitch) => { playerPos.set(x, y, z); camYaw = yaw; camPitch = pitch; }
+      };
+    }
+
     (function lbWire() {
       const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener("click", fn); };
       on("lb-settings-btn", () => lbOpenSettings(true));
@@ -8058,6 +8326,411 @@
     const lbSpecBtn = document.getElementById("lb-spec-btn");
     if (lbSpecBtn) lbSpecBtn.addEventListener("click", () => lbSetSpectate(!lbSpectate));
 
+
+    // ==================== استودیوی پوز و انیمیشن (کلید P) ====================
+    let poseOpen = false, poseScene = null, poseCam = null, poseDummy = null;
+    let lbPoseOverride = null;
+    const poseView = { yaw: 0.65, pitch: 0.24, dist: 4.2, drag: false, lx: 0, ly: 0 };
+    const POSE_KEY = "pd_pose_book_v1";
+    const POSE_FIELDS = [
+      ["hipL", "ران چپ", -100, 60, 1], ["hipR", "ران راست", -100, 60, 1],
+      ["kneeL", "زانو چپ", 0, 150, 1], ["kneeR", "زانو راست", 0, 150, 1],
+      ["chest", "خم شدن سینه", -55, 55, 1], ["lean", "خم کل تنه", -35, 35, 1],
+      ["twist", "چرخش تنه", -75, 75, 1],
+      ["shoulderL", "شانه چپ", -175, 60, 1], ["shoulderR", "شانه راست", -175, 60, 1],
+      ["elbowL", "آرنج چپ", -150, 20, 1], ["elbowR", "آرنج راست", -150, 20, 1],
+      ["headPitch", "سر بالا/پایین", -45, 45, 1], ["headYaw", "سر چپ/راست", -80, 80, 1],
+      ["rifle", "زاویهٔ سلاح", -70, 70, 1], ["drop", "ارتفاع بدن (m)", -0.7, 0.2, 0.01]
+    ];
+    const POSE_BASE = {
+      hipL: 0, hipR: 0, kneeL: 0, kneeR: 0, chest: 0, lean: 0, twist: 0,
+      shoulderL: -20, shoulderR: -55, elbowL: -70, elbowR: -50,
+      headPitch: 0, headYaw: 0, rifle: 0, drop: 0
+    };
+    const POSE_PRESETS = {
+      "ایستاده": {},
+      "نیمه‌خم": { hipL: -18, hipR: -18, kneeL: 36, kneeR: 36, chest: -8, shoulderL: -35, shoulderR: -70, elbowL: -80, elbowR: -55 },
+      "چمباتمه": { hipL: -35, hipR: -35, kneeL: 70, kneeR: 70, chest: -14, shoulderL: -50, shoulderR: -80, elbowL: -85, elbowR: -60, drop: -0.08 },
+      "نشسته": { hipL: -85, hipR: -85, kneeL: 140, kneeR: 140, chest: -10, shoulderL: -40, shoulderR: -75, elbowL: -60, elbowR: -45, drop: -0.34 },
+      "سرک‌کشیدن": { hipL: -42, hipR: -42, kneeL: 84, kneeR: 84, chest: -20, headPitch: 12, shoulderL: -55, shoulderR: -95, elbowL: -90, elbowR: -60, drop: -0.12 },
+      "دویدن": { hipL: -38, hipR: 24, kneeL: 74, kneeR: 18, chest: -14, lean: 6, shoulderL: -60, shoulderR: -82, elbowL: -95, elbowR: -55, drop: -0.04 },
+      "نشانه‌گیری بالا": { hipL: -10, hipR: -10, kneeL: 20, kneeR: 20, chest: -4, shoulderL: -85, shoulderR: -120, elbowL: -70, elbowR: -28, rifle: 26, headPitch: -12 },
+      "نشانه‌گیری پایین": { hipL: -14, hipR: -14, kneeL: 28, kneeR: 28, chest: -10, shoulderL: -30, shoulderR: -32, elbowL: -55, elbowR: -22, rifle: -26, headPitch: 14 }
+    };
+    const POSE_DIRS = ["جلو", "جلو-راست", "راست", "پشت-راست", "پشت", "پشت-چپ", "چپ", "جلو-چپ"];
+    const poseBook = { dir: 0, poses: {} };
+    let poseUI = null;
+
+    function lbApplyPose(mesh, p) {
+      const u = mesh && mesh.userData, D = Math.PI / 180;
+      if (!u || !u.legs) return;
+      u.legs[0].rotation.x = (p.hipL || 0) * D;
+      u.legs[1].rotation.x = (p.hipR || 0) * D;
+      if (u.knees) { u.knees[0].rotation.x = (p.kneeL || 0) * D; u.knees[1].rotation.x = (p.kneeR || 0) * D; }
+      if (u.chest) u.chest.rotation.x = (p.chest || 0) * D;
+      if (u.torso) { u.torso.rotation.x = (p.lean || 0) * D; u.torso.rotation.y = (p.twist || 0) * D; }
+      if (u.arms) { u.arms[0].rotation.x = (p.shoulderL || 0) * D; u.arms[1].rotation.x = (p.shoulderR || 0) * D; }
+      if (u.elbows) { u.elbows[0].rotation.x = (p.elbowL || 0) * D; u.elbows[1].rotation.x = (p.elbowR || 0) * D; }
+      if (u.head) { u.head.rotation.x = (p.headPitch || 0) * D; u.head.rotation.y = (p.headYaw || 0) * D; }
+      if (u.rifle) u.rifleTilt = (p.rifle || 0) * D;
+      mesh.position.y = p.drop || 0;
+    }
+
+    function lbPoseNow() {
+      if (!poseBook.poses[poseBook.dir]) poseBook.poses[poseBook.dir] = Object.assign({}, POSE_BASE);
+      return poseBook.poses[poseBook.dir];
+    }
+
+    let poseDirty = true;
+
+    function lbPoseApplyDummy() {
+      if (!poseDummy) return;
+      lbApplyPose(poseDummy, lbPoseNow());
+      poseDummy.rotation.y = (poseBook.dir * Math.PI) / 4;
+      poseDirty = true;
+    }
+
+    let poseGroundOff = 0;
+
+    function lbPoseGround() {
+      if (!poseDummy) return;
+      poseDummy.position.y = 0;
+      poseDummy.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(poseDummy);
+      poseGroundOff = isFinite(box.min.y) ? -box.min.y : 0;
+      poseDirty = false;
+    }
+
+    function lbPoseBuild() {
+      if (poseScene) return;
+      poseScene = new THREE.Scene();
+      poseScene.background = new THREE.Color(0x0d141a);
+      poseCam = new THREE.PerspectiveCamera(48, window.innerWidth / Math.max(1, window.innerHeight), 0.1, 200);
+      poseScene.add(new THREE.AmbientLight(0xffffff, 0.78));
+      const l1 = new THREE.DirectionalLight(0xffffff, 1.15); l1.position.set(4, 8, 6); poseScene.add(l1);
+      const l2 = new THREE.DirectionalLight(0x88aaff, 0.55); l2.position.set(-6, 4, -5); poseScene.add(l2);
+      const floor = new THREE.Mesh(new THREE.CircleGeometry(6, 48),
+        new THREE.MeshStandardMaterial({ color: 0x18232c, roughness: 1 }));
+      floor.rotation.x = -Math.PI / 2;
+      poseScene.add(floor);
+      poseScene.add(new THREE.GridHelper(12, 24, 0x2f4a5c, 0x1f2c36));
+      const ring = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.32, 40),
+        new THREE.MeshBasicMaterial({ color: 0x2f7f9e, side: THREE.DoubleSide }));
+      ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; poseScene.add(ring);
+      poseDummy = createSoldierMesh(0x4d5a3f);
+      poseScene.add(poseDummy);
+      lbPoseBuildHandles();
+      const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.6, 3),
+        new THREE.MeshBasicMaterial({ color: 0xff9f43 }));
+      arrow.rotation.x = -Math.PI / 2;
+      arrow.position.set(0, 0.02, 1.9);
+      poseScene.add(arrow);
+    }
+
+    const poseHandles = [];
+    const poseRay = new THREE.Raycaster();
+    let poseDrag = null, poseDragStart = null;
+
+    function lbPoseBuildHandles() {
+      if (poseHandles.length || !poseDummy) return;
+      const u = poseDummy.userData;
+      const defs = [
+        ["hipL", u.legs[0], -1], ["hipR", u.legs[1], -1],
+        ["kneeL", u.knees[0], 1], ["kneeR", u.knees[1], 1],
+        ["shoulderL", u.arms[0], 1], ["shoulderR", u.arms[1], 1],
+        ["elbowL", u.elbows[0], -1], ["elbowR", u.elbows[1], -1],
+        ["chest", u.chest || u.torso, 1], ["headPitch", u.head, 1]
+      ];
+      for (const [key, node, sign] of defs) {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8),
+          new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.9, depthTest: false }));
+        m.renderOrder = 30;
+        m.userData = { key, node, sign };
+        poseScene.add(m);
+        poseHandles.push(m);
+      }
+    }
+
+    function lbPoseSyncHandles() {
+      if (!poseDummy) return;
+      poseDummy.updateMatrixWorld(true);
+      for (const h of poseHandles) {
+        h.userData.node.getWorldPosition(h.position);
+        h.scale.setScalar(h === poseDrag ? 1.55 : 1);
+        h.material.color.setHex(h === poseDrag ? 0x7dff9b : 0xffb347);
+      }
+    }
+
+    function lbPosePick(e) {
+      const r = renderer.domElement.getBoundingClientRect();
+      const ndc = new THREE.Vector2(
+        ((e.clientX - r.left) / r.width) * 2 - 1,
+        -((e.clientY - r.top) / r.height) * 2 + 1
+      );
+      poseRay.setFromCamera(ndc, poseCam);
+      const hit = poseRay.intersectObjects(poseHandles, false)[0];
+      return hit ? hit.object : null;
+    }
+
+    function lbPoseFrame(dt) {
+      const asp = window.innerWidth / Math.max(1, window.innerHeight);
+      poseCam.aspect = asp;
+      poseCam.updateProjectionMatrix();
+      const cy = Math.cos(poseView.pitch), sy = Math.sin(poseView.pitch);
+      poseCam.position.set(
+        Math.sin(poseView.yaw) * poseView.dist * cy,
+        1.0 + sy * poseView.dist,
+        Math.cos(poseView.yaw) * poseView.dist * cy
+      );
+      poseCam.lookAt(0, 0.95, 0);
+      const shift = window.innerWidth > 700 ? 165 : 0;
+      poseCam.setViewOffset(window.innerWidth, Math.max(1, window.innerHeight), -shift, 0, window.innerWidth, Math.max(1, window.innerHeight));
+      if (poseDummy) {
+        lbApplyPose(poseDummy, lbPoseNow());
+        if (poseDirty) lbPoseGround();
+        poseDummy.position.y += poseGroundOff;
+        lbPoseSyncHandles();
+      }
+    }
+
+    function lbPoseBuildUI() {
+      if (poseUI) return poseUI;
+      const wrap = document.createElement("div");
+      wrap.id = "pose-ui";
+      const head = document.createElement("h3");
+      head.innerHTML = '<span>🎛 استودیوی پوز سرباز</span><span>' +
+        '<button id="pose-min" title="جمع/باز کردن پنل">▾</button> <button id="pose-close">✕</button></span>';
+      wrap.appendChild(head);
+      const dirRow = document.createElement("div");
+      dirRow.className = "p-row";
+      dirRow.id = "pose-dirs";
+      wrap.appendChild(dirRow);
+      const preRow = document.createElement("div");
+      preRow.className = "p-row";
+      preRow.id = "pose-presets";
+      wrap.appendChild(preRow);
+      const hint = document.createElement("div");
+      hint.className = "p-hint";
+      hint.innerHTML = 'روی <b>مفصل‌ها</b> (توپ‌های نارنجی) بکش: زانو، ران، شانه، آرنج، سینه، سر.<br>' +
+        'کشیدن <b>عمودی</b> = خم/راست شدن · سر: <b>افقی</b> = چپ/راست · با ▾ پنل را جمع کن.';
+      wrap.appendChild(hint);
+
+      const slWrap = document.createElement("div");
+      slWrap.id = "pose-sliders";
+      wrap.appendChild(slWrap);
+      const tools = document.createElement("div");
+      tools.className = "p-sec";
+      tools.innerHTML = '<b>ابزار</b><div class="p-row" style="margin-top:5px">' +
+        '<button id="pose-mirror">🪞 آینه</button>' +
+        '<button id="pose-reset">↺ صفر</button>' +
+        '<button id="pose-apply">✅ اعمال روی سربازها</button>' +
+        '<button id="pose-copyall">📋 کپی به همهٔ جهت‌ها</button></div>';
+      wrap.appendChild(tools);
+      const store = document.createElement("div");
+      store.className = "p-sec";
+      store.innerHTML = '<b>ذخیره و خروجی</b><div class="p-row" style="margin-top:5px">' +
+        '<button id="pose-save">💾 ذخیره</button>' +
+        '<button id="pose-load">📂 بازخوانی</button>' +
+        '<button id="pose-copy">📋 کپی JSON</button>' +
+        '<button id="pose-export">⬇ دانلود</button>' +
+        '<button id="pose-import">📥 ورود JSON</button></div>' +
+        '<textarea id="pose-json" spellcheck="false" placeholder="JSON پوزها اینجا..."></textarea>';
+      wrap.appendChild(store);
+      document.body.appendChild(wrap);
+      poseUI = wrap;
+
+      dirRow.innerHTML = POSE_DIRS.map((d, i) =>
+        '<button data-dir="' + i + '" class="' + (i === poseBook.dir ? "on" : "") + '">' + d + "</button>").join("");
+      preRow.innerHTML = Object.keys(POSE_PRESETS).map((k) =>
+        '<button data-preset="' + k + '">' + k + "</button>").join("");
+      slWrap.innerHTML = POSE_FIELDS.map(([k, label, mn, mx, st]) =>
+        '<label class="sl"><span><i>' + label + '</i><b id="pv-' + k + '">0</b></span>' +
+        '<input type="range" id="ps-' + k + '" min="' + mn + '" max="' + mx + '" step="' + st + '"></label>').join("");
+
+      dirRow.addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-dir]");
+        if (!b) return;
+        poseBook.dir = Number(b.dataset.dir);
+        lbPoseSyncUI();
+        lbPoseApplyDummy();
+      });
+      preRow.addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-preset]");
+        if (!b) return;
+        poseBook.poses[poseBook.dir] = Object.assign({}, POSE_BASE, POSE_PRESETS[b.dataset.preset]);
+        lbPoseSyncUI();
+        lbPoseApplyDummy();
+      });
+      slWrap.addEventListener("input", (e) => {
+        const t = e.target;
+        if (!t.id || t.id.indexOf("ps-") !== 0) return;
+        const k = t.id.slice(3);
+        lbPoseNow()[k] = Number(t.value);
+        const out = document.getElementById("pv-" + k);
+        if (out) out.textContent = k === "drop" ? Number(t.value).toFixed(2) : Math.round(Number(t.value)) + "°";
+        lbPoseApplyDummy();
+      });
+      document.getElementById("pose-close").addEventListener("click", () => lbPoseToggle(false));
+      document.getElementById("pose-min").addEventListener("click", (e) => {
+        const min = poseUI.classList.toggle("pose-min");
+        e.currentTarget.textContent = min ? "▴" : "▾";
+      });
+      document.getElementById("pose-mirror").addEventListener("click", () => {
+        const p = lbPoseNow();
+        const swap = (a, b) => { const t = p[a]; p[a] = p[b]; p[b] = t; };
+        swap("hipL", "hipR"); swap("kneeL", "kneeR"); swap("shoulderL", "shoulderR"); swap("elbowL", "elbowR");
+        p.twist = -(p.twist || 0);
+        p.headYaw = -(p.headYaw || 0);
+        lbPoseSyncUI();
+        lbPoseApplyDummy();
+      });
+      document.getElementById("pose-reset").addEventListener("click", () => {
+        poseBook.poses[poseBook.dir] = Object.assign({}, POSE_BASE);
+        lbPoseSyncUI();
+        lbPoseApplyDummy();
+      });
+      document.getElementById("pose-apply").addEventListener("click", (e) => {
+        const on = !lbPoseOverride;
+        lbPoseOverride = on ? Object.assign({}, lbPoseNow()) : null;
+        e.currentTarget.classList.toggle("on", on);
+        showToast(on ? "پوز آزمایشی روی همهٔ سربازها اعمال شد" : "پوز آزمایشی برداشته شد");
+      });
+      document.getElementById("pose-copyall").addEventListener("click", () => {
+        const src = Object.assign({}, lbPoseNow());
+        for (let i = 0; i < POSE_DIRS.length; i++) poseBook.poses[i] = Object.assign({}, src);
+        showToast("پوز فعلی روی هر ۸ جهت کپی شد");
+      });
+      document.getElementById("pose-save").addEventListener("click", () => {
+        try { localStorage.setItem(POSE_KEY, JSON.stringify(lbPoseExport())); showToast("💾 پوزها ذخیره شد"); }
+        catch (err) { showToast("ذخیره نشد: " + err.message); }
+      });
+      document.getElementById("pose-load").addEventListener("click", () => {
+        try {
+          const raw = localStorage.getItem(POSE_KEY);
+          if (!raw) { showToast("چیزی ذخیره نشده"); return; }
+          lbPoseImport(JSON.parse(raw));
+          showToast("📂 پوزها بازخوانی شد");
+        } catch (err) { showToast("بازخوانی نشد: " + err.message); }
+      });
+      document.getElementById("pose-copy").addEventListener("click", () => {
+        const txt = JSON.stringify(lbPoseExport(), null, 1);
+        const ta = document.getElementById("pose-json");
+        if (ta) ta.value = txt;
+        if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => showToast("📋 JSON کپی شد"), () => showToast("کپی نشد — از کادر بردار"));
+        else showToast("JSON در کادر آماده است");
+      });
+      document.getElementById("pose-export").addEventListener("click", () => {
+        const txt = JSON.stringify(lbPoseExport(), null, 1);
+        const blob = new Blob([txt], { type: "application/json" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "padafand-poses.json";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      });
+      document.getElementById("pose-import").addEventListener("click", () => {
+        try {
+          lbPoseImport(JSON.parse(document.getElementById("pose-json").value));
+          showToast("📥 پوزها وارد شد");
+        } catch (err) { showToast("JSON نامعتبر: " + err.message); }
+      });
+      lbPoseSyncUI();
+      return wrap;
+    }
+
+    function lbPoseSyncUI() {
+      if (!poseUI) return;
+      const p = lbPoseNow();
+      for (const [k] of POSE_FIELDS) {
+        const inp = document.getElementById("ps-" + k);
+        const out = document.getElementById("pv-" + k);
+        if (inp) inp.value = p[k] === undefined ? 0 : p[k];
+        if (out) out.textContent = k === "drop" ? Number(p[k] || 0).toFixed(2) : Math.round(p[k] || 0) + "°";
+      }
+      poseUI.querySelectorAll("button[data-dir]").forEach((b) =>
+        b.classList.toggle("on", Number(b.dataset.dir) === poseBook.dir));
+    }
+
+    function lbPoseExport() {
+      const dirs = {};
+      for (let i = 0; i < POSE_DIRS.length; i++) dirs[POSE_DIRS[i]] = Object.assign({}, POSE_BASE, poseBook.poses[i] || {});
+      return { version: 1, unit: "padafand", kind: "pose-book", dirs, active: POSE_DIRS[poseBook.dir] };
+    }
+
+    function lbPoseImport(obj) {
+      if (!obj) return;
+      const src = obj.dirs || obj;
+      for (let i = 0; i < POSE_DIRS.length; i++) {
+        const v = src[POSE_DIRS[i]] || src[i];
+        if (v && typeof v === "object") poseBook.poses[i] = Object.assign({}, POSE_BASE, v);
+      }
+      if (obj.active) {
+        const idx = POSE_DIRS.indexOf(obj.active);
+        if (idx >= 0) poseBook.dir = idx;
+      }
+      lbPoseSyncUI();
+      lbPoseApplyDummy();
+    }
+
+    function lbPoseToggle(on) {
+      const want = on === undefined ? !poseOpen : !!on;
+      if (want === poseOpen) return;
+      poseOpen = want;
+      document.body.classList.toggle("pose-open", poseOpen);
+      if (poseOpen) {
+        lbPoseBuild();
+        lbPoseBuildUI();
+        lbPoseApplyDummy();
+        if (document.exitPointerLock) document.exitPointerLock();
+        showToast("🎛 استودیوی پوز — اسلایدر بکش، P برای بستن");
+      }
+    }
+
+    renderer.domElement.addEventListener("pointerdown", (e) => {
+      if (!poseOpen) return;
+      const h = lbPosePick(e);
+      if (h) {
+        poseDrag = h;
+        poseDragStart = { x: e.clientX, y: e.clientY, val: lbPoseNow()[h.userData.key] || 0, yaw: lbPoseNow().headYaw || 0 };
+        return;
+      }
+      poseView.drag = true;
+      poseView.lx = e.clientX;
+      poseView.ly = e.clientY;
+    });
+    renderer.domElement.addEventListener("pointermove", (e) => {
+      if (!poseOpen) return;
+      if (poseDrag) {
+        const d = poseDrag.userData, p = lbPoseNow();
+        const fld = POSE_FIELDS.find((f) => f[0] === d.key);
+        let v = poseDragStart.val + (e.clientY - poseDragStart.y) * 0.55 * d.sign;
+        if (fld) v = THREE.MathUtils.clamp(v, fld[2], fld[3]);
+        p[d.key] = Math.round(v);
+        if (d.key === "headPitch") {
+          p.headYaw = Math.round(THREE.MathUtils.clamp(poseDragStart.yaw + (e.clientX - poseDragStart.x) * 0.55, -80, 80));
+        }
+        lbPoseSyncUI();
+        lbPoseApplyDummy();
+        return;
+      }
+      if (!poseView.drag) return;
+      poseView.yaw -= (e.clientX - poseView.lx) * 0.01;
+      poseView.pitch = THREE.MathUtils.clamp(poseView.pitch + (e.clientY - poseView.ly) * 0.006, -0.15, 1.1);
+      poseView.lx = e.clientX;
+      poseView.ly = e.clientY;
+    });
+    window.addEventListener("pointerup", () => { poseView.drag = false; poseDrag = null; });
+    window.addEventListener("wheel", (e) => {
+      if (!poseOpen) return;
+      e.preventDefault();
+      poseView.dist = THREE.MathUtils.clamp(poseView.dist * (1 + Math.sign(e.deltaY) * 0.1), 1.6, 9);
+    }, { passive: false });
+
+    if (/[?&]mode=pose\b/.test(location.search)) {
+      document.body.classList.add("pose-only");
+      setTimeout(() => lbPoseToggle(true), 150);
+    }
+
     window.__lb = {
       stats: lbStats,
       settings: () => Object.assign({}, lbSettings),
@@ -8083,7 +8756,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-23.10", tag: "v3.7" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-24.01", tag: "v3.12" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");

@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>نمایشگر مدل سرباز — Soldier LowPoly</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0b0d10; color: #e8eef6;
+    font-family: system-ui, Tahoma, sans-serif; overflow: hidden; }
+  canvas { display: block; touch-action: none; }
+  #ui { position: fixed; inset-inline-start: 12px; top: 12px; width: 250px; padding: 12px;
+    background: rgba(16,20,26,.88); border: 1px solid #263242; border-radius: 14px;
+    backdrop-filter: blur(6px); font-size: 13px; z-index: 10; }
+  #ui h1 { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: #58c6f2; }
+  #ui label { display: block; margin: 8px 0 4px; color: #93a5ba; font-size: 11.5px; }
+  select, button { width: 100%; padding: 8px 10px; margin-bottom: 6px; border-radius: 9px;
+    border: 1px solid #2b3a4d; background: #131a23; color: #e8eef6; font: inherit; }
+  button { cursor: pointer; }
+  button:hover { background: #17222e; border-color: #3d5470; }
+  button.on { background: #123a4d; border-color: #2f8fb5; color: #a8e6ff; }
+  #views { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 2px; }
+  #views button { margin-bottom: 0; font-size: 12px; padding: 6px 4px; }
+  #stats { margin-top: 8px; font-size: 11.5px; line-height: 1.7; color: #8ea3b8;
+    border-top: 1px solid #24303f; padding-top: 8px; }
+  #stats b { color: #d7e6f5; }
+  #err { position: fixed; inset-inline: 12px; bottom: 12px; padding: 10px 14px; border-radius: 10px;
+    background: #45161a; border: 1px solid #a33; color: #ffd9dc; font-size: 13px; display: none; z-index: 20; }
+  #hint { position: fixed; bottom: 12px; inset-inline-end: 12px; font-size: 11.5px; color: #6c7f93; }
+  #toggle { position: fixed; inset-inline-end: 12px; top: 12px; width: 40px; height: 40px; padding: 0;
+    display: none; z-index: 11; }
+  @media (max-width: 700px) {
+    #ui { width: calc(100% - 24px); max-height: 52vh; overflow: auto; }
+    #toggle { display: block; }
+    #ui.closed { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="ui">
+  <h1>نمایشگر مدل سرباز</h1>
+  <label>مدل</label>
+  <select id="model">
+    <option value="Soldier_LowPoly_GameReady.glb">GameReady — تک‌سرباز ۱٫۸ متر ★</option>
+    <option value="Soldier_LowPoly_Textured.glb">بستهٔ کامل با تکسچر (مرد+زن+سلاح)</option>
+    <option value="Soldier_LowPoly.glb">بستهٔ کامل بدون تکسچر</option>
+  </select>
+  <label>انیمیشن</label>
+  <select id="clip"><option value="-1">— بدون انیمیشن —</option></select>
+  <button id="play">▶ پخش / توقف</button>
+  <button id="rot">↻ چرخش خودکار</button>
+  <button id="bones">🦴 نمایش استخوان‌ها</button>
+  <button id="wire">▦ وایرفریم</button>
+  <div id="views"><button data-a="180">جلو</button><button data-a="90">کنار</button><button data-a="0">پشت</button><button data-a="top">بالا</button></div>
+  <div id="stats">در حال بارگذاری…</div>
+</div>
+<button id="toggle">☰</button>
+<div id="err"></div>
+<div id="hint">درگ = چرخش · چرخ ماوس = زوم</div>
+
+<script type="importmap">{ "imports": { "three": "./model/three.module.js" } }</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from './model/GLTFLoader.js';
+import { OrbitControls } from './model/controls/OrbitControls.js';
+
+const errBox = document.getElementById('err');
+const showErr = (m) => { errBox.style.display = 'block'; errBox.textContent = m; };
+window.addEventListener('error', (e) => showErr('خطا: ' + e.message));
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1b1f24);
+scene.fog = new THREE.Fog(0x1b1f24, 16, 46);
+
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.05, 200);
+camera.position.set(1.6, 1.6, -3.0);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0.9, 0);
+controls.enableDamping = true;
+controls.minDistance = 0.6;
+controls.maxDistance = 25;
+controls.maxPolarAngle = Math.PI * 0.495;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x555a60, 1.5));
+scene.add(new THREE.AmbientLight(0xffffff, 0.45));
+const key = new THREE.DirectionalLight(0xfff6e8, 2.2);
+key.position.set(3.2, 6, -4.5);
+key.castShadow = true;
+key.shadow.mapSize.set(1024, 1024);
+key.shadow.camera.left = -4; key.shadow.camera.right = 4;
+key.shadow.camera.top = 4; key.shadow.camera.bottom = -4;
+scene.add(key);
+const rim = new THREE.DirectionalLight(0xdfe9ff, 0.7);
+rim.position.set(-4, 3, -4);
+scene.add(rim);
+const fill = new THREE.DirectionalLight(0xffffff, 1.1);
+fill.position.set(-2.5, 2.2, -4.5);
+scene.add(fill);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(14, 48).rotateX(-Math.PI / 2),
+  new THREE.MeshStandardMaterial({ color: 0x24292f, roughness: 1, metalness: 0 })
+);
+ground.receiveShadow = true;
+scene.add(ground);
+const grid = new THREE.GridHelper(24, 24, 0x3a4652, 0x2a323a);
+grid.position.y = 0.001;
+scene.add(grid);
+
+const loader = new GLTFLoader();
+let current = null, mixer = null, actions = [], skeletonHelper = null, wireOn = false, bonesOn = false;
+let playing = false;
+const clipSel = document.getElementById('clip');
+const stats = document.getElementById('stats');
+
+function disposeCurrent() {
+  if (!current) return;
+  scene.remove(current);
+  current.traverse((o) => {
+    if (o.isMesh) { o.geometry?.dispose(); }
+  });
+  if (skeletonHelper) { scene.remove(skeletonHelper); skeletonHelper = null; }
+  if (mixer) { mixer.stopAllAction(); mixer = null; }
+  current = null;
+}
+
+function frameObject(obj) {
+  const box = new THREE.Box3().setFromObject(obj);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const radius = Math.max(size.x, size.y, size.z) * 0.5;
+  controls.target.copy(center);
+  const dist = radius / Math.tan((camera.fov * Math.PI) / 360) * 1.5;
+  camera.position.set(center.x + dist * 0.5, center.y + radius * 0.15, center.z - dist * 0.95);
+  camera.near = radius / 100; camera.far = radius * 200; camera.updateProjectionMatrix();
+  controls.update();
+  return { size, center };
+}
+
+function loadModel(file) {
+  disposeCurrent();
+  stats.textContent = 'در حال بارگذاری ' + file + ' …';
+  document.getElementById('play').classList.remove('on');
+  playing = false;
+  loader.load('./model/' + file, (gltf) => {
+    current = gltf.scene;
+    current.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+        o.frustumCulled = false;
+        if (o.material) { o.material.side = THREE.FrontSide; o.material.wireframe = wireOn; }
+      }
+    });
+    scene.add(current);
+    const { size } = frameObject(current);
+
+    let meshes = 0, tris = 0, bones = 0, textured = 0;
+    current.traverse((o) => {
+      if (o.isMesh) {
+        meshes++;
+        const g = o.geometry;
+        tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
+        if (o.material && o.material.map) textured++;
+      }
+      if (o.isBone) bones++;
+    });
+
+    mixer = new THREE.AnimationMixer(current);
+    actions = gltf.animations.map((c) => mixer.clipAction(c));
+    clipSel.innerHTML = '<option value="-1">— بدون انیمیشن —</option>' +
+      gltf.animations.map((c, i) => `<option value="${i}">${c.name} (${c.duration.toFixed(2)}s)</option>`).join('');
+
+    stats.innerHTML =
+      `مثلث: <b>${Math.round(tris)}</b><br>` +
+      `مش: <b>${meshes}</b> · استخوان: <b>${bones}</b><br>` +
+      `متریال تکسچردار: <b>${textured}</b><br>` +
+      `ارتفاع: <b>${size.y.toFixed(2)}</b> · عرض: <b>${size.x.toFixed(2)}</b><br>` +
+      `کلیپ: <b>${gltf.animations.length}</b>`;
+
+    if (skeletonHelper) scene.remove(skeletonHelper);
+    skeletonHelper = new THREE.SkeletonHelper(current);
+    skeletonHelper.visible = bonesOn;
+    scene.add(skeletonHelper);
+    window.__ready = true;
+    window.__info = { file, tris: Math.round(tris), meshes, bones, textured, clips: gltf.animations.map((c) => c.name) };
+  }, (e) => {
+    if (e.total) stats.textContent = `دانلود ${Math.round((e.loaded / e.total) * 100)}%`;
+  }, (e) => {
+    stats.textContent = 'بارگذاری ناموفق';
+    showErr('بارگذاری مدل ناموفق بود: ' + (e.message || e));
+  });
+}
+
+document.getElementById('model').addEventListener('change', (e) => {
+  window.__ready = false;
+  loadModel(e.target.value);
+});
+
+document.getElementById('play').addEventListener('click', (e) => {
+  const i = +clipSel.value;
+  if (i < 0 || !actions.length) { showErr('کلیپی انتخاب نشده است.'); return; }
+  playing = !playing;
+  e.currentTarget.classList.toggle('on', playing);
+  actions.forEach((a, k) => { if (k === i) { playing ? a.reset().play() : a.stop(); } else a.stop(); });
+});
+
+clipSel.addEventListener('change', () => {
+  playing = false;
+  document.getElementById('play').classList.remove('on');
+  actions.forEach((a) => a.stop());
+  const i = +clipSel.value;
+  if (i >= 0 && actions[i]) { actions[i].reset().play(); playing = true;
+    document.getElementById('play').classList.add('on'); }
+});
+
+document.getElementById('rot').addEventListener('click', (e) => {
+  controls.autoRotate = !controls.autoRotate;
+  controls.autoRotateSpeed = 1.6;
+  e.currentTarget.classList.toggle('on', controls.autoRotate);
+});
+
+document.getElementById('bones').addEventListener('click', (e) => {
+  bonesOn = !bonesOn;
+  if (skeletonHelper) skeletonHelper.visible = bonesOn;
+  e.currentTarget.classList.toggle('on', bonesOn);
+});
+
+document.getElementById('wire').addEventListener('click', (e) => {
+  wireOn = !wireOn;
+  e.currentTarget.classList.toggle('on', wireOn);
+  if (current) current.traverse((o) => { if (o.isMesh && o.material) o.material.wireframe = wireOn; });
+});
+
+document.querySelectorAll('#views button').forEach((b) => {
+  b.addEventListener('click', () => {
+    const d = camera.position.distanceTo(controls.target);
+    const a = b.dataset.a;
+    if (a === 'top') {
+      camera.position.set(controls.target.x, controls.target.y + d, controls.target.z + 0.001);
+    } else {
+      const r = (a * Math.PI) / 180;
+      camera.position.set(controls.target.x + Math.sin(r) * d, controls.target.y + d * 0.22, controls.target.z + Math.cos(r) * d);
+    }
+    camera.lookAt(controls.target);
+    controls.update();
+    document.getElementById('ui').classList.add('closed');
+  });
+});
+
+document.getElementById('toggle').addEventListener('click', () => {
+  document.getElementById('ui').classList.toggle('closed');
+});
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = clock.getDelta();
+  if (mixer && playing) mixer.update(dt);
+  controls.update();
+  renderer.render(scene, camera);
+});
+
+loadModel(document.getElementById('model').value);
+</script>
+</body>
+</html>

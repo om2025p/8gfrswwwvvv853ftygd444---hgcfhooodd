@@ -3647,3 +3647,58 @@ PUT  /repos/{repo}/contents/{path}                → base64 از FileReader
 - `lbBaseDoctors(side)`: ۲ پزشک ثابت در `(±2.1, -0.4)` داخل چادر، `lbAddSoft({kind:"medic", team:null, base:true})`، جان ۶۰، کشته‌شدنی؛ انیمیشن کار در `lbAiStep`.
 - تریاژ: در `lbUpdateStretchers` شاخهٔ `back`، اگر `!t.alive` بیمار روی برانکارد کنار در رها می‌شود (`state:"dead"`) و به تخت نمی‌رود.
 - مهره‌های دو‌بعدی: `depthTest:false` + `g.renderOrder=20` تا سقف چادر پزشک‌ها را نپوشاند.
+
+## نسخهٔ v3.8 (شاخهٔ `feat/pose-studio`) — استودیوی پوز سرباز
+- کلید `P` یا دکمهٔ شناور `#pose-open` (🎛) → `lbPoseToggle()`؛ در حالت باز `body.pose-open` و `dt=0` (نبرد pause) و رندر روی `poseScene/poseCam`.
+- `lbApplyPose(mesh, p)` همان ۱۵ فیلد درجه‌ای را روی رگ بازی می‌نشاند: `hipL/hipR`, `kneeL/kneeR`, `chest`, `lean`, `twist`, `shoulderL/shoulderR`, `elbowL/elbowR`, `headPitch`, `headYaw`, `rifle`, `drop`.
+- `poseBook = { dir, poses[8] }` با ۸ جهت (هر ۴۵°)، `POSE_PRESETS` هشت‌تایی، `lbPoseExport/lbPoseImport` با ساختار `{version, kind:"pose-book", dirs:{...}, active}` و ذخیره در `localStorage["pd_pose_book_v1"]`.
+- زمین‌گیری خودکار: `lbPoseGround()` با `Box3.setFromObject` + `updateMatrixWorld(true)` و آفست پایدار `poseGroundOff` (وگرنه پوز خمیده شناور می‌ماند).
+- `lbPoseOverride` (دکمهٔ «اعمال روی سربازها») داخل `lbPoseCrouch` + `lbSnapFeet` اعمال می‌شود؛ آزمایشی است و با کلیک دوم برداشته می‌شود.
+- دوربین استودیو: درگ = چرخش، wheel = زوم، `setViewOffset` برای اینکه سرباز کنار پنل دیده شود؛ دکمهٔ ▾ پنل را جمع می‌کند.
+
+## نسخهٔ v3.9 — استودیوی پوز مستقل + کشیدن مفصل‌ها
+- **بدون هیچ دکمه/کلیدی داخل بازی**: `#pose-open` و کلید `P` حذف شدند. ورود فقط از محیط جدا: `pose.html` (ریدایرکت به `index.html?mode=pose`) یا خود `?mode=pose` → `body.pose-only` (منو پنهان) + `lbPoseToggle(true)`.
+- **کشیدن و رها کردن**: `lbPoseBuildHandles()` ده توپ نارنجی روی مفاصل می‌سازد (`hipL/R`, `kneeL/R`, `shoulderL/R`, `elbowL/R`, `chest`, `headPitch`). `lbPoseSyncHandles()` هر فریم با `getWorldPosition` جای‌گذاری می‌کند؛ `lbPosePick(e)` با `Raycaster` می‌گیرد.
+- درگ عمودی = خم/راست شدن (`0.55°/px` با `sign` مخصوص هر مفصل)، سر علاوه بر pitch با درگ افقی `headYaw` می‌گیرد؛ درگ روی فضای خالی = چرخش دوربین.
+- اسلایدرها به‌عنوان تنظیم دقیق باقی مانده‌اند و با درگ هم‌زمان آپدیت می‌شوند (`lbPoseSyncUI`).
+
+## نسخهٔ v3.10 — استودیوی پوز مستقل و سبک (`studio.html`)
+- `studio.html` یک صفحهٔ کامل مستقل است: فقط `three.module.js` را ایمپورت می‌کند، رگ سرباز را داخل خودش دارد (`createSoldier`) و به کد بازی وابسته نیست (سریع روی موبایل).
+- `pose.html` حالا به `studio.html` ریدایرکت می‌کند. دکمه/کلیدی در بازی نیست.
+- انتخاب مفصل در **فضای صفحه**: `pick(e)` نزدیک‌ترین هندل را در شعاع ۲۸px (ماوس) و ۴۶px (لمس) می‌گیرد — برای انگشت خیلی مطمئن‌تر از Raycast.
+- روی صفحه‌های باریک (`innerWidth < 700`) پنل **جمع‌شده** باز می‌شود تا کل سرباز و توپ‌های مفصل دیده شوند؛ ▴ برای باز کردن اسلایدرها.
+- پینچ دو‌انگشتی برای زوم، درگ روی فضای خالی برای چرخش دوربین، `touch-action: none` روی canvas.
+- overlay خطا (`#err`) بالای صفحه: هر خطای JS با متن فارسی نمایش داده می‌شود (برای دیباگ روی گوشی).
+
+## v3.11 — دو دستی گرفتن سلاح با دست پنج‌انگشتی + پوز زانو زدن
+- `createHand(skin)` در `studio.html` و `index.html`: کف دست + ۴ انگشت سه‌بندی + شست روی کمانی به شعاع 0.047 دور لوله (بدون فرو رفتن در مش و بدون هم‌پوشانی).
+- دست‌ها **فرزند سلاح** هستند (`handL`, `handR` روی `rifle`)، پس هرگز از سلاح جدا نمی‌شوند و با هم برخورد نمی‌کنند.
+- `rifle.position = (-0.3, -0.2, 0.12)` و `u.rifle.rotation.x = -(arms[1].rotation.x + elbows[1].rotation.x) + rifleTilt` تا لوله همیشه افقی رو به جلو بماند.
+- ساعد چپ با حل تحلیلی به مچ دست چپ می‌رسد (`forearms[0].scale.y` بین 0.75 و 1.7).
+- پوز زانو زدن (`LB_KNEEL` در بازی، پریست «زانو زدن» در استودیو) = hipL -87، hipR 33، kneeL 91، kneeR 69، shoulderR -55، elbowR -50، twist -22.
+- `lbFootBottom` حالا مفصل زانو را هم در محاسبهٔ پایین‌ترین نقطه دارد تا زانوی روی زمین دقیقاً روی زمین بنشیند.
+- هزینهٔ `lbGripRifle` برای همهٔ سربازها ≈ 0.15ms در فریم؛ سربازهای دورتر از ۵۰ متر رد می‌شوند.
+
+## 2026-12-24 — گلولهٔ گرد پرنده + تکاور با مدل GLB در «میدان نبرد زنده»
+
+- **گلوله‌ها (`lbSpawnTracer`)**: دیگر کشیده‌شده نیستند. هر شلیک = کرهٔ
+  `SphereGeometry(0.075,8,6)` که با سرعت ۴۲-۶۲ m/s (آرام و سینمایی برای نمای تماشاگر؛
+  در نمای V گلوله ۱.۹ برابر بزرگ‌تر رندر می‌شود) از دهانه تا نقطهٔ برخورد
+  پرواز می‌کند + دنبالهٔ `CylinderGeometry(0.034,0.034,1,8).rotateX(π/2)` (مقطع
+  دایره‌ای). آپدیت در `lbUpdate` (بلوک `b.trav += b.speed * dt`)، ریسایکل با
+  `lbTracerPool`. آسیب همچنان hitscan است (بالانس دست‌نخورده).
+- **تکاور (`lbPickHero`/`lbHeroSkin`/`lbHeroPose`)**: اولین واحد خودی مدل
+  `Assets/Characters/Soldier_LowPoly/Soldier_LowPoly_GameReady.glb` را می‌گیرد.
+  بدن پروسیجرال `visible=false` می‌شود، تفنگ بازی (`userData.rifle`) دوباره
+  نمایان می‌شود، و اسکلت مدل با `SkeletonUtils.clone` + `AnimationMixer`
+  (کلیپ `male soldier anims`) سوار می‌شود.
+- **مهم**: three.js نام استخوان‌ها را پاک‌سازی می‌کند؛ `UA.R` → `UAR`،
+  `THIGH.R` → `THIGHR`، `HAND.R` → `HANDR` (نقطه حذف می‌شود، نه `_`).
+- **پوز استخوان**: ریگ مدل محورهای نامتعارف دارد؛ به‌جای چرخش محلی از
+  `lbAimBone` (نشانه‌گیری +Y استخوان به سمت دلخواه در فضای والد) استفاده شد.
+- **پاک‌سازی**: `lbTeardown` قبل از dispose، ریشهٔ مدل تکاور را از `s.mesh`
+  جدا می‌کند تا هندسه‌های مشترک GLB از بین نروند (وگرنه ری‌استارت خراب می‌شود).
+- **تست**: `index.html?mode=battle&dbg=1` + `window.__lbDebug` (fire/tracers/hero/tp).
+- **کتابخانه‌ها**: `padafand/loaders/GLTFLoader.js`، `padafand/utils/SkeletonUtils.js`،
+  `padafand/utils/BufferGeometryUtils.js` (three r169؛ ایمپورت `three` به
+  `../three.module.js` وصله شد).
