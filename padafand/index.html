@@ -7147,6 +7147,7 @@
           break;
         }
         case "hide": {
+          s.idleT = (s.idleT || 0) + dt;
           if (s.side === "enemy" && s.target === "player" && lbRedAlert()) {
             // فقط تا محدودهٔ درگیری بدو (۸–۱۰ متر)، بعد بایست و شلیک کن
             if (s.pos.distanceTo(playerPos) > 11) {
@@ -7196,12 +7197,13 @@
           s.stateT -= dt;
           if (s.stateT <= 0) { s.state = "hide"; s.stateT = 0.25; break; }
           s.holdChk = (s.holdChk || 0) - dt;
-          if (s.holdChk <= 0) {
-            s.holdChk = 0.3;
+          if (s.holdChk <= 0 && (s.idleT || 0) > 1.4) {   // حداقل ۱.۴ ثانیه نشسته بماند
+            s.holdChk = 0.35;
             if (!s.target || (s.target !== "player" && !s.target.alive)) s.target = lbPickTarget(s);
             if (s.target && lbShouldPeek(s)) {
               s.state = "peek";
               s.stateT = 0.16 + s.p.reaction * 0.35;
+              s.idleT = 0;
               lbShotStats.peeks++;
             }
           }
@@ -7242,7 +7244,7 @@
             const hideBase = 1.3 + s.p.caution * 1.9;
             const hideMul = (1 + s.suppress * 1.9) * (1 - s.p.courage * 0.35) * (s.order === "suppress" ? 0.55 : 1);
             s.state = "hide";
-            s.stateT = Math.max(0.12, hideBase * hideMul / Math.max(0.35, aiLevel));
+            s.stateT = Math.max(0.55, hideBase * hideMul / Math.max(0.35, aiLevel));
             // جهش کوتاه: از سنگر بیرون می‌زند، بین دو خط می‌ایستد، شلیک می‌کند و برمی‌گردد
             if (s.outCd <= 0 && s.mag > 0 && Math.random() < 0.16 + s.p.courage * 0.36) {
               s.state = "move";
@@ -8783,6 +8785,22 @@
           rally: lbUnits.filter((u) => u.state === "rally").length,
           dead: lbUnits.filter((u) => !u.alive).length }),
         settings: (k, v) => { lbSettings[k] = v; return lbSettings[k]; },
+        trace: (sec) => {
+          const ids = new Map(); const rec = [];
+          for (const u of lbUnits) if (u.alive) { ids.set(u, { tag: (u.side[0]) + Math.round(u.pos.x) + "/" + Math.round(u.pos.z), seq: [], last: "" }); }
+          const steps = Math.round((sec || 10) / (1 / LB_AI_HZ));
+          for (let i = 0; i < steps; i++) {
+            lbAiStep(1 / LB_AI_HZ);
+            for (const [u, r] of ids) {
+              if (!u.alive) continue;
+              const key = u.state + (u.peek > 0.55 ? "↑" : u.peek < 0.35 ? "↓" : "·");
+              if (key !== r.last) { r.seq.push(key + "@" + (i / LB_AI_HZ).toFixed(1)); r.last = key; }
+            }
+          }
+          for (const [u, r] of ids) rec.push({ tag: r.tag, n: r.seq.length, seq: r.seq.slice(0, 26).join(" ") });
+          rec.sort((a, b) => b.n - a.n);
+          return rec.slice(0, 4);
+        },
         phys: () => ({ ready: !!lbPhys, failed: lbPhysFailed, bullets: lbPhysBullets.length,
           bodies: lbPhys ? lbPhys.world.bodies.len() : 0, colliders: lbPhys ? lbPhys.world.colliders.len() : 0 }),
         bvh: () => ({ ready: !!lbBVH, tris: lbBVHTris, ...lbBVHStats }),
@@ -9452,7 +9470,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-24.09", tag: "v3.20" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-24.10", tag: "v3.21" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
