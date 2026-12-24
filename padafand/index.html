@@ -503,6 +503,7 @@
       <div id="lb-grid"></div>
       <div class="lb-sheet-foot">
         <button id="lb-settings-restart" class="rc-btn">🔄 شروع دوباره میدان</button>
+        <a href="shootlab.html" class="rc-btn" style="text-align:center; text-decoration:none;">🎬 آزمایشگاه شلیک (نمونه‌ها)</a>
       </div>
     </div>
   </div>
@@ -5127,6 +5128,7 @@
     const _heroQ = new THREE.Quaternion();
     const _heroRootQ = new THREE.Quaternion();
     const _heroV = new THREE.Vector3();
+    const _heroRifleAxis = new THREE.Vector3(0, 0, 1);
     const HERO_BONE_NAMES = {
       thighR: "THIGHR", calfR: "CALFR", thighL: "THIGHL", calfL: "CALFL",
       uaR: "UAR", laR: "LAR", uaL: "UAL", laL: "LAL"
@@ -5136,13 +5138,17 @@
       if (!s || !heroGLTF || s.heroRoot) return;
       heroPending = null;
       const root = SkeletonUtils.clone(heroGLTF.scene);
+      root.rotation.y = Math.PI;   // مدل رو به -Z است؛ واحد بازی رو به +Z حساب می‌شود
       root.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; } });
+      s.mesh.traverse((o) => { if (o.isMesh) o.visible = false; });   // بدن و تفنگ پروسیجرال پنهان
+      const hand = root.getObjectByName("HANDR");
       const gltfRifle = root.getObjectByName("Assault_Rifle");
-      if (gltfRifle) gltfRifle.visible = false;   // تفنگ خود مدل با پوز دست جور درنمی‌آید
-      // بدن پروسیجرال پنهان می‌شود؛ تفنگ بازی (که با همان ریگ پوز می‌گیرد) نمایان می‌ماند
-      s.mesh.traverse((o) => { if (o.isMesh) o.visible = false; });
-      const gameRifle = s.mesh.userData && s.mesh.userData.rifle;
-      if (gameRifle) gameRifle.traverse((o) => { if (o.isMesh) o.visible = true; });
+      if (hand && gltfRifle) {
+        hand.add(gltfRifle);
+        gltfRifle.position.set(0, -0.03, 0.1);
+        gltfRifle.scale.set(1, 1, 1);
+        s.heroRifle = gltfRifle;
+      }
       s.mesh.add(root);
       const mixer = new THREE.AnimationMixer(root);
       const clip = heroGLTF.animations[0];
@@ -5177,10 +5183,20 @@
       lbAimBone(b.calfR, 0, -1, -Math.max(knee, 0.85 * crouch));
       lbAimBone(b.thighL, 0, -1, -walk + 0.4 * crouch);
       lbAimBone(b.calfL, 0, -1, -Math.max(knee * 0.8, 0.7 * crouch));
-      lbAimBone(b.uaR, 0.22, -0.1 + bob - 0.1 * crouch, 0.95);
-      lbAimBone(b.laR, 0.04, 0.06, 1);
-      lbAimBone(b.uaL, -0.1, -0.16 + bob - 0.1 * crouch, 0.9);
-      lbAimBone(b.laL, 0.34, 0.06, 0.94);
+      lbAimBone(b.uaR, 0.22, -0.1 + bob - 0.1 * crouch, -0.95);
+      lbAimBone(b.laR, 0.04, 0.06, -1);
+      lbAimBone(b.uaL, -0.1, -0.16 + bob - 0.1 * crouch, -0.9);
+      lbAimBone(b.laL, 0.34, 0.06, -0.94);
+      if (s.heroRifle) lbAimObject(s.heroRifle, _heroRifleAxis, 0, 0.05, -1);
+    }
+
+    // جسمی (مثل تفنگ) را با نشانه‌گیری محورش در راستای دلخواه می‌چرخاند
+    function lbAimObject(obj, axis, x, y, z) {
+      if (!obj || !obj.parent) return;
+      obj.parent.updateWorldMatrix(true, false);
+      obj.parent.getWorldQuaternion(_heroQ);
+      _heroV.set(x, y, z).applyQuaternion(_heroRootQ).applyQuaternion(_heroQ.invert()).normalize();
+      obj.quaternion.setFromUnitVectors(axis, _heroV);
     }
 
 
@@ -8756,7 +8772,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-24.01", tag: "v3.12" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-24.02", tag: "v3.13" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
