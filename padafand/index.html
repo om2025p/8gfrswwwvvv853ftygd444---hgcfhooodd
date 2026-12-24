@@ -3496,6 +3496,10 @@
         const d = j.pos.distanceTo(u.pos);
         if (d < bestD) { bestD = d; best = u.pos; }
       }
+      for (const a of abmSites) {
+        const d = j.pos.distanceTo(a.pos);
+        if (d < bestD) { bestD = d; best = a.pos; }
+      }
       if (best) return best;
       for (const t of taxis) {
         const d = j.pos.distanceTo(t.mesh.position);
@@ -3877,6 +3881,9 @@
       }
       for (const sl of searchlights) {
         if (!sl.dead && Math.hypot(sl.pos.x - point.x, sl.pos.z - point.z) < 25) damageSearchlight(sl, 99);
+      }
+      for (const a of [...abmSites]) {
+        if (Math.hypot(a.pos.x - point.x, a.pos.z - point.z) < 26) hurtABM(a, 60);
       }
       if (!baseObj.dead && Math.hypot(baseObj.pos.x - point.x, baseObj.pos.z - point.z) < 30) damageBase(25);
       const pd = Math.hypot(playerPos.x - point.x, playerPos.z - point.z);
@@ -10776,13 +10783,17 @@
       hardKill: () => { for (const j of [...jets]) { scene.remove(j.mesh); jets.splice(jets.indexOf(j), 1); } for (const t of [...tanks]) if (t.iraqi) damageTank(t, 999); },
       abms: () => abmSites.length,
       hp: () => ({ hp: Math.round(playerHP), dead: playerDead, spec: spectate, side: playerSide }),
+      spec: (on) => { setSpectate(!!on); return spectate; },
+      hv: (x, z) => { heavyImpact(new THREE.Vector3(x, 0, z)); return window.__lbEd.sites(); },
+      jtgt: () => { const j = jets.find((x) => !x.dying && !x.kamikaze); if (!j) return null; const p = pickJetTarget(j); return p ? [+p.x.toFixed(0), +p.z.toFixed(0)] : null; },
+      sp: () => window.__lbEd ? 0 : 0,
       hit: (d) => { damagePlayer(d || 200); return { hp: Math.round(playerHP), dead: playerDead }; },
       liaisonState: () => liaisons.map((L) => ({ state: L.state, t: +L.t.toFixed(1), d: +Math.hypot(L.pos.x - baseObj.pos.x, L.pos.z - baseObj.pos.z).toFixed(1) })),
       dom: () => ({ wave: document.getElementById('rc-wave').textContent, radio: document.getElementById('rc-radio').textContent, credits: document.getElementById('rc-credits').textContent })
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-24.22", tag: "v3.33" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-24.23", tag: "v3.34" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
