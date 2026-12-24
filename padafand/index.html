@@ -543,6 +543,8 @@
 
   <script type="module">
     import * as THREE from "./three.module.js";
+    import { GLTFLoader } from "./loaders/GLTFLoader.js";
+    import * as SkeletonUtils from "./utils/SkeletonUtils.js";
 
     // ---------- World Constants ----------
     const ARENA = 400;
@@ -5101,6 +5103,100 @@
       return { x: cov.x + dx, z: cov.z + dz };
     }
 
+    // ---------- تکاور ویژه: یک سرباز با مدل سه‌بعدی واقعی (Assets/Characters/Soldier_LowPoly) ----------
+    let heroGLTF = null, heroPending = null, heroUnit = null;
+    const heroLoader = new GLTFLoader();
+    const HERO_PATHS = [
+      "../Assets/Characters/Soldier_LowPoly/Soldier_LowPoly_GameReady.glb",
+      "./Assets/Characters/Soldier_LowPoly/Soldier_LowPoly_GameReady.glb",
+      "Assets/Characters/Soldier_LowPoly/Soldier_LowPoly_GameReady.glb"
+    ];
+    (function loadHeroModel() {
+      let i = 0;
+      const next = () => {
+        if (i >= HERO_PATHS.length) { console.warn("مدل تکاور بارگذاری نشد"); return; }
+        heroLoader.load(HERO_PATHS[i++], (g) => {
+          heroGLTF = g;
+          if (heroPending) lbHeroSkin(heroPending);
+        }, undefined, next);
+      };
+      next();
+    })();
+
+    const _heroUp = new THREE.Vector3(0, 1, 0);
+    const _heroQ = new THREE.Quaternion();
+    const _heroRootQ = new THREE.Quaternion();
+    const _heroV = new THREE.Vector3();
+    const HERO_BONE_NAMES = {
+      thighR: "THIGHR", calfR: "CALFR", thighL: "THIGHL", calfL: "CALFL",
+      uaR: "UAR", laR: "LAR", uaL: "UAL", laL: "LAL"
+    };
+
+    function lbHeroSkin(s) {
+      if (!s || !heroGLTF || s.heroRoot) return;
+      heroPending = null;
+      const root = SkeletonUtils.clone(heroGLTF.scene);
+      root.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; } });
+      const gltfRifle = root.getObjectByName("Assault_Rifle");
+      if (gltfRifle) gltfRifle.visible = false;   // تفنگ خود مدل با پوز دست جور درنمی‌آید
+      // بدن پروسیجرال پنهان می‌شود؛ تفنگ بازی (که با همان ریگ پوز می‌گیرد) نمایان می‌ماند
+      s.mesh.traverse((o) => { if (o.isMesh) o.visible = false; });
+      const gameRifle = s.mesh.userData && s.mesh.userData.rifle;
+      if (gameRifle) gameRifle.traverse((o) => { if (o.isMesh) o.visible = true; });
+      s.mesh.add(root);
+      const mixer = new THREE.AnimationMixer(root);
+      const clip = heroGLTF.animations[0];
+      if (clip) mixer.clipAction(clip).play();
+      const bones = {};
+      for (const k in HERO_BONE_NAMES) bones[k] = root.getObjectByName(HERO_BONE_NAMES[k]);
+      s.heroRoot = root;
+      s.heroMixer = mixer;
+      s.heroBones = bones;
+    }
+
+    // استخوان‌ها با نشانه‌گیری در فضای والد پوز می‌گیرند (ریگ مدل محورهای نامتعارف دارد)
+    function lbAimBone(bone, x, y, z) {
+      if (!bone) return;
+      bone.parent.updateWorldMatrix(true, false);
+      bone.parent.getWorldQuaternion(_heroQ);
+      _heroV.set(x, y, z).applyQuaternion(_heroRootQ).applyQuaternion(_heroQ.invert()).normalize();
+      bone.quaternion.setFromUnitVectors(_heroUp, _heroV);
+    }
+
+    function lbHeroPose(s, t) {
+      const root = s.heroRoot;
+      if (!root) return;
+      root.getWorldQuaternion(_heroRootQ);
+      const b = s.heroBones || {};
+      const crouch = 1 - Math.min(1, Math.max(0, (s.peek || 0) * 1.3));
+      const walk = s.moving ? Math.sin(s.walk || 0) * 0.55 : 0;
+      const knee = s.moving ? Math.max(0, Math.sin((s.walk || 0) + 1.2)) * 0.85 : 0;
+      const bob = Math.sin(t * 1.6 + (s.phase || 0)) * 0.03;
+      root.position.y = -0.42 * crouch;
+      lbAimBone(b.thighR, 0, -1, walk + 0.55 * crouch);
+      lbAimBone(b.calfR, 0, -1, -Math.max(knee, 0.85 * crouch));
+      lbAimBone(b.thighL, 0, -1, -walk + 0.4 * crouch);
+      lbAimBone(b.calfL, 0, -1, -Math.max(knee * 0.8, 0.7 * crouch));
+      lbAimBone(b.uaR, 0.22, -0.1 + bob - 0.1 * crouch, 0.95);
+      lbAimBone(b.laR, 0.04, 0.06, 1);
+      lbAimBone(b.uaL, -0.1, -0.16 + bob - 0.1 * crouch, 0.9);
+      lbAimBone(b.laL, 0.34, 0.06, 0.94);
+    }
+
+
+    function lbPickHero() {
+      heroUnit = null;
+      heroPending = null;
+      const s = lbUnits.find((u) => u.side === "ally");
+      if (!s) return;
+      heroUnit = s;
+      s.isHero = true;
+      s.p.accuracy = 1;
+      s.accMul = Math.max(s.accMul || 1, 1.15);
+      if (heroGLTF) lbHeroSkin(s);
+      else heroPending = s;
+    }
+
     function lbCreateSoldier(side, cover, slot) {
       const mesh = createSoldierMesh(side === "ally" ? 0x4d5a3f : 0x6f5c38);
       const hpBar = createHPBar(0.78);
@@ -5722,7 +5818,11 @@
       lbDrips.push(d);
     }
 
-    const lbTracerGeo = new THREE.BoxGeometry(0.07, 0.07, 1);
+    // گلولهٔ گرد: یک کرهٔ کوچک که واقعاً از دهانه تا هدف پرواز می‌کند
+    const lbTracerGeo = new THREE.SphereGeometry(0.075, 8, 6);
+    // دنبالهٔ گلوله — مقطع دایره‌ای (استوانه) نه چهارگوش
+    const lbTailGeo = new THREE.CylinderGeometry(0.034, 0.034, 1, 8);
+    lbTailGeo.rotateX(Math.PI / 2);
     const lbTracerMat = {
       ally: new THREE.MeshBasicMaterial({ color: 0xffe8a0, transparent: true, opacity: 0.62, blending: THREE.AdditiveBlending, depthWrite: false }),
       enemy: new THREE.MeshBasicMaterial({ color: 0xff9b5c, transparent: true, opacity: 0.62, blending: THREE.AdditiveBlending, depthWrite: false })
@@ -5730,23 +5830,29 @@
     const lbTracerPool = [];
 
     function lbSpawnTracer(from, to, side) {
-      const dist = from.distanceTo(to);
+      const dist = Math.max(0.8, from.distanceTo(to));
+      const dir = to.clone().sub(from).normalize();
       let t = lbTracerPool.pop();
       if (!t) {
-        const mesh = new THREE.Mesh(lbTracerGeo, lbTracerMat[side]);
-        t = { mesh, pos: new THREE.Vector3(), vel: new THREE.Vector3(), life: 0 };
-        lbRoot.add(mesh);
+        const group = new THREE.Group();
+        const head = new THREE.Mesh(lbTracerGeo, lbTracerMat[side]);
+        const tail = new THREE.Mesh(lbTailGeo, lbTracerMat[side]);
+        group.add(head, tail);
+        lbRoot.add(group);
+        t = { mesh: group, head, tail, from: new THREE.Vector3(), dir: new THREE.Vector3(),
+              dist: 0, trav: 0, speed: 0 };
       }
-      t.mesh.material = lbTracerMat[side];
+      t.head.material = lbTracerMat[side];
+      t.tail.material = lbTracerMat[side];
       t.mesh.visible = true;
-      t.mesh.scale.set(1, 1, Math.max(0.5, dist));
-      t.pos.copy(from).addScaledVector(to.clone().sub(from).normalize(), dist * 0.5);
-      t.mesh.position.copy(t.pos);
-      t.mesh.lookAt(to);
-      t.life = 0.24 + Math.min(0.28, dist / 900);
+      t.from.copy(from); t.dir.copy(dir); t.dist = dist; t.trav = 0;
+      t.speed = 165 + Math.random() * 55;          // m/s — سریع، ولی با فاصله چشم قابل دیدن
+      t.head.position.copy(from);
+      t.tail.position.copy(from);
+      t.tail.scale.set(1, 1, 0.01);
       lbTracers.push(t);
-      // دهانهٔ شلیک: چشمک کوچک و کوتاه تا گلوله دیده شود ولی چشم را نزند
-      spawnParticle(from.clone(), new THREE.Vector3(0, 0.2, 0), 0xffdca0, 0.12, 0.045, 0.9, 0.55);
+      // دهانهٔ شلیک: چشمک گرد کوتاه
+      spawnParticle(from.clone(), new THREE.Vector3(0, 0.2, 0), 0xffdca0, 0.13, 0.045, 0.9, 0.55);
     }
 
     // ---------- حباب فکری ----------
@@ -6609,6 +6715,10 @@
     // ---------- استخر گلوله/دود و به‌روزرسانی قاب ----------
     function lbUpdate(dt) {
       lbTime += dt;
+      if (heroUnit && heroUnit.heroMixer) {
+        heroUnit.heroMixer.update(dt);
+        lbHeroPose(heroUnit, lbTime);
+      }
       lbAiAcc += dt;
       lbUpdateArcs(dt);
       lbUpdateMarks(dt);
@@ -6644,11 +6754,19 @@
       if (guard >= 6) lbAiAcc = 0;
 
       for (let i = lbTracers.length - 1; i >= 0; i--) {
-        const t = lbTracers[i];
-        t.life -= dt;
-        if (t.life <= 0) {
-          t.mesh.visible = false;
-          lbTracerPool.push(t);
+        const b = lbTracers[i];
+        b.trav += b.speed * dt;
+        const d = Math.min(b.trav, b.dist);
+        const px = b.from.x + b.dir.x * d, py = b.from.y + b.dir.y * d, pz = b.from.z + b.dir.z * d;
+        b.head.position.set(px, py, pz);
+        const L = Math.max(0.05, Math.min(2.6, b.trav));
+        b.tail.position.set(px - b.dir.x * L * 0.5, py - b.dir.y * L * 0.5, pz - b.dir.z * L * 0.5);
+        b.tail.lookAt(px, py, pz);
+        b.tail.scale.set(1, 1, L);
+        if (b.trav >= b.dist) {
+          spawnParticle(b.head.position.clone(), b.dir.clone().multiplyScalar(3), 0xffd9a0, 0.15, 0.06, 1.6, 0.45);
+          b.mesh.visible = false;
+          lbTracerPool.push(b);
           lbTracers.splice(i, 1);
         }
       }
@@ -7673,6 +7791,7 @@
 
       lbBuildAllCovers();
       lbSpawnSide("ally", Math.round(lbSettings.squad));
+      lbPickHero();
       lbSpawnSide("enemy", Math.round(lbSettings.squad));
       lbCreateCommander("ally");
       lbCreateCommander("enemy");
@@ -7724,6 +7843,13 @@
     }
 
     function lbTeardown() {
+      // مدل تکاور قبل از پاک‌سازی جدا می‌شود تا هندسه‌های GLB (مشترک با نسخهٔ اصلی) dispose نشوند
+      if (heroUnit) {
+        if (heroUnit.heroMixer) heroUnit.heroMixer.stopAllAction();
+        if (heroUnit.heroRoot && heroUnit.mesh) heroUnit.mesh.remove(heroUnit.heroRoot);
+        heroUnit = null;
+      }
+      heroPending = null;
       const shared = new Set([sandMat, whiteMat, redMat, skinMat, yardMetal, yardDark, yardWood, concreteMat,
         lbTracerMat.ally, lbTracerMat.enemy, lbBloodPoolMat, lbDripMat]);
       for (const key of ["sandbag", "concrete", "earth"]) for (const m of lbMaterials[key]) shared.add(m);
@@ -7962,6 +8088,19 @@
 
     function lbStart() { lbSetup(); }
     function lbRestart() { lbSetup(); showToast("🔄 میدان از نو ساخته شد"); }
+
+    // قلاب تست (فقط با ?dbg=1): شلیک دستی، شمارش گلوله‌های در پرواز، وضعیت تکاور و جابه‌جایی دوربین
+    if (new URLSearchParams(location.search).get("dbg") === "1") {
+      window.__lbDebug = {
+        fire: (from, to, side) => lbSpawnTracer(new THREE.Vector3(from[0], from[1], from[2]), new THREE.Vector3(to[0], to[1], to[2]), side || "ally"),
+        tracers: () => lbTracers.map((b) => ({ trav: +b.trav.toFixed(2), dist: +b.dist.toFixed(2), speed: +b.speed.toFixed(1),
+          head: b.head.geometry.type, tail: b.tail.geometry.type,
+          pos: [+b.head.position.x.toFixed(2), +b.head.position.y.toFixed(2), +b.head.position.z.toFixed(2)] })),
+        hero: () => ({ gltf: !!heroGLTF, skinned: !!(heroUnit && heroUnit.heroRoot),
+          pos: heroUnit ? [+heroUnit.pos.x.toFixed(1), +heroUnit.pos.z.toFixed(1)] : null }),
+        tp: (x, y, z, yaw, pitch) => { playerPos.set(x, y, z); camYaw = yaw; camPitch = pitch; }
+      };
+    }
 
     (function lbWire() {
       const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener("click", fn); };
