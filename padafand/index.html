@@ -557,10 +557,14 @@
     // حالت اول (پدافند هوایی) زمین کوچک ۵٬۰۰۰ متر مربع؛ حالت‌های دیگر ۵ کیلومتر مربع
     const URL_MODE0 = new URLSearchParams(location.search).get("mode") || "air";
     const BIG_ARENA = URL_MODE0 !== "air";
-    const ARENA = BIG_ARENA ? 2236 : Math.sqrt(5000);   // ۷۰.۷۱ × ۷۰.۷۱ = ۵٬۰۰۰ m²
+    // اندازهٔ زمین حالت اول با پارامتر ?arena= قابل تغییر است (پیش‌فرض ۳۰۰ متر = ۹۰٬۰۰۰ m²)
+    const ARENA_PARAM = parseFloat(new URLSearchParams(location.search).get("arena"));
+    const SMALL_SIZE = Number.isFinite(ARENA_PARAM) && ARENA_PARAM >= 40 ? ARENA_PARAM : Math.sqrt(3000);
+    const ARENA = BIG_ARENA ? 2236 : SMALL_SIZE;   // ۵۴.۷۷² ≈ ۳٬۰۰۰ m²
     const ARENA_HALF = ARENA / 2;
     const PLAY_HALF = ARENA_HALF - (BIG_ARENA ? 10 : 4);
-    const CEILING_Y = BIG_ARENA ? 500 : 16;
+    const CEILING_Y = 500;
+    const TERRAIN_SCALE = BIG_ARENA ? 1 : 0.4;   // زمین کوچک تپه‌های ملایم‌تر تا از دیوار بیرون نزند
     const SEG = 120;
     const CELL = ARENA / SEG;
     const GRID = SEG + 1;
@@ -630,10 +634,9 @@
         return;
       }
       if (terrain.material.map !== groundTex) { terrain.material.map = groundTex; terrain.material.needsUpdate = true; }
-      const openSky = !BIG_ARENA;   // زمین کوچک سقف ندارد → آسمان روشن
-      scene.background.setHex(n ? NIGHT_BG : openSky ? 0x9dc2e0 : DAY_BG);
-      scene.fog.color.setHex(n ? NIGHT_FOG : openSky ? 0xb6d2e6 : DAY_FOG);
-      scene.fog.density = n ? 0.0024 : openSky ? 0.006 : 0.0011;
+      scene.background.setHex(n ? NIGHT_BG : DAY_BG);
+      scene.fog.color.setHex(n ? NIGHT_FOG : DAY_FOG);
+      scene.fog.density = n ? 0.0024 : 0.0011;
       ambient.intensity = n ? 0.13 : 0.85;
       ambient.color.setHex(n ? 0x2c3b52 : 0x8fa3b0);
       hemi.intensity = n ? 0.16 : 0.85;
@@ -700,7 +703,7 @@
       const dist = Math.hypot(x, z);
       if (dist <= 34) return 0;
       const factor = Math.min((dist - 34) / 70, 1);
-      const h = factor * (
+      const h = factor * TERRAIN_SCALE * (
         Math.sin(x * 0.022) * Math.cos(z * 0.022) * 22 +
         Math.sin(x * 0.045 + 1.2) * 9 +
         Math.cos(z * 0.035) * 7
@@ -815,12 +818,14 @@
 
     // ---------- Chamber: Walls, Ceiling, Trusses ----------
     const WALL_T = 5;
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x3a444e, roughness: 0.88, metalness: 0.22 });
+    const wallMat = new THREE.MeshStandardMaterial({ color: BIG_ARENA ? 0x3a444e : 0x7d8e9b, roughness: 0.88, metalness: 0.22,
+      emissive: BIG_ARENA ? 0x000000 : 0x2b3740, emissiveIntensity: 0.9 });
     const ribMat = new THREE.MeshStandardMaterial({ color: 0x1b232a, roughness: 0.72, metalness: 0.45 });
     const lampMat = new THREE.MeshBasicMaterial({ color: 0xbfe9ff });
-    const ceilMat = new THREE.MeshStandardMaterial({ color: 0x1c242b, roughness: 0.94, metalness: 0.3 });
+    const ceilMat = new THREE.MeshStandardMaterial({ color: BIG_ARENA ? 0x1c242b : 0x46565f, roughness: 0.94, metalness: 0.3,
+      emissive: BIG_ARENA ? 0x000000 : 0x1b252c, emissiveIntensity: 0.9 });
 
-    const WALL_INSET = BIG_ARENA ? 60 : 0;
+    const WALL_INSET = BIG_ARENA ? 60 : 12;   // حالت اول: دیوار بلند با شیب ملایم
     const innerHalfAt = (y) => ARENA_HALF - WALL_INSET * THREE.MathUtils.clamp(y / CEILING_Y, 0, 1);
     const slopeAngle = Math.atan2(WALL_INSET, CEILING_Y);
     const wallLen = ARENA + (WALL_T + WALL_INSET) * 2;
@@ -859,11 +864,15 @@
     }
 
     const topHalf = innerHalfAt(CEILING_Y) + WALL_T;
-    if (BIG_ARENA) {
-      const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(topHalf * 2, topHalf * 2), ceilMat);
-      ceiling.rotation.x = Math.PI / 2;
-      ceiling.position.y = CEILING_Y;
-      scene.add(ceiling);
+    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(topHalf * 2, topHalf * 2), ceilMat);
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.position.y = CEILING_Y;
+    scene.add(ceiling);
+    if (!BIG_ARENA) {
+      const lamp = new THREE.Mesh(new THREE.PlaneGeometry(34, 34), lampMat);
+      lamp.rotation.x = Math.PI / 2;
+      lamp.position.set(0, 36, 0);
+      scene.add(lamp);
     }
 
     const trussHalf = innerHalfAt(CEILING_Y - 5) * 0.97;
@@ -1602,7 +1611,8 @@
     const GROUND_KILLS = 100;
     let groundPhase = false, groundWaveTimer = 0, soldierTimer = 0;
     const tanks = [], soldiers = [], shells = [];
-    const BERM_Z = -Math.min(52, ARENA_HALF * 0.8);
+    const BERM_Z = -Math.min(52, ARENA_HALF * 0.75);
+    const BERM_X = Math.min(34, ARENA_HALF * 0.9);
     let assaultZ = -Math.min(90, ARENA_HALF * 0.9);
     let assaultDelay = 0, assaultStarted = true;
     let commanderObj = null;
@@ -1842,7 +1852,7 @@
     function spawnTank(px, pz, iraqi = false) {
       let x = px, z = pz;
       if (x === undefined) {
-        const ang = Math.random() * Math.PI * 2, d = Math.min(165, ARENA_HALF * 0.78);
+        const ang = Math.random() * Math.PI * 2, d = Math.min(165, ARENA_HALF * 0.62);
         x = Math.cos(ang) * d; z = Math.sin(ang) * d;
       }
       const mesh = createTankMesh(iraqi);
@@ -2899,7 +2909,7 @@
       shape.moveTo(-3.4, 0); shape.lineTo(3.4, 0); shape.lineTo(1.3, 2.8); shape.lineTo(-1.3, 2.8); shape.closePath();
       const geo = new THREE.ExtrudeGeometry(shape, { depth: 8.4, bevelEnabled: false });
       let i = 0;
-      for (let x = -34; x < 34; x += 8, i++) {
+      for (let x = -BERM_X; x < BERM_X; x += 8, i++) {
         if (x >= -10 && x < 14) continue;
         const seg = new THREE.Mesh(geo, i % 2 ? sandA : sandB);
         seg.rotation.y = Math.PI / 2;
@@ -3042,7 +3052,7 @@
       baseObj.maxHp = 400;
       baseObj.hp = 400;
       buildDefenseBerm();
-      for (const nx of [-26, 2, 24]) {
+      for (const nx of [-ARENA_HALF * 0.85, 2, ARENA_HALF * 0.85]) {
         createNest(nx, BERM_Z + 7);
         nests[nests.length - 1].mesh.userData.tankMode = true;
       }
@@ -3257,8 +3267,10 @@
     const MAX_JETS = 8;
     function spawnJet() {
       const mesh = createJetMesh();
-      const a = Math.random() * Math.PI * 2, d = 105 + Math.random() * 60;
-      const p = new THREE.Vector3(Math.cos(a) * d, 170 + Math.random() * 110, Math.sin(a) * d);
+      const a = Math.random() * Math.PI * 2;
+      const py = BIG_ARENA ? 170 + Math.random() * 110 : 120 + Math.random() * 90;
+      const d = BIG_ARENA ? 105 + Math.random() * 60 : Math.max(8, innerHalfAt(py) - 14);
+      const p = new THREE.Vector3(Math.cos(a) * d, py, Math.sin(a) * d);
       mesh.position.copy(p); scene.add(mesh);
       const hpBar = createHPBar(5.5);
       hpBar.position.set(0, 3.2, 0);
@@ -3267,7 +3279,7 @@
         mesh, hpBar, pos: p, kind: "jet",
         vel: new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(48),
         speed: 46 + Math.random() * 12,
-        patrolR: 100 + Math.random() * 60,
+        patrolR: BIG_ARENA ? 100 + Math.random() * 60 : Math.max(7, innerHalfAt(160) - 15),
         dir: Math.random() < 0.5 ? 1 : -1,
         bank: 0, hp: 3, maxHp: 3, dying: false, st: 0, ct: 0,
         fireCd: 2 + Math.random() * 2,
@@ -3581,7 +3593,7 @@
     function spawnTaxi(i) {
       const mesh = createTaxi();
       const hpBar = createHPBar(2.4); hpBar.position.set(0, 2.4, 0); mesh.add(hpBar);
-      const angle = (i / 3) * Math.PI * 2, radius = BIG_ARENA ? 45 + i * 22 : ARENA_HALF * (0.38 + i * 0.16);
+      const angle = (i / 3) * Math.PI * 2, radius = BIG_ARENA ? 45 + i * 22 : Math.min(45 + i * 22, ARENA_HALF * 0.7);
       scene.add(mesh);
       taxis.push({ mesh, hpBar, angle, radius, speed: 16 + i * 3, dir: i % 2 === 0 ? 1 : -1, spin: 0, hp: 3, maxHp: 3 });
     }
@@ -4489,7 +4501,7 @@
           const dist = Math.hypot(j.pos.x, j.pos.z);
           const radial = new THREE.Vector3(j.pos.x, 0, j.pos.z).normalize();
           const des = new THREE.Vector3(-radial.z * j.dir, 0, radial.x * j.dir);
-          const lim = BIG_ARENA ? innerHalfAt(j.pos.y) - 30 : 200;
+          const lim = BIG_ARENA ? innerHalfAt(j.pos.y) - 30 : Math.max(6, innerHalfAt(j.pos.y) - 9);
           // چرخهٔ حمله: گشت → شیرجه → رگبار و بمب → اوج‌گیری
           if (!j.atk) j.atk = { st: "patrol", t: 2 + Math.random() * 5, bombs: 0, strafe: 0, bombCd: 0, goal: null };
           const A = j.atk;
@@ -4498,8 +4510,9 @@
           const baseP = baseObj.dead ? null : baseObj.pos;
           let dive = 0;
           if (A.st === "patrol") {
-            if (dist > j.patrolR + 25 || dist > lim) des.addScaledVector(radial, -1.1);
-            else if (dist < j.patrolR - 25) des.addScaledVector(radial, 1.1);
+            const pr = Math.min(j.patrolR, lim);
+            if (dist > pr + (BIG_ARENA ? 25 : 7) || dist > lim) des.addScaledVector(radial, -1.1);
+            else if (dist < pr - (BIG_ARENA ? 25 : 7)) des.addScaledVector(radial, 1.1);
             const tAlt = 150 + Math.sin(now * 0.0005 + i * 1.7) * 45 + (threatLevel - 1) * 8;
             des.y = THREE.MathUtils.clamp((tAlt - j.pos.y) * 0.02, -0.3, 0.3);
             if (A.t <= 0 && (tgtP || baseP)) {
@@ -4530,10 +4543,10 @@
             .multiplyScalar(j.speed * threatMul() * (j.speedMul || 1) * (dive ? 1.25 : 1));
           j.pos.addScaledVector(j.vel, dt);
           // walls are solid (only the big chamber has tall ones)
-          const wall = BIG_ARENA ? innerHalfAt(j.pos.y) - 12 : 260;
+          const wall = BIG_ARENA ? innerHalfAt(j.pos.y) - 12 : Math.max(4, innerHalfAt(j.pos.y) - 4);
           if (Math.abs(j.pos.x) > wall) { j.pos.x = Math.sign(j.pos.x) * wall; j.vel.x *= -0.45; }
           if (Math.abs(j.pos.z) > wall) { j.pos.z = Math.sign(j.pos.z) * wall; j.vel.z *= -0.45; }
-          j.pos.y = Math.min(j.pos.y, BIG_ARENA ? CEILING_Y - 40 : 420);
+          j.pos.y = Math.min(j.pos.y, BIG_ARENA ? CEILING_Y - 40 : 250);
           j.pos.y = Math.max(j.pos.y, getTerrainHeight(j.pos.x, j.pos.z) + 22);
           j.bank = THREE.MathUtils.lerp(j.bank, j.dir * (dive ? 0.95 : 0.55), dt * 3.2);
           j.mesh.position.copy(j.pos); j.mesh.lookAt(j.pos.clone().add(j.vel)); j.mesh.rotateZ(j.bank);
@@ -9715,7 +9728,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-24.14", tag: "v3.25" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-24.15", tag: "v3.26" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
