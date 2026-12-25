@@ -4216,3 +4216,12 @@ PUT  /repos/{repo}/contents/{path}                → base64 از FileReader
 - شب: اسپاون جنگنده ×۰.۵ و ساخت پاسگاه ×۰.۴۵.
 - قلاب‌ها: `fobs()`, `fobNow()`, `fobFast()`, `fobInfo()`, `inTerritory()`, `threatPt()`, `dayInfo()`, `setCycle()`, `setNight()`, `soldierNeeds()`, `makeHungry()`, `forcePick()`, `soldierSpawn()`.
 - تست: پاسگاه st=3 و قلمرو ✓ · دکل+دوشکا جوخهٔ آرپی‌جی را کشتند (hp 34→0) ✓ · سرباز گرسنه act=mess ✓ · شب تاریک با نورافکن ✓ · صفر خطا.
+
+## 2026-12-24 (۳۴) — شب/روز ۵+۵ · صلح ۳ دقیقه‌ای · نیسان آبی لاشه‌جمع‌کن (v3.45)
+- `DAY_LEN = 600` و شب دقیقاً `dayClock >= 0.5` → ۵ دقیقه روز + ۵ دقیقه شب. دکمه «… — خودکار» و کلیک = دستی.
+- **چرخهٔ موج**: `ATTACK_LEN = 150` حمله → `PEACE_LEN = 180` صلح → دوباره. `startPeace()` نیروهای باقی‌مانده را عقب می‌فرستد (جنگنده `peaceFly` → به پایگاه و حذف، تانک `withdraw` → حذف در شعاع ۵۵m، آرپی‌جی حذف).
+- در صلح: `updateEnemyBases` با `if (peaceActive) continue` هیچ اسپاونی ندارد؛ `fobT` هم فریز می‌شود.
+- **نیسان آبی**: `createNissanMesh()` (کابین آبی + بار + ۴ چرخ)، `nissans[]` با ماشین حالت go/load/leave؛ هر لاشه = `wrecks.splice` + ۴۵ بودجه (`mission.credits`) + توست. حداکثر ۳ لاشه در هر سفر، بعد به کمپ برمی‌گردد.
+- **چادر عشایری**: `buildNomadTents()` ۳ چادر + قالیچه در شعاع `ARENA_HALF * 0.5` (حاشیهٔ تپه‌ها). نیسان‌ها از سمت کمپ ولی ۱۰۰–۱۴۰ متری لاشه اسپاون می‌شوند (برای اینکه انتظار طولانی نشود).
+- قلاب‌ها: `peace()`, `peaceNow()`, `wreckN()`, `nissanInfo()`, `killTanks()`, `credits()`.
+- تست: ۲ نیسان آمدند، یک لاشه برداشتند (wrecks 3→2، sold 1) ✓ · شب/روز ۱۴:۴۷ خودکار ✓ · صفر خطا.
