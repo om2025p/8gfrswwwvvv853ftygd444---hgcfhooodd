@@ -4275,3 +4275,8 @@ PUT  /repos/{repo}/contents/{path}                → base64 از FileReader
 - `jetThreatSpeed() = 1 + (threatLevel - 1) * 0.06` در سه نقطه ضرب می‌شود: گشت (`updateAirTarget`)، رهگیر (`updateAirInterceptor`)، عقب‌نشینی (`peaceFly`).
 - نتیجهٔ تست: تهدید ۱ → ۵۰–۵۷ · تهدید ۳ → ۶۳ · تهدید ۶ → ۸۰ · تهدید ۱۰ → ۱۰۰ (m/s).
 - قلاب‌ها: `threatSet(v)`, `jetSpeeds()`.
+
+## 2026-12-27 (۴۳) — بودجهٔ اولیه ۹۹۰۰۰
+- `MISSION_MODES[0].credits`: `Infinity` → **۹۹۰۰۰** (حالت «آزاد (تمرین)») و مقدار اولیهٔ `mission.credits` هم ۹۹۰۰۰.
+- با این تغییر `spendCredits` واقعاً خرج را کم می‌کند (قبلاً برای free همیشه true بود) و بازیافت لاشه (+۴۵) هم به بودجه اضافه می‌شود.
+- مأموریت‌های موجی همان بودجهٔ خودشان را دارند (۱۵۰۰ تا ۳۴۰۰).
