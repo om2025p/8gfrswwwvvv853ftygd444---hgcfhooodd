@@ -4373,7 +4373,8 @@
       jetFly.yaw = camYaw; jetFly.pitch = 0.14; jetFly.speed = 58;
       jetFly.cool = 0; jetFly.bombCd = 0; jetFly.t = 0;
       if (jetFly.mesh.userData.ab) jetFly.mesh.userData.ab.visible = true;
-      showToast("سوار جنگنده شدی — W/S شیب · A/D چرخش · Space رگبار · B بمب · E خروج");
+      collapsePanelForFlight();
+      showToast("سوار جنگنده شدی — جوی‌استیک: شیب و چرخش · شلیک: رگبار · بمب: دکمهٔ قرمز");
     }
     function exitJet() {
       const gh = getTerrainHeight(jetFly.pos.x, jetFly.pos.z);
@@ -4385,6 +4386,7 @@
       const sx = Math.cos(jetFly.yaw) * 7, sz = -Math.sin(jetFly.yaw) * 7;
       playerPos.set(jetFly.pos.x + sx, getTerrainHeight(jetFly.pos.x + sx, jetFly.pos.z + sz) + 2.4, jetFly.pos.z + sz);
       lbMoveVel.set(0, 0, 0);
+      restorePanelAfterFlight();
       showToast("از جنگنده پیاده شدی");
     }
     function updateJetFlight(dt) {
@@ -4503,19 +4505,32 @@
     }
     const jetHud = document.createElement("div");
     jetHud.id = "jet-hud";
-    jetHud.style.cssText = "position:fixed;top:12px;left:50%;transform:translateX(-50%);display:none;gap:9px;align-items:center;padding:7px 15px;border-radius:999px;background:rgba(8,14,20,.82);border:1px solid rgba(255,120,120,.5);color:#eaf4ff;font-size:12.5px;z-index:62;direction:rtl;white-space:nowrap";
+    jetHud.style.cssText = "position:fixed;top:10px;left:50%;transform:translateX(-50%);display:none;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;padding:7px 13px;border-radius:16px;background:rgba(8,14,20,.85);border:1px solid rgba(255,120,120,.5);color:#eaf4ff;font-size:12px;z-index:62;direction:rtl;max-width:96vw;text-align:center";
     document.body.appendChild(jetHud);
     const jetPrompt = document.createElement("div");
     jetPrompt.id = "jet-prompt";
-    jetPrompt.style.cssText = "position:fixed;bottom:124px;left:50%;transform:translateX(-50%);display:none;padding:8px 16px;border-radius:12px;background:rgba(10,18,26,.86);border:1px solid rgba(120,200,255,.45);color:#dff0ff;font-size:13px;z-index:62;direction:rtl";
-    jetPrompt.textContent = "جنگنده آماده است — کلید E برای سوار شدن";
+    jetPrompt.style.cssText = "position:fixed;bottom:132px;left:50%;transform:translateX(-50%);display:none;padding:13px 22px;border-radius:14px;background:rgba(16,44,66,.92);border:1px solid rgba(120,200,255,.75);color:#eaf7ff;font-size:14px;z-index:64;direction:rtl;cursor:pointer;box-shadow:0 6px 22px rgba(0,0,0,.5);font-weight:600";
+    jetPrompt.textContent = "✈️ سوار جنگنده شو — اینجا بزن";
+    jetPrompt.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); toggleJet(); });
     document.body.appendChild(jetPrompt);
     const jetBombBtn = document.createElement("button");
     jetBombBtn.id = "jet-bomb-btn";
     jetBombBtn.textContent = "بمب";
-    jetBombBtn.style.cssText = "position:fixed;right:18px;bottom:196px;display:none;padding:11px 15px;border-radius:12px;background:rgba(120,30,30,.88);color:#ffe8e8;border:1px solid rgba(255,120,120,.6);font-size:13px;z-index:63";
+    jetBombBtn.style.cssText = "position:fixed;left:36px;bottom:246px;display:none;width:70px;height:70px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#c0392b,#5d0f0a);color:#fff;border:2px solid rgba(255,140,140,.85);font:bold 12px Tahoma,sans-serif;z-index:63;touch-action:none;box-shadow:0 0 16px rgba(200,40,30,.55)";
     jetBombBtn.addEventListener("pointerdown", (e) => { e.preventDefault(); jetFly.bombCd = 0; jetBomb(); });
+    jetHud.addEventListener("pointerdown", (e) => {
+      const t = e.target && e.target.getAttribute && e.target.getAttribute("data-act");
+      if (t === "exit") { e.preventDefault(); e.stopPropagation(); exitJet(); }
+    });
     document.body.appendChild(jetBombBtn);
+
+    let jetPanelWasOpen = false;
+    function collapsePanelForFlight() {
+      try { if (!hudCollapsed) { jetPanelWasOpen = true; btnToggle.click(); } } catch (err) { /* پنل هنوز آماده نیست */ }
+    }
+    function restorePanelAfterFlight() {
+      try { if (jetPanelWasOpen) { jetPanelWasOpen = false; if (hudCollapsed) btnToggle.click(); } } catch (err) { /* بی‌اهمیت */ }
+    }
 
     function updateJetUi() {
       if (jetFly.on) {
@@ -4525,7 +4540,7 @@
         jetHud.innerHTML = 'ارتفاع <b>' + alt.toFixed(0) + 'm</b> · سرعت <b>' + jetFly.speed.toFixed(0) + 'm/s</b>' +
           ' · آتش دوستانه <span style="color:#ff8181">فعال</span>' +
           (opti ? ' · ' + opti + ' سازه در حال بهینه‌سازی' : '') +
-          ' · <span style="opacity:.65">E خروج</span>';
+          ' · <span data-act="exit" style="display:inline-block;padding:3px 9px;border-radius:8px;background:rgba(120,30,30,.9);border:1px solid rgba(255,120,120,.6);color:#ffe8e8;cursor:pointer">پیاده شدن</span>';
         jetBombBtn.style.display = alt < 260 ? "block" : "none";
         jetPrompt.style.display = "none";
       } else {
@@ -12811,7 +12826,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-25.36", tag: "v3.47" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-25.37", tag: "v3.47" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
