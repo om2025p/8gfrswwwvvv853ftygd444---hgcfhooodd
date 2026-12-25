@@ -4258,3 +4258,14 @@ PUT  /repos/{repo}/contents/{path}                → base64 از FileReader
 - جنگندهٔ خودیِ AI وجود ندارد؛ `jets` فقط دشمن است.
 - قلاب‌ها: `garrisonInfo()`, `equipNow()`, `weapon()`, `toggleWeapon()`, `crashTest()`, `crashT()`, `aiNow()`.
 - تست: پادگان ۹ نوع سطح ۳ ✓ · رشد خودکار ✓ · سرعت ۱۱۰→۲۲۴ شیرجه ✓ · سقوط → مرگ + جنگندهٔ یدکی ✓ · شلیک پیوسته ۹→۱۵ ✓ · صفر خطا ✓
+
+## 2026-12-27 (۴۱) — نبرد هوایی تمام‌عیار + رفع بمباران پایگاه خالی (v3.49)
+- `updateAirWar(dt)` در حلقهٔ اصلی: فقط وقتی `jetFly.on` و `playerSide === "def"`.
+  - `airWarT` هر `max(4, 12 - kills*0.7 - threatLevel*0.5)` ثانیه یک رهگیر (`spawnAirInterceptor`) تا سقف ۶.
+  - `aaDeployT` هر ۱۶–۲۴s یک سایت ضدهوایی دشمن (`deployEnemyAA`) تا سقف ۴؛ ۷۰٪ نزدیک بازیکن.
+- رهگیر: `j.ace = true` و در `updateAirTarget` شاخهٔ `updateAirInterceptor` (تعقیب، حفظ فاصله، رگبار با پیش‌بینی سرعت هدف، گلوله ۷۰۰ m/s).
+- آسیب: `jetIncoming` + `segDistToPoint` (برخورد پیوسته) → `damageJet(6|5)`؛ جان جنگنده ۱۶۰، ترمیم ۹/ث بعد از ۴ ثانیه بدون اصابت.
+- `jetHitCheck` حالا `jets` (۱۲m) و `enemyAASites` (۱۲m ×۳ آسیب) را هم می‌زند؛ هر رهگیر کشته‌شده `airWarKills++`.
+- **رفع باگ «بمباران بی‌پایان پایگاه خالی»**: `pickJetTarget` واحدهای مرده و سایت‌های مرده را رد می‌کند، و اگر `baseObj.dead && units.length === 0` یا بازیکن مرده → null؛ جنگندهٔ بدون هدف بعد ۱۰ ثانیه `peaceFly = true` می‌شود (به پادگان دشمن برمی‌گردد و حذف می‌شود). پایان نبرد هوایی هم رهگیرها را `peaceFly` می‌کند نه بمباران.
+- قلاب‌ها: `airWar()`, `airWarNow()`, `jetHp(v)`.
+- تست: ۳–۴ رهگیر + ۳–۴ سایت ضدهوایی ✓ · جان ۱۶۰→۱۰۰ در ۹ ثانیه نبرد ✓ · سقوط → مرگ ✓ · پس از مرگ: aces=0، incoming=0، baseHp بدون تغییر در ۳۰ ثانیه ✓ · صفر خطا ✓
