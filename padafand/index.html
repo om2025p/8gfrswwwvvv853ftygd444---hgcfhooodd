@@ -4372,6 +4372,8 @@
       jetFly.pos.copy(jetFly.mesh.position).add(new THREE.Vector3(0, 6, 0));
       jetFly.yaw = camYaw; jetFly.pitch = 0.14; jetFly.speed = 58;
       jetFly.cool = 0; jetFly.bombCd = 0; jetFly.t = 0;
+      jetFly.maxHp = 160; jetFly.hp = 160; jetFly.sinceHit = 0;
+      airWarT = 6; aaDeployT = 12;
       if (jetFly.mesh.userData.ab) jetFly.mesh.userData.ab.visible = true;
       collapsePanelForFlight();
       showToast("سوار جنگنده شدی — جوی‌استیک: شیب و چرخش · شلیک: رگبار · بمب: دکمهٔ قرمز");
@@ -4463,6 +4465,22 @@
       }
       for (const v of [...abmVehicles]) {
         if (v.pos.distanceTo(pt) < 7) { damageABMVeh(v, dmg); spawnExplosion(pt.clone(), 0.5); return true; }
+      }
+      for (const j of [...jets]) {
+        if (!j.dying && j.pos.distanceTo(pt) < 12) {
+          j.hp -= dmg * 1.7;
+          spawnExplosion(pt.clone(), 0.6);
+          if (j.hp <= 0) { j.dying = true; if (j.ace) airWarKills++; }
+          return true;
+        }
+      }
+      for (const st of [...enemyAASites]) {
+        if (st.pos.distanceTo(pt) < 12) {
+          st.hp -= dmg * 3;
+          spawnExplosion(pt.clone(), 0.6);
+          if (st.hp <= 0) showToast("ضدهوایی دشمن منهدم شد");
+          return true;
+        }
       }
       return false;
     }
@@ -4582,7 +4600,11 @@
         const opti = units.filter((u) => u.repairT > 0).length;
         jetHud.style.display = "flex";
         jetHud.innerHTML = 'ارتفاع <b>' + alt.toFixed(0) + 'm</b> · سرعت <b>' + jetFly.speed.toFixed(0) + 'm/s</b>' +
-          ' · سلاح <b style="color:#ffd479">' + (jetWeapon === "gun" ? "رگبار" : "بمب") + '</b> · آتش دوستانه <span style="color:#ff8181">فعال</span>' +
+          ' · جان <b style="color:' + (jetFly.hp < 70 ? "#ff8080" : "#8ef0a8") + '">' + Math.max(0, Math.round(jetFly.hp)) + '</b>' +
+          ' · سلاح <b style="color:#ffd479">' + (jetWeapon === "gun" ? "رگبار" : "بمب") + '</b>' +
+          (jets.filter((j) => j.ace && !j.dying).length ? ' · رهگیر <b style="color:#ffb3b3">' + jets.filter((j) => j.ace && !j.dying).length + '</b>' : '') +
+          (enemyAASites.length ? ' · ضدهوایی دشمن <b style="color:#ffb3b3">' + enemyAASites.length + '</b>' : '') +
+          ' · آتش دوستانه <span style="color:#ff8181">فعال</span>' +
           (opti ? ' · ' + opti + ' سازه در حال بهینه‌سازی' : '') +
           ' · <span data-act="exit" style="display:inline-block;padding:3px 9px;border-radius:8px;background:rgba(120,30,30,.9);border:1px solid rgba(255,120,120,.6);color:#ffe8e8;cursor:pointer">پیاده شدن</span>';
         jetBombBtn.textContent = jetWeapon === "gun" ? "بمب" : "رگبار";
@@ -4732,6 +4754,192 @@
     function toggleJetWeapon() {
       jetWeapon = jetWeapon === "gun" ? "bomb" : "gun";
       showToast(jetWeapon === "gun" ? "سلاح: رگبار تیربار" : "سلاح: بمب");
+    }
+
+    // ---------- نبرد هوایی تمام‌عیار + پدافند اجباری دشمن (v3.49) ----------
+    const jetIncoming = [];
+    const enemyAASites = [];
+    let airWarT = 6, aaDeployT = 14, airWarKills = 0;
+
+    function damageJet(amount) {
+      if (!jetFly.on) return;
+      jetFly.hp -= amount;
+      jetFly.sinceHit = 0;
+      hurt = Math.min(1, hurt + 0.18);
+      shake = Math.max(shake, 0.28);
+      if (Math.random() < 0.6) {
+        spawnParticle(jetFly.pos.clone(), new THREE.Vector3(0, 1.2, 0), 0xffa64d, 0.5, 0.9, 2.0, 0.45);
+      }
+      if (jetFly.hp <= 0) crashJet("سقوط در نبرد هوایی");
+    }
+
+    function spawnAirInterceptor() {
+      if (jets.filter((j) => j.ace && !j.dying).length >= 6) return null;
+      spawnJetKind(jets.filter((j) => j.ace).length % 2 === 0 ? "fighter" : "sead");
+      const j = jets[jets.length - 1];
+      if (!j) return null;
+      j.ace = true;
+      j.hp = j.maxHp = Math.max(j.maxHp, 8);
+      j.speed = 96;
+      j.fireCd = 0.5 + Math.random();
+      j.badgeY = j.badgeY || 5;
+      const a = Math.random() * Math.PI * 2;
+      const rr = 250 + Math.random() * 90;
+      j.pos.set(jetFly.pos.x + Math.cos(a) * rr, Math.max(180, jetFly.pos.y + 110), jetFly.pos.z + Math.sin(a) * rr);
+      if (j.home) j.home.copy(j.pos); else j.home = j.pos.clone();
+      j.vel.set(-Math.cos(a), 0, -Math.sin(a)).multiplyScalar(j.speed);
+      j.mesh.position.copy(j.pos);
+      showToast("جنگندهٔ رهگیر دشمن وارد شد — نبرد هوایی تمام‌عیار");
+      return j;
+    }
+
+    function updateAirInterceptor(j, dt) {
+      const tgt = jetFly.pos;
+      const d = j.pos.distanceTo(tgt);
+      const dir = new THREE.Vector3().subVectors(tgt, j.pos);
+      if (dir.lengthSq() < 1) dir.set(0, 0, 1);
+      dir.normalize();
+      const des = dir.clone();
+      if (d < 120) des.addScaledVector(dir, -1.9);
+      else if (d > 260) des.addScaledVector(dir, 1.1);
+      des.y = THREE.MathUtils.clamp((tgt.y - j.pos.y) * 0.012, -0.4, 0.4) + des.y * 0.25;
+      des.normalize();
+      j.vel.normalize().lerp(des, Math.min(1, dt * 1.7)).normalize().multiplyScalar(j.speed);
+      j.pos.addScaledVector(j.vel, dt);
+      j.pos.y = Math.max(j.pos.y, getTerrainHeight(j.pos.x, j.pos.z) + 10);
+      j.mesh.position.copy(j.pos);
+      j.mesh.lookAt(j.pos.clone().add(j.vel));
+      j.bank = THREE.MathUtils.lerp(j.bank || 0, 0, dt);
+      j.ct -= dt;
+      if (j.ct <= 0) { j.ct = 0.4; spawnParticle(j.pos.clone(), new THREE.Vector3(0, -0.2, 0), 0x2a3036, 0.3, 1.0, 2.0, 0.3); }
+      j.fireCd -= dt;
+      if (j.fireCd <= 0 && d < 400) {
+        j.fireCd = 1.0 + Math.random() * 0.8;
+        for (let k = 0; k < 3; k++) {
+          const mesh = new THREE.Mesh(tracerGeo, enemyMat);
+          const st = j.pos.clone();
+          mesh.position.copy(st);
+          mesh.scale.setScalar(0.9);
+          scene.add(mesh);
+          const lead = jetFly.pos.clone().addScaledVector(jetForward(), jetFly.speed * (d / 700)).add(new THREE.Vector3(0, -1, 0));
+          const aim = new THREE.Vector3().subVectors(lead, st).normalize();
+          const spread = 0.012 + d / 9000;
+          aim.x += (Math.random() - 0.5) * spread;
+          aim.y += (Math.random() - 0.5) * spread;
+          aim.z += (Math.random() - 0.5) * spread;
+          jetIncoming.push({ mesh, pos: st, prev: st.clone(), vel: aim.normalize().multiplyScalar(700), age: 0, dmg: 6 });
+        }
+        playNoise(0.15, 720, 240, 0.18);
+      }
+    }
+
+    function deployEnemyAA() {
+      const eb = pickEnemyBase();
+      let x, z;
+      if (jetFly.on && Math.random() < 0.7) {
+        const a = Math.random() * Math.PI * 2, rr = 230 + Math.random() * 110;
+        x = jetFly.pos.x + Math.cos(a) * rr;
+        z = jetFly.pos.z + Math.sin(a) * rr;
+      } else if (eb) {
+        x = eb.pos.x + (Math.random() - 0.5) * 140;
+        z = eb.pos.z + (Math.random() - 0.5) * 140;
+      } else {
+        x = (Math.random() - 0.5) * 320;
+        z = (Math.random() - 0.5) * 320;
+      }
+      const lim2 = PLAY_HALF * 0.92;
+      x = THREE.MathUtils.clamp(x, -lim2, lim2);
+      z = THREE.MathUtils.clamp(z, -lim2, lim2);
+      const mesh = createQuadMesh();
+      mesh.position.set(x, getTerrainHeight(x, z), z);
+      scene.add(mesh);
+      const site = { mesh, pos: mesh.position, cd: 1 + Math.random(), hp: 34, maxHp: 34, isEnemyAA: true };
+      enemyAASites.push(site);
+      showToast("دشمن ضدهوایی مستقر کرد — ارتفاعت را کم کن یا خودش را بزن");
+      return site;
+    }
+
+    function updateEnemyAA(dt) {
+      for (let i = enemyAASites.length - 1; i >= 0; i--) {
+        const st = enemyAASites[i];
+        if (st.hp <= 0) {
+          scene.remove(st.mesh);
+          enemyAASites.splice(i, 1);
+          continue;
+        }
+        if (!jetFly.on) continue;
+        st.cd -= dt;
+        if (st.cd > 0) continue;
+        const d = st.pos.distanceTo(jetFly.pos);
+        if (d > 340) { st.cd = 0.5; continue; }
+        st.cd = 1.0 + Math.random() * 0.7;
+        st.mesh.lookAt(jetFly.pos.clone().setY(st.pos.y + 4));
+        for (let k = 0; k < 4; k++) {
+          const mesh = new THREE.Mesh(tracerGeo, enemyMat);
+          const st0 = st.pos.clone().add(new THREE.Vector3(0, 4, 0));
+          mesh.position.copy(st0);
+          mesh.scale.setScalar(0.8);
+          scene.add(mesh);
+          const lead = jetFly.pos.clone().addScaledVector(jetForward(), jetFly.speed * (d / 620));
+          const dir = new THREE.Vector3().subVectors(lead, st0).normalize();
+          const spread = 0.016 + d / 8000;
+          dir.x += (Math.random() - 0.5) * spread;
+          dir.y += (Math.random() - 0.5) * spread;
+          dir.z += (Math.random() - 0.5) * spread;
+          jetIncoming.push({ mesh, pos: st0, prev: st0.clone(), vel: dir.normalize().multiplyScalar(620), age: 0, dmg: 5 });
+        }
+        playNoise(0.12, 820, 300, 0.16);
+      }
+    }
+
+    const _segAB = new THREE.Vector3(), _segAP = new THREE.Vector3();
+    function segDistToPoint(a, b, pt) {
+      _segAB.subVectors(b, a);
+      const t = THREE.MathUtils.clamp(_segAP.subVectors(pt, a).dot(_segAB) / Math.max(1e-6, _segAB.lengthSq()), 0, 1);
+      return _segAP.copy(a).addScaledVector(_segAB, t).distanceTo(pt);
+    }
+    function updateJetIncoming(dt) {
+      for (let i = jetIncoming.length - 1; i >= 0; i--) {
+        const b = jetIncoming[i];
+        b.age += dt;
+        if (!b.prev) b.prev = b.pos.clone();
+        b.prev.copy(b.pos);
+        b.pos.addScaledVector(b.vel, dt);
+        b.mesh.position.copy(b.pos);
+        if (jetFly.on && segDistToPoint(b.prev, b.pos, jetFly.pos) < 9.5) {
+          damageJet(b.dmg || 6);
+          spawnExplosion(b.pos.clone(), 0.35);
+        }
+        if (b.age > 2.2 || !jetFly.on && b.age > 1.2) {
+          scene.remove(b.mesh);
+          jetIncoming.splice(i, 1);
+        }
+      }
+    }
+
+    function updateAirWar(dt) {
+      updateEnemyAA(dt);
+      updateJetIncoming(dt);
+      if (!jetFly.on) {
+        for (const j of jets) if (j.ace) { j.ace = false; j.peaceFly = true; j.idleT = 0; }
+        airWarT = 6;
+        aaDeployT = 12;
+        return;
+      }
+      if (playerSide !== "def") return;
+      jetFly.sinceHit = (jetFly.sinceHit || 0) + dt;
+      if (jetFly.sinceHit > 4 && jetFly.hp < jetFly.maxHp) jetFly.hp = Math.min(jetFly.maxHp, jetFly.hp + 9 * dt);
+      airWarT -= dt;
+      aaDeployT -= dt;
+      if (airWarT <= 0) {
+        airWarT = Math.max(4, 12 - airWarKills * 0.7 - threatLevel * 0.5);
+        const alive = jets.filter((j) => j.ace && !j.dying).length;
+        if (alive < 6) spawnAirInterceptor();
+      }
+      if (aaDeployT <= 0) {
+        aaDeployT = 16 + Math.random() * 8;
+        if (enemyAASites.length < 4) deployEnemyAA();
+      }
     }
 
     function playerFire() {
@@ -5347,10 +5555,12 @@
         if (best) return best;
       }
       for (const u of units) {
+        if (u.hp <= 0) continue;
         const d = j.pos.distanceTo(u.pos);
         if (d < bestD) { bestD = d; best = u.pos; }
       }
       for (const a of abmSites) {
+        if (a.dead || (a.hp !== undefined && a.hp <= 0)) continue;
         const d = j.pos.distanceTo(a.pos);
         if (d < bestD) { bestD = d; best = a.pos; }
       }
@@ -5361,7 +5571,9 @@
       }
       if (best) return best;
       if (playerSide === "atk") return null;   // در جبههٔ مهاجم، هواگردها هم‌پیمان بازیکن‌اند
-      return playerDead ? null : playerPos;
+      if (playerDead) return null;
+      if (baseObj.dead && units.length === 0) return null;   // چیزی برای زدن نمانده
+      return playerPos;
     }
     // shared assets so respawned jets don't allocate new GPU buffers
     const jetAssets = (() => {
@@ -5532,6 +5744,7 @@
     }
 
     function updateAirTarget(j, dt, now, i) {
+      if (j.ace && jetFly.on) { updateAirInterceptor(j, dt); return; }
       const away = new THREE.Vector3(j.pos.x - j.home.x, 0, j.pos.z - j.home.z);
       const dist = away.length();
       if (dist < 0.001) away.set(1, 0, 0);
@@ -5554,10 +5767,16 @@
       j.fireCd -= dt;
       if (j.fireCd <= 0 && !(j.repairT > 0)) {
         const tPos = pickJetTarget(j);
-        if (tPos && j.pos.distanceTo(tPos) < (j.kind === "heli" ? 185 : 130)) {
+        if (!tPos) {
+          j.idleT = (j.idleT || 0) + 0.5;
+          j.fireCd = 0.5;
+          if (j.idleT > 10) { j.peaceFly = true; }
+        } else if (j.pos.distanceTo(tPos) < (j.kind === "heli" ? 185 : 130)) {
+          j.idleT = 0;
           fireJetShot(j, tPos);
           j.fireCd = j.kind === "heli" ? 0.6 + Math.random() * 0.4 : 1.4 + Math.random();
         } else {
+          j.idleT = 0;
           j.fireCd = 0.5;
         }
       }
@@ -6981,6 +7200,7 @@
       if (!garrisonEquipped && units.length > 0) equipGarrison(true);
       friendlyGarrisonAI(dt);
       enemyGarrisonAI(dt);
+      updateAirWar(dt);
       updatePeace(dt);
       updateDayNight(dt);
       // Update Fighter Jets (with shooting!)
@@ -12956,6 +13176,11 @@
       crashTest: () => { crashJet("تست"); return jetFly.on; },
       crashT: () => +jetFly.crashT.toFixed(1),
       aiNow: () => { friendBuildT = 0; enemyBuildT = 0; return true; },
+      airWar: () => ({ flying: jetFly.on, hp: Math.round(jetFly.hp), aces: jets.filter((j) => j.ace && !j.dying).length,
+        aa: enemyAASites.length, incoming: jetIncoming.length, kills: airWarKills, side: playerSide,
+        tAir: +airWarT.toFixed(1), tAA: +aaDeployT.toFixed(1) }),
+      airWarNow: () => { airWarT = 0; aaDeployT = 0; return true; },
+      jetHp: (v) => { jetFly.hp = v; return jetFly.hp; },
       jetBoard: () => { ensurePlayerJet(); playerPos.copy(jetFly.mesh.position); toggleJet(); return jetFly.on; },
       jetExit: () => { exitJet(); return jetFly.on; },
       jetInfo: () => ({ on: jetFly.on, px: Math.round(playerPos.x), pz: Math.round(playerPos.z), jx: Math.round(jetFly.mesh ? jetFly.mesh.position.x : 0), jz: Math.round(jetFly.mesh ? jetFly.mesh.position.z : 0), alt: +(jetFly.pos.y - getTerrainHeight(jetFly.pos.x, jetFly.pos.z)).toFixed(1),
@@ -13027,7 +13252,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-26.39", tag: "v3.48" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-27.41", tag: "v3.49" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
@@ -13106,6 +13331,15 @@
       // شروع بازی در زمان صلح تا بازیکن پدافندش را بچیند
       jetFly.on = false;
       jetFly.crashT = 0;
+      jetFly.hp = 0;
+      airWarKills = 0;
+      airWarT = 6;
+      aaDeployT = 12;
+      for (const b of [...jetIncoming]) scene.remove(b.mesh);
+      jetIncoming.length = 0;
+      for (const st of [...enemyAASites]) scene.remove(st.mesh);
+      enemyAASites.length = 0;
+      for (const j of jets) j.ace = false;
       garrisonEquipped = false;
       for (const r of [...jetRounds]) scene.remove(r.mesh);
       jetRounds.length = 0;
