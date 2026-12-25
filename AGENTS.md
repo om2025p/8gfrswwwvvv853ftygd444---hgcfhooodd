@@ -4195,3 +4195,12 @@ PUT  /repos/{repo}/contents/{path}                → base64 از FileReader
 - **کروز**: `cruiseT` دوره‌ای حذف شد؛ فقط `if (!b.lastStand && b.hp <= b.maxHp*0.01)` → یک شلیک انتقامی + توست.
 - قلاب‌ها: `ebHurt(dmg)`, `cruises()`, `terrainY(x,z)`, `arena()`.
 - تست: `cruises 0` بعد ۸ ثانیه (سالم) · `hp 5/900 → cruises 1` و دیگر تکرار نمی‌شود ✓
+
+## 2026-12-24 (۳۲) — مسیرهای حملهٔ جنگنده + تانک‌شکن ATGM + آرپی‌جی‌زن دشمن (v3.43)
+- **کریدور حمله**: `corridorThreat(bearing, fromR, toR)` امتیاز پدافند یک مسیر را می‌دهد (واحدها + پایگاه ABM). `bestCorridor(fromR, exclude)` بین ۱۲ جهت بهترین را انتخاب می‌کند.
+- حالت جدید `repos` در `j.atk.st`: جنگنده اول به ورودی کریدور کم‌دفاع می‌رود، بعد شیرجه. وسط شیرجه هر ۳.۵s بازبینی می‌شود؛ اگر مسیر فعلی ≥۱.۴ برابر خطرناک‌تر باشد → `repos` جدید + `jetRouteSwitches++` + توست.
+- **ATGM (تانک‌شکن خودی)**: `createATGMVehicleMesh()` (جیپ + برجک دو لوله)، `UNIT_DEFS.atgm` (hp 6، برد ۱۹۰)، شلیک `fireATGM` → `atgmMissiles[]` هدایت‌شونده ۶۲m/s با آسیب ۱۵۰. دکمهٔ ادیتور `ed-atgm`، هزینه ۳۸۰.
+- **آرپی‌جی‌زن دشمن**: `rpgSquads[]` + `createRPGSoldierMesh()`؛ از پایگاه دشمن (`spawnRPGFromBase`) راه می‌افتند، در ۱۰۵ متری می‌ایستند و `fireEnemyRPG` می‌زنند (۱۴ آسیب به پایگاه، ۵۵ به واحدها، ۲۸ به بازیکن). سربازان خودی نزدیک (<۴۸m) آن‌ها را می‌زنند.
+- **تلهٔ نام**: `fireRPG` از قبل برای آرپی‌جی بازیکن وجود داشت → نسخهٔ دشمن `fireEnemyRPG` نام گرفت.
+- قلاب‌ها: `rpgs()`, `rpgAt(x,z)`, `rpgInfo()`, `atgmPut(x,z)`, `atgms()`, `threatAt(b)`, `bestC(r)`, `jetSwitches()`, `jetStates()`, `unitN()`, `unitsHp()`, `etankAt(x,z)`, `tankN()`, `baseHp()`.
+- تست: threat(0)=9.67 > threat(π)=7.83 و bestC→3.67 ✓ · ATGM تانک را کشت (tanks 1→0) ✓ · RPG دو واحد پدافندی را نابود کرد (units 2→0) ✓ · صفر خطا.
