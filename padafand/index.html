@@ -386,6 +386,7 @@
         <button id="ed-launcher" class="rc-btn active">🚀 موشک‌انداز ۸×۸</button>
         <button id="ed-aa" class="rc-btn">🔫 ضدهوایی ۲۳mm</button>
         <button id="ed-quad" class="rc-btn">🔫 چهارلول ۱۴.۵mm</button>
+        <button id="ed-atgm" class="rc-btn">🛡️ تانک‌شکن ATGM</button>
         <button id="ed-point" class="rc-btn">🎯 سامانهٔ نقطه‌زن</button>
         <button id="ed-radar" class="rc-btn">📡 رادار رهگیری</button>
         <button id="ed-bunker" class="rc-btn">🧱 سنگر کیسه‌شنی</button>
@@ -1382,12 +1383,78 @@
       return g;
     }
 
+    function createATGMVehicleMesh() {
+      const g = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x5b6b4a, roughness: 0.85 });
+      const dark = new THREE.MeshStandardMaterial({ color: 0x23282c, roughness: 0.7, metalness: 0.4 });
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.0, 4.4), bodyMat);
+      hull.position.y = 1.0; hull.castShadow = true; g.add(hull);
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.9, 1.6), bodyMat);
+      cab.position.set(0, 1.75, 0.9); cab.castShadow = true; g.add(cab);
+      for (const [wx, wz] of [[-1.3, 1.4], [1.3, 1.4], [-1.3, -1.4], [1.3, -1.4]]) {
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.34, 12), dark);
+        wheel.rotation.z = Math.PI / 2; wheel.position.set(wx, 0.55, wz); g.add(wheel);
+      }
+      const turret = new THREE.Group();
+      turret.position.set(0, 2.15, -0.6);
+      turret.add(new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.5, 1.1), dark));
+      for (const ox of [-0.34, 0.34]) {
+        const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 2.2, 8), dark);
+        tube.rotation.x = Math.PI / 2; tube.position.set(ox, 0.42, -0.4); turret.add(tube);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.42, 8), bodyMat);
+        cap.rotation.x = -Math.PI / 2; cap.position.set(ox, 0.42, -1.56); turret.add(cap);
+      }
+      const sight = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), dark);
+      sight.position.set(0.56, 0.75, 0.2); turret.add(sight);
+      g.add(turret);
+      g.userData.turret = turret;
+      return g;
+    }
+
+    // موشک ضدتانک هدایت‌شونده (ATGM)
+    const atgmMissiles = [];
+    const atgmMat = new THREE.MeshStandardMaterial({ color: 0xb9c3cc, roughness: 0.4, metalness: 0.6 });
+    const atgmGeo = new THREE.CylinderGeometry(0.14, 0.14, 1.6, 8);
+    function fireATGM(u, tank) {
+      const mesh = new THREE.Mesh(atgmGeo, atgmMat);
+      const start = u.pos.clone().add(new THREE.Vector3(0, 2.5, 0));
+      mesh.position.copy(start); scene.add(mesh);
+      atgmMissiles.push({ mesh, pos: start, target: tank, speed: 62, age: 0, dir: new THREE.Vector3(0, 0, -1) });
+      playNoise(0.55, 260, 80, 0.2);
+      for (let k = 0; k < 8; k++) spawnParticle(start.clone(), new THREE.Vector3((Math.random() - 0.5) * 3, Math.random() * 1.5, (Math.random() - 0.5) * 3), 0xd8d2c4, 0.45, 0.8, 2, 0.5);
+    }
+    function updateATGM(dt) {
+      for (let i = atgmMissiles.length - 1; i >= 0; i--) {
+        const m = atgmMissiles[i];
+        m.age += dt;
+        const live = m.target && !m.target.dead && tanks.indexOf(m.target) >= 0;
+        const aim = live ? m.target.pos.clone().setY(m.target.pos.y + 1.2) : m.pos.clone().addScaledVector(m.dir, 40);
+        const dir = aim.clone().sub(m.pos);
+        const d = dir.length();
+        if (live && d < 2.4) {
+          spawnExplosion(m.pos.clone(), 2.0);
+          spawnDust(m.pos.clone(), 10, 6);
+          damageTank(m.target, 150);
+          shake = Math.max(shake, 0.5);
+          scene.remove(m.mesh); atgmMissiles.splice(i, 1);
+          continue;
+        }
+        dir.normalize(); m.dir.copy(dir);
+        m.pos.addScaledVector(dir, Math.min(m.speed * dt, d));
+        m.mesh.position.copy(m.pos);
+        m.mesh.lookAt(aim);
+        if (Math.random() < dt * 24) spawnParticle(m.pos.clone(), new THREE.Vector3(0, 0.4, 0), 0xcfd6d8, 0.35, 0.9, 2.4, 0.4);
+        if (m.age > 7 || d > 400) { scene.remove(m.mesh); atgmMissiles.splice(i, 1); }
+      }
+    }
+
     const UNIT_DEFS = {
       launcher: { hp: 6, range: 240, main: 240, badgeY: 6.2, hpY: 4.4, mesh: createLauncherMesh },
       aa:       { hp: 4, range: 340, main: 340, badgeY: 4.8, hpY: 3.2, mesh: createAAMesh },
       quad:     { hp: 5, range: 220, main: 220, badgeY: 4.6, hpY: 3.2, mesh: createQuadMesh },
       point:    { hp: 7, range: 420, main: 420, badgeY: 6.0, hpY: 4.4, mesh: createPointDefMesh },
-      radar:    { hp: 3, range: 0,   main: 0,   badgeY: 6.4, hpY: 3.6, mesh: createRadarMesh }
+      radar:    { hp: 3, range: 0,   main: 0,   badgeY: 6.4, hpY: 3.6, mesh: createRadarMesh },
+      atgm:     { hp: 6, range: 190, main: 190, badgeY: 4.6, hpY: 3.4, mesh: createATGMVehicleMesh }
     };
 
     function addUnit(type, x, z) {
@@ -1403,7 +1470,7 @@
         pos: mesh.position,
         hp: def.hp, maxHp: def.hp,
         cooldown: Math.random() * 1.2,
-        mCd: 6 + Math.random() * 6,
+        mCd: type === "atgm" ? 1.2 + Math.random() * 1.5 : 6 + Math.random() * 6,
         range: def.range,
         radarBoost: 0, radarUnit: null,
         yaw: 0, pitch: 0
@@ -1417,6 +1484,7 @@
       };
       u.applyVet();
       u.badgeY = def.badgeY;
+      if (type === "atgm") u.badgeScale = 0.55;
       refreshBadge(u);
       units.push(u);
       return u;
@@ -1489,7 +1557,7 @@
     // ---------- سامانهٔ ایستا ضدِ موشک بالستیک («موشک ممنوعه») ----------
     const abmSites = [];
     const interceptors = [];
-    const UNIT_NAMES = { launcher: "🚀 موشک‌انداز", aa: "🔫 ضدهوایی ۲۳mm", quad: "🔫 چهارلول ۱۴.۵mm", point: "🎯 نقطه‌زن", radar: "📡 رادار" };
+    const UNIT_NAMES = { launcher: "🚀 موشک‌انداز", aa: "🔫 ضدهوایی ۲۳mm", quad: "🔫 چهارلول ۱۴.۵mm", point: "🎯 نقطه‌زن", radar: "📡 رادار", atgm: "🛡️ تانک‌شکن ATGM" };
 
     function createABMMesh() {
       const g = new THREE.Group();
@@ -1837,6 +1905,133 @@
 
 
 
+    // ---------- سربازان آرپی‌جی‌زن دشمن ----------
+    const rpgSquads = [];
+    const rpgRockets = [];
+    const rpgTubeMat = new THREE.MeshStandardMaterial({ color: 0x1d2124, roughness: 0.8 });
+    const rpgHeadMat = new THREE.MeshStandardMaterial({ color: 0x6b5b3a, roughness: 0.7 });
+    const rpgBodyMat = new THREE.MeshStandardMaterial({ color: 0x4a3f33, roughness: 0.95 });
+    const rpgSkinMat = new THREE.MeshStandardMaterial({ color: 0x8a6a4e, roughness: 0.9 });
+    function createRPGSoldierMesh() {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.0, 0.42), rpgBodyMat);
+      body.position.y = 1.05; body.castShadow = true; g.add(body);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.23, 10, 8), rpgSkinMat);
+      head.position.y = 1.78; g.add(head);
+      const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.27, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), rpgTubeMat);
+      helmet.position.y = 1.8; g.add(helmet);
+      for (const lx of [-0.16, 0.16]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.62, 0.22), rpgBodyMat);
+        leg.position.set(lx, 0.32, 0); g.add(leg);
+      }
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.5, 8), rpgTubeMat);
+      tube.rotation.z = Math.PI / 2; tube.rotation.y = -0.3;
+      tube.position.set(0.12, 1.42, -0.2); g.add(tube);
+      const warhead = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.42, 8), rpgHeadMat);
+      warhead.rotation.z = -Math.PI / 2; warhead.position.set(0.85, 1.42, -0.45); g.add(warhead);
+      return g;
+    }
+    function spawnRPGSquad(x, z) {
+      const mesh = createRPGSoldierMesh();
+      mesh.position.set(x, getTerrainHeight(x, z), z);
+      scene.add(mesh);
+      const hpBar = createHPBar(1.4);
+      hpBar.position.set(0, 2.2, 0);
+      mesh.add(hpBar);
+      const r = { mesh, hpBar, pos: mesh.position, hp: 34, maxHp: 34, spd: 2.0, fireCd: 1.5 + Math.random() * 2, walk: Math.random() * 6.28, dead: false };
+      rpgSquads.push(r);
+      return r;
+    }
+    function spawnRPGFromBase() {
+      const p = enemySpawnPos(18);
+      if (!p) return null;
+      const r = spawnRPGSquad(p.x, p.z);
+      const d = Math.hypot(baseObj.pos.x - p.x, baseObj.pos.z - p.z);
+      r.spd = Math.max(1.8, Math.min(6, d / 85));
+      return r;
+    }
+    function damageRPG(r, dmg) {
+      if (!r || r.dead) return;
+      r.hp -= dmg;
+      if (r.hp > 0) return;
+      r.dead = true;
+      const i = rpgSquads.indexOf(r);
+      if (i >= 0) rpgSquads.splice(i, 1);
+      scene.remove(r.mesh);
+      spawnExplosion(r.pos.clone().setY(r.pos.y + 1), 1.1);
+      spawnDust(r.pos.clone(), 6, 5);
+    }
+    function fireEnemyRPG(r, targetPos) {
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.9, 7), rpgHeadMat);
+      const start = r.pos.clone().add(new THREE.Vector3(0, 1.45, 0));
+      mesh.position.copy(start); scene.add(mesh);
+      const aim = targetPos.clone().setY(targetPos.y + 1.0);
+      const dir = aim.sub(start).normalize();
+      rpgRockets.push({ mesh, pos: start, vel: dir.multiplyScalar(46), age: 0 });
+      playNoise(0.5, 300, 90, 0.18);
+      for (let k = 0; k < 6; k++) spawnParticle(start.clone(), new THREE.Vector3((Math.random() - 0.5) * 3, Math.random() * 2, (Math.random() - 0.5) * 3), 0xd9d2c2, 0.4, 0.7, 2, 0.5);
+    }
+    function updateRPG(dt) {
+      for (let i = rpgSquads.length - 1; i >= 0; i--) {
+        const r = rpgSquads[i];
+        updateHPBar(r.hpBar, r.hp, r.maxHp);
+        const toBase = new THREE.Vector3(baseObj.pos.x - r.pos.x, 0, baseObj.pos.z - r.pos.z);
+        const dist = toBase.length();
+        if (Math.random() < dt * 2.2) {
+          for (const sl of soldiers) {
+            if (sl.pos.distanceTo(r.pos) < 48) {
+              damageRPG(r, 7);
+              spawnParticle(sl.pos.clone().setY(sl.pos.y + 1.4), new THREE.Vector3(0, 0.2, 0), 0xffe08a, 0.25, 0.35, 1.6, 0.5);
+              break;
+            }
+          }
+          if (r.dead) continue;
+        }
+        if (dist > 105) {
+          toBase.normalize();
+          r.pos.x += toBase.x * r.spd * dt;
+          r.pos.z += toBase.z * r.spd * dt;
+          r.pos.y = getTerrainHeight(r.pos.x, r.pos.z);
+          r.walk += dt * 6;
+          r.mesh.rotation.y = Math.atan2(toBase.x, toBase.z);
+          r.mesh.position.y = r.pos.y + Math.abs(Math.sin(r.walk)) * 0.08;
+        } else {
+          r.mesh.rotation.y = Math.atan2(toBase.x, toBase.z);
+          r.fireCd -= dt;
+          if (r.fireCd <= 0) {
+            r.fireCd = 6 + Math.random() * 3;
+            let tgt = null, bd = 150;
+            for (const u of units) { const d = u.pos.distanceTo(r.pos); if (d < bd) { bd = d; tgt = u.pos; } }
+            if (!tgt && !baseObj.dead) tgt = baseObj.pos;
+            if (tgt) fireEnemyRPG(r, tgt);
+          }
+        }
+      }
+      for (let i = rpgRockets.length - 1; i >= 0; i--) {
+        const k = rpgRockets[i];
+        k.age += dt;
+        k.pos.addScaledVector(k.vel, dt);
+        k.vel.y -= 2.2 * dt;
+        k.mesh.position.copy(k.pos);
+        k.mesh.lookAt(k.pos.clone().add(k.vel));
+        if (Math.random() < dt * 20) spawnParticle(k.pos.clone(), new THREE.Vector3(0, 0.2, 0), 0xcfcfcf, 0.3, 0.6, 2, 0.35);
+        const gy = getTerrainHeight(k.pos.x, k.pos.z);
+        let hit = k.pos.y <= gy + 0.6 || k.age > 5;
+        if (!hit) for (const u of units) { if (u.pos.distanceTo(k.pos) < 5) { hit = true; damageDefenseUnit(u, 55); break; } }
+        if (!hit && !baseObj.dead && baseObj.pos.distanceTo(k.pos) < 9) hit = true;
+        if (hit) {
+          spawnExplosion(k.pos.clone(), 1.5);
+          spawnDust(k.pos.clone(), 8, 5);
+          createCrater(k.pos.x, k.pos.z, 2.4, 0.6);
+          if (window.__lbDbg) window.__lastRpgHit = { x: +k.pos.x.toFixed(1), y: +k.pos.y.toFixed(1), z: +k.pos.z.toFixed(1), d: +baseObj.pos.distanceTo(k.pos).toFixed(1) };
+          if (!baseObj.dead && baseObj.pos.distanceTo(k.pos) < 11) damageBase(14);
+          if (!playerDead && playerPos.distanceTo(k.pos) < 9) damagePlayer(28 * (1 - playerPos.distanceTo(k.pos) / 9), true);
+          scene.remove(k.mesh);
+          rpgRockets.splice(i, 1);
+        }
+      }
+    }
+
     // ---------- پایگاه دشمن + موشک کروز + آتش دائمی ----------
     const enemyBases = [];
     const cruiseMissiles = [];
@@ -2112,6 +2307,8 @@
       // هرچند وقت یک‌بار گروه حمله می‌فرستد
       if (b.lvl >= 2 && tanks.length < 12 && Math.random() < 0.6) { spawnEnemyTankFromBase(false); spawnEnemyTankFromBase(false); }
       if (b.lvl >= 4 && tanks.length < 13 && Math.random() < 0.4) spawnEnemyAPCFromBase();
+      if (rpgSquads.length < 6) spawnRPGFromBase();
+      if (b.lvl >= 2 && rpgSquads.length < 6) spawnRPGFromBase();
       showToast("🏭 پایگاه دشمن سطح " + b.lvl + " — تعمیر کامل، کیسه‌شن و نگهبان اضافه شد");
       playNoise(0.8, 200, 50, 0.25);
     }
@@ -4013,6 +4210,37 @@
       }
     }
 
+    // امتیاز تهدید یک کریدور حمله (هرچه بیشتر = پدافند قوی‌تر)
+    let jetRouteSwitches = 0;
+    let lastRouteToast = 0;
+    function corridorThreat(bearing, fromR, toR) {
+      const bx = Math.sin(bearing), bz = Math.cos(bearing);
+      let score = 0;
+      for (const u of units) {
+        if (u.type === "radar" || u.type === "atgm") continue;
+        const rng = (u.range || 150) * 0.85;
+        const proj = THREE.MathUtils.clamp(u.pos.x * bx + u.pos.z * bz, toR, fromR);
+        const d = Math.hypot(u.pos.x - bx * proj, u.pos.z - bz * proj);
+        if (d < rng) score += (1 - d / rng) * (u.type === "launcher" || u.type === "point" ? 1.5 : 1);
+      }
+      for (const a of abmSites) {
+        const proj = THREE.MathUtils.clamp(a.pos.x * bx + a.pos.z * bz, toR, fromR);
+        const d = Math.hypot(a.pos.x - bx * proj, a.pos.z - bz * proj);
+        if (d < 90) score += 0.6;
+      }
+      return score;
+    }
+    function bestCorridor(fromR, exclude) {
+      let best = 0, bestS = Infinity;
+      for (let k = 0; k < 12; k++) {
+        const b = (k / 12) * Math.PI * 2;
+        if (exclude !== undefined && Math.abs(((b - exclude + Math.PI * 3) % (Math.PI * 2)) - Math.PI) < 0.35) continue;
+        const s = corridorThreat(b, fromR, 25) + Math.random() * 0.12;
+        if (s < bestS) { bestS = s; best = b; }
+      }
+      return { bearing: best, threat: bestS };
+    }
+
     function pickJetTarget(j) {
       let best = null, bestD = Infinity;
       if (j.sead) {
@@ -4406,6 +4634,7 @@
           if (units[i].hp <= 0) { scene.remove(units[i].mesh); units.splice(i, 1); }
         }
       }
+      for (let i = rpgSquads.length - 1; i >= 0; i--) if (rpgSquads[i].pos.distanceTo(point) < 28) damageRPG(rpgSquads[i], 300);
       for (let i = taxis.length - 1; i >= 0; i--) {
         if (taxis[i].mesh.position.distanceTo(point) < 30) {
           taxis[i].hp -= 3;
@@ -4720,6 +4949,7 @@
       launcher: document.getElementById("ed-launcher"),
       aa: document.getElementById("ed-aa"),
       quad: document.getElementById("ed-quad"),
+      atgm: document.getElementById("ed-atgm"),
       point: document.getElementById("ed-point"),
       radar: document.getElementById("ed-radar"),
       bunker: document.getElementById("ed-bunker"),
@@ -5053,6 +5283,22 @@
         updateHPBar(u.hpBar, u.hp, u.maxHp);
         if (u.type === "radar") {
           if (u.mesh.userData.dish) u.mesh.userData.dish.rotation.y += dt * 1.6;
+          continue;
+        }
+        if (u.type === "atgm") {
+          u.mCd -= dt;
+          let bt = null, bd = u.range;
+          for (const t of tanks) {
+            if (!t.iraqi) continue;
+            const d = u.pos.distanceTo(t.pos);
+            if (d < bd) { bd = d; bt = t; }
+          }
+          if (u.mesh.userData.turret) {
+            const ty = bt ? Math.atan2(bt.pos.x - u.pos.x, bt.pos.z - u.pos.z) : u.yaw;
+            u.yaw = ty;
+            u.mesh.userData.turret.rotation.y = ty;
+          }
+          if (bt && u.mCd <= 0) { u.mCd = 5.5 + Math.random() * 2.5; fireATGM(u, bt); }
           continue;
         }
         if (u.repairT > 0) { u.mesh.userData.turret.rotation.y = u.yaw; continue; }
@@ -5509,6 +5755,8 @@
       elStatus.style.color = baseObj.dead ? "#ff7b7b" : groundPhase ? "#ffb066" : units.length > 0 ? "#7fd4ff" : "#ff7b7b";
 
       updateAirBombs(dt);
+      updateATGM(dt);
+      updateRPG(dt);
       // Update Fighter Jets (with shooting!)
       for (let i = jets.length - 1; i >= 0; i--) {
         const j = jets[i];
@@ -5535,13 +5783,45 @@
             des.y = THREE.MathUtils.clamp((tAlt - j.pos.y) * 0.02, -0.3, 0.3);
             if (A.t <= 0 && (tgtP || baseP)) {
               const onBase = baseP && Math.random() < 0.5;
-              A.goal = (onBase ? baseP : (tgtP || baseP)).clone();
-              A.st = "dive"; A.t = 12; A.strafe = 0;
+              A.final = (onBase ? baseP : (tgtP || baseP)).clone();
+              // کم‌دفاع‌ترین کریدور حمله را انتخاب کن
+              const pick = bestCorridor(dist + 60);
+              j.corridor = pick.bearing;
+              A.entry = new THREE.Vector3(Math.sin(pick.bearing), 0, Math.cos(pick.bearing))
+                .multiplyScalar(Math.max(70, Math.min(dist * 0.75, 260)));
+              A.st = "repos"; A.t = 11;
               A.bombs = onBase ? 2 + Math.floor(Math.random() * 3) : Math.floor(Math.random() * 2);
               j.dir = Math.random() < 0.5 ? 1 : -1;
             }
+          } else if (A.st === "repos") {
+            // جابه‌جایی به کریدور کم‌دفاع پیش از شیرجه
+            const to = new THREE.Vector3(A.entry.x - j.pos.x, 0, A.entry.z - j.pos.z);
+            const dd = to.length() || 1;
+            to.divideScalar(dd);
+            des.copy(to).multiplyScalar(1.6);
+            des.y = THREE.MathUtils.clamp((115 - j.pos.y) * 0.02, -0.25, 0.2);
+            if (dd < 45 || A.t <= 0) { A.st = "dive"; A.t = 12; A.goal = (A.final || baseP || playerPos).clone(); A.strafe = 0; }
           } else if (A.st === "dive") {
             dive = 1;
+            // اگر پدافند مسیر فعلی سنگین بود، استراتژی عوض می‌شود
+            j.rerouteT = (j.rerouteT === undefined ? 3 : j.rerouteT) - dt;
+            if (j.rerouteT <= 0) {
+              j.rerouteT = 3.5;
+              const curB = Math.atan2(j.pos.x, j.pos.z);
+              const curT = corridorThreat(curB, dist + 60, 25);
+              const alt = bestCorridor(dist + 60, curB);
+              if (alt.threat + 0.4 < curT * 0.72) {
+                j.corridor = alt.bearing;
+                A.entry = new THREE.Vector3(Math.sin(alt.bearing), 0, Math.cos(alt.bearing))
+                  .multiplyScalar(Math.max(70, Math.min(dist * 0.75, 260)));
+                A.st = "repos"; A.t = 9;
+                jetRouteSwitches++;
+                if (now - lastRouteToast > 9000) {
+                  lastRouteToast = now;
+                  showToast("🛩️ پدافند این مسیر را قفل کرده — جنگنده‌ها مسیر حمله را عوض کردند!");
+                }
+              }
+            }
             const goal = A.goal || baseP || playerPos;
             const to = new THREE.Vector3(goal.x - j.pos.x, 0, goal.z - j.pos.z);
             const dxz = to.length() || 1;
@@ -10766,7 +11046,7 @@
       { id: "w5", name: "موج ۵ — نبرد نهایی", credits: 3400 },
       { id: "survival", name: "بقا (بی‌پایان)", credits: 2100 }
     ];
-    const UNIT_COST = { aa: 280, quad: 220, launcher: 420, point: 650, radar: 240, bunker: 150, launcherb: 620, abm: 950, light: 120, etank: 0, apc: 0, drone: 0, heli: 0, fighter: 0 };
+    const UNIT_COST = { aa: 280, quad: 220, launcher: 420, point: 650, radar: 240, atgm: 380, bunker: 150, launcherb: 620, abm: 950, light: 120, etank: 0, apc: 0, drone: 0, heli: 0, fighter: 0 };
     const mission = { mode: "free", modeIdx: 0, phase: "free", wave: 0, totalWaves: 0, prep: 0,
       credits: Infinity, spent: 0, lastKills: 0, startT: 0, over: false, won: false,
       spawnQ: [], radioMsg: "ساکت", reliefT: 0 };
@@ -11416,6 +11696,18 @@
       jetsPos: () => jets.map((j) => ({ x: +j.pos.x.toFixed(0), y: +j.pos.y.toFixed(0), z: +j.pos.z.toFixed(0) })),
       tanksPos: () => tanks.map((t) => ({ x: +t.pos.x.toFixed(1), z: +t.pos.z.toFixed(1), g: !!t.guard, w: (t.wps || []).length,
         a: !!t.assault, d: +(t.startDelay || 0).toFixed(1), v: +(t.v || 0).toFixed(1), spd: t.spd, i: t.wpi })),
+      rpgs: () => rpgSquads.length,
+      unitN: () => units.length, unitsHp: () => +units.reduce((a, u) => a + u.hp, 0).toFixed(1),
+      rpgInfo: () => ({ rockets: rpgRockets.length, base: [+baseObj.pos.x.toFixed(0), +baseObj.pos.z.toFixed(0)], list: rpgSquads.map((r) => ({ d: +r.pos.distanceTo(baseObj.pos).toFixed(0), cd: +r.fireCd.toFixed(1), hp: Math.round(r.hp) })) }),
+      atgms: () => atgmMissiles.length,
+      atgmPut: (x, z) => { const u = addUnit("atgm", x, z); return !!u; },
+      rpgAt: (x, z) => { const r = spawnRPGSquad(x, z); return { n: rpgSquads.length, x: +r.pos.x.toFixed(0), z: +r.pos.z.toFixed(0) }; },
+      jetSwitches: () => jetRouteSwitches,
+      threatAt: (b) => +corridorThreat(b, 400, 25).toFixed(2),
+      bestC: (r) => { const c = bestCorridor(r || 400); return { b: +c.bearing.toFixed(2), t: +c.threat.toFixed(2) }; },
+      tankN: () => tanks.length, baseHp: () => Math.round(baseObj.hp),
+      etankAt: (x, z) => { const t = spawnEnemyTankAt(x, z); return { n: tanks.length, hp: t.hp }; },
+      jetStates: () => jets.map((j) => ({ st: j.atk ? j.atk.st : "-", c: +(j.corridor || 0).toFixed(2) })),
       ebHurt: (dmg) => { for (const b of enemyBases) hurtEnemyBase(b, dmg); return enemyBases.map((b) => Math.round(b.hp)); },
       cruises: () => cruiseMissiles.length,
       ebLvl: () => enemyBases.map((b) => ({ lvl: b.lvl || 1, hp: Math.round(b.hp), max: b.maxHp })),
@@ -11447,7 +11739,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-24.31", tag: "v3.42" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-24.32", tag: "v3.43" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
@@ -11650,6 +11942,10 @@
       for (const o of abmSites) if (o.solids) for (const sd of o.solids) { const k = solids.indexOf(sd); if (k >= 0) solids.splice(k, 1); }
       abmSites.length = 0;
       structBases.length = 0;
+      for (const r of [...rpgSquads]) { scene.remove(r.mesh); }
+      rpgSquads.length = 0; rpgRockets.length = 0;
+      for (const m of [...atgmMissiles]) { scene.remove(m.mesh); }
+      atgmMissiles.length = 0;
       for (const b of enemyBases) {
         scene.remove(b.mesh);
         const si = solids.indexOf(b.solid); if (si >= 0) solids.splice(si, 1);
