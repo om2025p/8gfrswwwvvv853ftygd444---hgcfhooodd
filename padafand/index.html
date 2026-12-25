@@ -387,6 +387,8 @@
         <button id="ed-aa" class="rc-btn">🔫 ضدهوایی ۲۳mm</button>
         <button id="ed-quad" class="rc-btn">🔫 چهارلول ۱۴.۵mm</button>
         <button id="ed-atgm" class="rc-btn">🛡️ تانک‌شکن ATGM</button>
+        <button id="ed-tower" class="rc-btn">🗼 دکل تیربار</button>
+        <button id="ed-dshk" class="rc-btn">🔫 سرباز دوشکا</button>
         <button id="ed-point" class="rc-btn">🎯 سامانهٔ نقطه‌زن</button>
         <button id="ed-radar" class="rc-btn">📡 رادار رهگیری</button>
         <button id="ed-bunker" class="rc-btn">🧱 سنگر کیسه‌شنی</button>
@@ -1383,6 +1385,71 @@
       return g;
     }
 
+    function createTowerMG() {
+      const g = new THREE.Group();
+      const steel = new THREE.MeshStandardMaterial({ color: 0x39424a, roughness: 0.7, metalness: 0.45 });
+      const bag = new THREE.MeshStandardMaterial({ color: 0x7d7256, roughness: 0.95 });
+      const H = 11;
+      for (const [ox, oz] of [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, H, 6), steel);
+        leg.position.set(ox, H / 2, oz); leg.castShadow = true; g.add(leg);
+      }
+      for (const y of [3.5, 7, 10.2]) {
+        const r = y > 10 ? 2.6 : 2.4 - y * 0.03;
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.07, 5, 12), steel);
+        ring.rotation.x = Math.PI / 2; ring.position.y = y; g.add(ring);
+      }
+      const deck = new THREE.Mesh(new THREE.CylinderGeometry(2.9, 2.9, 0.25, 14), steel);
+      deck.position.y = H; g.add(deck);
+      const parapet = new THREE.Mesh(new THREE.CylinderGeometry(2.9, 2.9, 1.0, 14, 1, true), bag);
+      parapet.position.y = H + 0.55; g.add(parapet);
+      const turret = new THREE.Group();
+      turret.position.set(0, H + 0.9, 0);
+      const mgBody = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.45, 1.6), steel);
+      mgBody.position.z = -0.3; turret.add(mgBody);
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.9, 7), steel);
+      barrel.rotation.x = Math.PI / 2; barrel.position.z = -1.7; turret.add(barrel);
+      const mag = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.5, 0.4), bag);
+      mag.position.set(0, 0.4, 0.1); turret.add(mag);
+      g.add(turret);
+      g.userData.turret = turret;
+      return g;
+    }
+
+    function createDShKMesh() {
+      const g = new THREE.Group();
+      const bag = new THREE.MeshStandardMaterial({ color: 0x7d7256, roughness: 0.95 });
+      const steel = new THREE.MeshStandardMaterial({ color: 0x2b3238, roughness: 0.6, metalness: 0.5 });
+      const uni = new THREE.MeshStandardMaterial({ color: 0x4d5340, roughness: 0.95 });
+      const skin = new THREE.MeshStandardMaterial({ color: 0x8a6a4e, roughness: 0.9 });
+      const wall = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.3, 1.15, 16, 1, true), bag);
+      wall.position.y = 0.58; wall.castShadow = true; g.add(wall);
+      const floor = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.1, 0.2, 16), bag);
+      floor.position.y = 0.1; g.add(floor);
+      // سرباز نشسته پشت دوشکا
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.85, 0.45), uni);
+      body.position.set(0, 1.0, 0.9); g.add(body);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), skin);
+      head.position.set(0, 1.62, 0.9); g.add(head);
+      const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), steel);
+      helmet.position.set(0, 1.64, 0.9); g.add(helmet);
+      const turret = new THREE.Group();
+      turret.position.set(0, 1.35, 0.5);
+      const tripod = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 0.9, 6), steel);
+      tripod.position.y = -0.35; turret.add(tripod);
+      const recv = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.34, 1.0), steel);
+      recv.position.z = -0.45; turret.add(recv);
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.7, 7), steel);
+      barrel.rotation.x = Math.PI / 2; barrel.position.z = -1.7; turret.add(barrel);
+      const shield = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.55, 0.1), steel);
+      shield.position.set(0, 0.05, -1.05); turret.add(shield);
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.22, 10), bag);
+      drum.rotation.z = Math.PI / 2; drum.position.set(0.34, 0.1, -0.3); turret.add(drum);
+      g.add(turret);
+      g.userData.turret = turret;
+      return g;
+    }
+
     function createATGMVehicleMesh() {
       const g = new THREE.Group();
       const bodyMat = new THREE.MeshStandardMaterial({ color: 0x5b6b4a, roughness: 0.85 });
@@ -1415,6 +1482,36 @@
     const atgmMissiles = [];
     const atgmMat = new THREE.MeshStandardMaterial({ color: 0xb9c3cc, roughness: 0.4, metalness: 0.6 });
     const atgmGeo = new THREE.CylinderGeometry(0.14, 0.14, 1.6, 8);
+    // مسلسل سنگین: تریسر + آسیب مستقیم با شانس خطا
+    function fireMG(u, tp, kind) {
+      const start = u.pos.clone().add(new THREE.Vector3(0, u.type === "tower" ? 12.2 : 1.6, 0));
+      const dir = tp.clone().sub(start);
+      const dist = dir.length();
+      dir.normalize();
+      const hitChance = kind === "rpg" ? 0.62 : kind === "tank" ? 0.4 : 0.18;
+      const hit = Math.random() < hitChance;
+      const end = hit ? tp.clone() : tp.clone().add(new THREE.Vector3((Math.random() - 0.5) * 12, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 12));
+      const steps = 5;
+      for (let i = 1; i <= steps; i++) {
+        const q = start.clone().addScaledVector(dir, (dist * i) / steps);
+        spawnParticle(q, new THREE.Vector3(0, 0, 0), i % 2 ? 0xffe9a8 : 0xffc46b, 0.06, 0.16, 0.6, 0.9);
+      }
+      spawnParticle(start.clone(), new THREE.Vector3(0, 0.6, 0), 0xffd27a, 0.12, 0.35, 1.2, 0.9);
+      playNoise(0.32, 620, 120, Math.max(0.04, 0.3 - camera.position.distanceTo(start) / 400));
+      if (!hit) return;
+      if (kind === "rpg") {
+        const r = rpgSquads.find((q) => q.pos.distanceTo(tp) < 1.2);
+        if (r) damageRPG(r, 9);
+      } else if (kind === "tank") {
+        const t = tanks.find((q) => q.iraqi && q.pos.distanceTo(tp) < 2.4);
+        if (t) damageTank(t, 3);
+      } else {
+        const j = jets.find((q) => q.pos.distanceTo(tp) < 2.6);
+        if (j) { if (typeof damageJet === "function") damageJet(j, 2); else j.hp -= 2; }
+      }
+      spawnParticle(end, new THREE.Vector3(0, 0.3, 0), 0xffd0a0, 0.1, 0.3, 0.8, 0.8);
+    }
+
     function fireATGM(u, tank) {
       const mesh = new THREE.Mesh(atgmGeo, atgmMat);
       const start = u.pos.clone().add(new THREE.Vector3(0, 2.5, 0));
@@ -1454,7 +1551,9 @@
       quad:     { hp: 5, range: 220, main: 220, badgeY: 4.6, hpY: 3.2, mesh: createQuadMesh },
       point:    { hp: 7, range: 420, main: 420, badgeY: 6.0, hpY: 4.4, mesh: createPointDefMesh },
       radar:    { hp: 3, range: 0,   main: 0,   badgeY: 6.4, hpY: 3.6, mesh: createRadarMesh },
-      atgm:     { hp: 6, range: 190, main: 190, badgeY: 4.6, hpY: 3.4, mesh: createATGMVehicleMesh }
+      atgm:     { hp: 6, range: 190, main: 190, badgeY: 4.6, hpY: 3.4, mesh: createATGMVehicleMesh },
+      tower:    { hp: 7, range: 165, main: 165, badgeY: 14.0, hpY: 12.4, mesh: createTowerMG },
+      dshk:     { hp: 4, range: 135, main: 135, badgeY: 4.2, hpY: 3.0, mesh: createDShKMesh }
     };
 
     function addUnit(type, x, z) {
@@ -1470,7 +1569,9 @@
         pos: mesh.position,
         hp: def.hp, maxHp: def.hp,
         cooldown: Math.random() * 1.2,
-        mCd: type === "atgm" ? 1.2 + Math.random() * 1.5 : 6 + Math.random() * 6,
+        mCd: type === "atgm" ? 1.2 + Math.random() * 1.5
+          : (type === "tower" || type === "dshk") ? 0.5 + Math.random() * 0.8
+          : 6 + Math.random() * 6,
         range: def.range,
         radarBoost: 0, radarUnit: null,
         yaw: 0, pitch: 0
@@ -1557,7 +1658,7 @@
     // ---------- سامانهٔ ایستا ضدِ موشک بالستیک («موشک ممنوعه») ----------
     const abmSites = [];
     const interceptors = [];
-    const UNIT_NAMES = { launcher: "🚀 موشک‌انداز", aa: "🔫 ضدهوایی ۲۳mm", quad: "🔫 چهارلول ۱۴.۵mm", point: "🎯 نقطه‌زن", radar: "📡 رادار", atgm: "🛡️ تانک‌شکن ATGM" };
+    const UNIT_NAMES = { launcher: "🚀 موشک‌انداز", aa: "🔫 ضدهوایی ۲۳mm", quad: "🔫 چهارلول ۱۴.۵mm", point: "🎯 نقطه‌زن", radar: "📡 رادار", atgm: "🛡️ تانک‌شکن ATGM", tower: "🗼 دکل تیربار", dshk: "🔫 سرباز دوشکا" };
 
     function createABMMesh() {
       const g = new THREE.Group();
@@ -1905,6 +2006,126 @@
 
 
 
+    // ---------- پاسگاه‌های پیشرو و قلمرو دشمن ----------
+    const fobs = [];
+    let fobT = 70;
+    const FOB_MAX = 3;
+    const FOB_R = 120;
+    const fobMat = {
+      dirt: new THREE.MeshStandardMaterial({ color: 0x5b5140, roughness: 1 }),
+      bag: new THREE.MeshStandardMaterial({ color: 0x7d7256, roughness: 0.95 }),
+      mast: new THREE.MeshStandardMaterial({ color: 0x2b3238, roughness: 0.6, metalness: 0.5 }),
+      flag: new THREE.MeshStandardMaterial({ color: 0x9b2c2c, roughness: 0.9, side: THREE.DoubleSide })
+    };
+    function fobRingMesh() {
+      const g = new THREE.RingGeometry(FOB_R - 6, FOB_R, 72);
+      g.rotateX(-Math.PI / 2);
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xc03030, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide }));
+      return m;
+    }
+    function fobSitePos() {
+      const eb = enemyBases[0];
+      if (!eb) return null;
+      let best = null, bestS = Infinity;
+      for (let k = 0; k < 16; k++) {
+        const a = (k / 16) * Math.PI * 2;
+        const dist = 210 + Math.random() * 170;
+        const x = eb.pos.x + Math.sin(a) * dist, z = eb.pos.z + Math.cos(a) * dist;
+        if (Math.hypot(x, z) > PLAY_HALF * 0.92) continue;
+        if (Math.hypot(baseObj.pos.x - x, baseObj.pos.z - z) < 130) continue;
+        if (fobs.some((f) => Math.hypot(f.pos.x - x, f.pos.z - z) < 170)) continue;
+        if (Math.hypot(eb.pos.x - x, eb.pos.z - z) < 150) continue;
+        const s = threatAt(x, z) * 2.2 + Math.hypot(baseObj.pos.x - x, baseObj.pos.z - z) * 0.003;
+        if (s < bestS) { bestS = s; best = { x, z }; }
+      }
+      return best;
+    }
+    function buildFOB(x, z) {
+      const gy = getTerrainHeight(x, z);
+      const g = new THREE.Group();
+      g.position.set(x, gy, z);
+      const parts = [];
+      // ۰: میله و پرچم
+      const stake = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 6, 6), fobMat.mast);
+      stake.position.y = 3; g.add(stake); parts.push(stake);
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.8), fobMat.flag);
+      flag.position.set(1.7, 5.2, 0); g.add(flag); parts.push(flag);
+      // ۱: خاکریز و کیسه‌های شنی
+      const berm = new THREE.Mesh(new THREE.CylinderGeometry(9, 10.5, 1.6, 18, 1, true), fobMat.bag);
+      berm.position.y = 0.8; berm.castShadow = true; g.add(berm); parts.push(berm);
+      // ۲: دکل مراقبت
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.55, 11, 8), fobMat.mast);
+      mast.position.set(-4, 5.5, -3); g.add(mast); parts.push(mast);
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.8, 2.4), fobMat.bag);
+      cab.position.set(-4, 11.4, -3); g.add(cab); parts.push(cab);
+      // ۳: چادر و خودرو
+      const tent = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 5, 10, 1, false, 0, Math.PI), fobMat.dirt);
+      tent.rotation.z = Math.PI / 2; tent.position.set(5, 0.9, 4); g.add(tent); parts.push(tent);
+      parts.forEach((p) => { p.visible = false; });
+      parts[0].visible = true; parts[1].visible = true;
+      scene.add(g);
+      const ring = fobRingMesh();
+      ring.position.set(x, gy + 0.18, z);
+      ring.visible = false;
+      scene.add(ring);
+      const f = { mesh: g, pos: g.position, parts, territory: ring, hp: 420, maxHp: 420, stage: 0, t: 0, dead: false, aa: null, x, z };
+      fobs.push(f);
+      spawnDust(new THREE.Vector3(x, gy + 0.4, z), 14, 9);
+      return f;
+    }
+    function hurtFOB(f, dmg) {
+      if (!f || f.dead) return;
+      f.hp -= dmg;
+      if (f.hp > 0) return;
+      f.dead = true;
+      const i = fobs.indexOf(f);
+      if (i >= 0) fobs.splice(i, 1);
+      scene.remove(f.mesh);
+      scene.remove(f.territory);
+      if (f.aa && units.indexOf(f.aa) >= 0) damageDefenseUnit(f.aa, 999);
+      spawnExplosion(f.pos.clone().add(new THREE.Vector3(0, 3, 0)), 3.0);
+      spawnDust(f.pos.clone(), 18, 12);
+      createCrater(f.pos.x, f.pos.z, 9, 2.2);
+      fireZones.push({ x: f.pos.x, z: f.pos.z, r: 8, dmgT: 0 });
+      showToast("💥 پاسگاه پیشروی دشمن منهدم شد — قلمروش جمع شد");
+    }
+    function inEnemyTerritory(x, z) {
+      for (const f of fobs) if (f.stage >= 3 && Math.hypot(f.pos.x - x, f.pos.z - z) < FOB_R) return true;
+      return false;
+    }
+    function updateFOBS(dt) {
+      fobT -= dt * (nightMode ? 0.45 : 1);
+      if (fobT <= 0) {
+        fobT = 95 + Math.random() * 45;
+        const eb = liveEnemyBases()[0];
+        if (eb && eb.hp > eb.maxHp * 0.5 && fobs.length < FOB_MAX) {
+          const site = fobSitePos();
+          if (site) {
+            buildFOB(site.x, site.z);
+            showToast("🏴 دشمن پاسگاه پیشرو ساخت — قلمروش گسترش یافت");
+          }
+        }
+      }
+      for (let i = fobs.length - 1; i >= 0; i--) {
+        const f = fobs[i];
+        if (f.stage < 3) {
+          f.t += dt;
+          const st = Math.min(3, Math.floor(f.t / 7));
+          if (st !== f.stage) {
+            f.stage = st;
+            f.parts.forEach((p, k) => { p.visible = k <= st; });
+            spawnDust(f.pos.clone().add(new THREE.Vector3(0, 1, 0)), 8, 6);
+            if (st === 3) {
+              f.territory.visible = true;
+              f.aa = addUnit("quad", f.pos.x + 5, f.pos.z + 4);
+              showToast("🏴 پاسگاه دشمن کامل شد — پدافند و محل استقرار جدید");
+            }
+          }
+        }
+        if (f.territory.visible) f.territory.material.opacity = 0.16 + Math.sin(performance.now() * 0.0012 + i) * 0.05;
+      }
+    }
+
     // ---------- سربازان آرپی‌جی‌زن دشمن ----------
     const rpgSquads = [];
     const rpgRockets = [];
@@ -1938,7 +2159,8 @@
       const hpBar = createHPBar(1.4);
       hpBar.position.set(0, 2.2, 0);
       mesh.add(hpBar);
-      const r = { mesh, hpBar, pos: mesh.position, hp: 34, maxHp: 34, spd: 2.0, fireCd: 1.5 + Math.random() * 2, walk: Math.random() * 6.28, dead: false };
+      const r = { mesh, hpBar, pos: mesh.position, hp: 34, maxHp: 34, spd: 2.0, fireCd: 1.5 + Math.random() * 2, walk: Math.random() * 6.28, dead: false,
+        spread: (rpgSquads.length % 2 ? 1 : -1) * (10 + rpgSquads.length * 9) };
       rpgSquads.push(r);
       return r;
     }
@@ -1989,8 +2211,10 @@
         }
         if (dist > 105) {
           toBase.normalize();
-          r.pos.x += toBase.x * r.spd * dt;
-          r.pos.z += toBase.z * r.spd * dt;
+          // پخش شدن: هر جوخه از زاویهٔ خودش نزدیک می‌شود تا در یک نقطه جمع نشوند
+          const side = new THREE.Vector3(-toBase.z, 0, toBase.x).multiplyScalar(r.spread * 0.004);
+          r.pos.x += (toBase.x + side.x) * r.spd * dt;
+          r.pos.z += (toBase.z + side.z) * r.spd * dt;
           r.pos.y = getTerrainHeight(r.pos.x, r.pos.z);
           r.walk += dt * 6;
           r.mesh.rotation.y = Math.atan2(toBase.x, toBase.z);
@@ -2000,8 +2224,12 @@
           r.fireCd -= dt;
           if (r.fireCd <= 0) {
             r.fireCd = 6 + Math.random() * 3;
+            // تمرکز آتش: اگر جوخهٔ دیگری هدف دارد، همان را بزن
             let tgt = null, bd = 150;
-            for (const u of units) { const d = u.pos.distanceTo(r.pos); if (d < bd) { bd = d; tgt = u.pos; } }
+            for (const o of rpgSquads) if (o !== r && o.focusTarget && !o.focusTarget.dead && o.pos.distanceTo(r.pos) < 40) tgt = o.focusTarget.pos;
+            if (!tgt) {
+              for (const u of units) { const d = u.pos.distanceTo(r.pos); if (d < bd) { bd = d; tgt = u.pos; r.focusTarget = u; } }
+            }
             if (!tgt && !baseObj.dead) tgt = baseObj.pos;
             if (tgt) fireEnemyRPG(r, tgt);
           }
@@ -2249,6 +2477,8 @@
     const enemyBagMat = new THREE.MeshStandardMaterial({ color: 0x8d7f5a, roughness: 0.95 });
     function liveEnemyBases() { return enemyBases.filter((b) => !b.dead); }
     function pickEnemyBase() {
+      const ready = fobs.filter((f) => f.stage >= 3);
+      if (ready.length && Math.random() < 0.55) return ready[Math.floor(Math.random() * ready.length)];
       const live = liveEnemyBases();
       return live.length ? live[Math.floor(Math.random() * live.length)] : null;
     }
@@ -2289,7 +2519,7 @@
       b.lvl = Math.min(5, (b.lvl || 1) + 1);
       b.maxHp = 900 + 250 * (b.lvl - 1);
       b.hp = b.maxHp;
-      b.jetT = Math.min(b.jetT, 6);
+      b.jetT = Math.min(b.jetT, nightMode ? 16 : 6);
       // استحکامات: حلقهٔ کیسه‌شن دور پایگاه
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2 + Math.random() * 0.25;
@@ -2321,7 +2551,7 @@
         b.thinkT = (b.thinkT === undefined ? 60 : b.thinkT) - dt;
         if (b.thinkT <= 0) { b.thinkT = 60; enemyBaseThink(b); }
         const spd = 1 + 0.22 * ((b.lvl || 1) - 1);
-        b.jetT -= dt * spd;
+        b.jetT -= dt * spd * (nightMode ? 0.5 : 1);
         if (b.jetT <= 0) { b.jetT = 20 + Math.random() * 12; launchJetFrom(b); }
         // موشک کروز خیلی به‌ندرت: فقط وقتی پایگاه در آستانهٔ سقوط است (≤ ۱٪ جان)
         if (!b.lastStand && b.hp <= b.maxHp * 0.01) {
@@ -3012,6 +3242,25 @@
 
     // ---------- Field latrines (soldiers answer nature's call) ----------
     const LATRINES = [{ x: -24, z: BERM_Z + 12 }, { x: 20, z: BERM_Z + 12 }];
+    const MESS = [{ x: -12, z: BERM_Z + 20 }, { x: 10, z: BERM_Z + 20 }];
+    function buildMessTent(x, z) {
+      const g = new THREE.Group();
+      const canvas = new THREE.MeshStandardMaterial({ color: 0x7a7358, roughness: 0.96 });
+      const roof = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 7.5, 12, 1, false, 0, Math.PI), canvas);
+      roof.rotation.z = Math.PI / 2; roof.position.y = 0.1; roof.castShadow = true; g.add(roof);
+      const table = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.16, 1.1), new THREE.MeshStandardMaterial({ color: 0x6b5a3e, roughness: 0.9 }));
+      table.position.set(0, 0.95, 3.2); g.add(table);
+      for (const lx of [-1.9, 1.9]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.95, 0.16), canvas);
+        leg.position.set(lx, 0.48, 3.2); g.add(leg);
+      }
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.35, 0.5, 10), new THREE.MeshStandardMaterial({ color: 0x3a3f42, roughness: 0.6, metalness: 0.5 }));
+      pot.position.set(0, 1.28, 3.2); g.add(pot);
+      g.position.set(x, getTerrainHeight(x, z), z);
+      scene.add(g);
+      return g;
+    }
+    for (const M of MESS) buildMessTent(M.x, M.z);
     function buildLatrine(lx, lz) {
       const g = new THREE.Group();
       const wood = new THREE.MeshStandardMaterial({ color: 0x8a6a44, roughness: 0.92 });
@@ -3068,6 +3317,24 @@
     }
     function soldierPickActivity(s) {
       const home = s.slot || s.home || (s.home = { x: s.pos.x, z: s.pos.z });
+      // گرسنه است؟ برو غذاخوری
+      if ((s.hunger || 0) > 0.72) {
+        const busy = MESS.map((M, i) => soldiers.some((o) => o !== s && o.messIdx === i && (o.act === "mess" || o.after === "mess")));
+        const free = busy.indexOf(false);
+        if (free !== -1) {
+          s.act = "mess"; s.messIdx = free;
+          s.goal = { x: MESS[free].x + (Math.random() - 0.5) * 3, z: MESS[free].z + 2.4 };
+          s.after = "mess";
+          return;
+        }
+      }
+      // شب و خسته؟ برو بخواب
+      if (nightMode && (s.fatigue || 0) > 0.65) {
+        s.act = "sleep"; s.actT = 45 + Math.random() * 45;
+        s.goal = { x: home.x + (Math.random() - 0.5) * 3, z: home.z + (Math.random() - 0.5) * 3 };
+        s.after = "sleep";
+        return;
+      }
       const r = Math.random();
       if (r < 0.24) {
         s.act = "patrol";
@@ -3108,6 +3375,22 @@
     }
     function updateSoldierLife(s, dt, t) {
       const home = s.slot || s.home || (s.home = { x: s.pos.x, z: s.pos.z });
+      s.hunger = Math.min(1, (s.hunger || 0) + dt * 0.0075);
+      s.fatigue = Math.min(1, (s.fatigue || 0) + dt * (nightMode ? 0.02 : 0.0055));
+      if (s.act === "mess") {
+        soldierSitAnim(s);
+        s.actT -= dt;
+        if (Math.random() < dt * 0.8) spawnParticle(s.pos.clone().setY(s.pos.y + 1.3), new THREE.Vector3(0, 0.5, 0), 0xdcd6c4, 0.25, 0.6, 1.6, 0.4);
+        if (s.actT <= 0) { s.hunger = 0; s.act = "guard"; s.actT = 3 + Math.random() * 5; }
+        return;
+      }
+      if (s.act === "sleep") {
+        soldierSitAnim(s);
+        s.actT -= dt;
+        if (Math.random() < dt * 0.5) spawnParticle(s.pos.clone().setY(s.pos.y + 1.9), new THREE.Vector3(0, 0.35, 0), 0xbfd8ff, 0.3, 1.1, 1.2, 0.5);
+        if (s.actT <= 0) { s.fatigue = 0; s.act = "guard"; s.actT = 3 + Math.random() * 5; }
+        return;
+      }
       if (s.act === "inside") {
         s.latT -= dt;
         if (s.latT <= 0) {
@@ -4230,6 +4513,22 @@
       }
       return score;
     }
+    // تهدید پدافندی در یک نقطهٔ زمین (برای تانک، آرپی‌جی، پاسگاه‌ها و جنگنده)
+    function threatAt(x, z) {
+      let score = 0;
+      for (const u of units) {
+        if (u.type === "radar") continue;
+        const rng = (u.range || 150) * (u.type === "atgm" ? 0.9 : 0.8);
+        const d = Math.hypot(u.pos.x - x, u.pos.z - z);
+        if (d < rng) score += (1 - d / rng) * (u.type === "atgm" ? 1.8 : u.type === "point" ? 1.5 : 1);
+      }
+      if (!baseObj.dead) {
+        const d = Math.hypot(baseObj.pos.x - x, baseObj.pos.z - z);
+        if (d < 70) score += (1 - d / 70) * 0.9;
+      }
+      return score;
+    }
+
     function bestCorridor(fromR, exclude) {
       let best = 0, bestS = Infinity;
       for (let k = 0; k < 12; k++) {
@@ -4634,6 +4933,7 @@
           if (units[i].hp <= 0) { scene.remove(units[i].mesh); units.splice(i, 1); }
         }
       }
+      for (const f of [...fobs]) if (Math.hypot(f.pos.x - point.x, f.pos.z - point.z) < 30) hurtFOB(f, 220);
       for (let i = rpgSquads.length - 1; i >= 0; i--) if (rpgSquads[i].pos.distanceTo(point) < 28) damageRPG(rpgSquads[i], 300);
       for (let i = taxis.length - 1; i >= 0; i--) {
         if (taxis[i].mesh.position.distanceTo(point) < 30) {
@@ -4950,6 +5250,8 @@
       aa: document.getElementById("ed-aa"),
       quad: document.getElementById("ed-quad"),
       atgm: document.getElementById("ed-atgm"),
+      tower: document.getElementById("ed-tower"),
+      dshk: document.getElementById("ed-dshk"),
       point: document.getElementById("ed-point"),
       radar: document.getElementById("ed-radar"),
       bunker: document.getElementById("ed-bunker"),
@@ -5009,10 +5311,32 @@
     function setNight(on) {
       nightMode = on;
       applyTheme();
-      btnNight.textContent = on ? "🌙 تم شب: روشن" : "🌙 تم شب: خاموش";
+      nightBtnLabel();
       btnNight.classList.toggle("active", on);
     }
-    btnNight.addEventListener("click", () => setNight(!nightMode));
+    // چرخهٔ شبانه‌روز: هر ۷ دقیقه یک شبانه‌روز کامل (روز ~۴ دقیقه، شب ~۳ دقیقه)
+    let dayCycle = true, dayClock = 0.10;
+    const DAY_LEN = 420;
+    function dayTimeStr() {
+      const tod = (dayClock * 24 + 12) % 24;
+      const hh = Math.floor(tod), mm = Math.floor((tod - hh) * 60);
+      return String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0");
+    }
+    function nightBtnLabel() {
+      if (dayCycle) btnNight.textContent = (nightMode ? "🌙 شب " : "☀️ روز ") + dayTimeStr() + " — چرخه خودکار";
+      else btnNight.textContent = nightMode ? "🌙 شب (دستی)" : "☀️ روز (دستی)";
+    }
+    function updateDayNight(dt) {
+      if (!dayCycle) return;
+      dayClock = (dayClock + dt / DAY_LEN) % 1;
+      const night = dayClock > 0.30 && dayClock < 0.80;
+      if (night !== nightMode) setNight(night);
+      else if (Math.random() < dt * 0.5) nightBtnLabel();
+    }
+    btnNight.addEventListener("click", () => {
+      if (dayCycle) { dayCycle = false; setNight(!nightMode); }
+      else { dayCycle = true; nightBtnLabel(); }
+    });
 
     const btnSide = document.getElementById("rc-side");
     function setSide(next) {
@@ -5285,6 +5609,23 @@
           if (u.mesh.userData.dish) u.mesh.userData.dish.rotation.y += dt * 1.6;
           continue;
         }
+        if (u.type === "tower" || u.type === "dshk") {
+          u.mCd -= dt;
+          const R = u.type === "tower" ? 165 : 135;
+          let tp = null, td = R, kind = null;
+          for (const r of rpgSquads) { const d = u.pos.distanceTo(r.pos); if (d < td) { td = d; tp = r.pos; kind = "rpg"; } }
+          if (!tp) for (const t of tanks) { if (!t.iraqi) continue; const d = u.pos.distanceTo(t.pos); if (d < td) { td = d; tp = t.pos; kind = "tank"; } }
+          if (!tp) for (const j of jets) { const d = u.pos.distanceTo(j.pos); if (d < R * 0.85 && d < td) { td = d; tp = j.pos; kind = "jet"; } }
+          if (u.mesh.userData.turret) {
+            const ty = tp ? Math.atan2(tp.x - u.pos.x, tp.z - u.pos.z) : u.yaw;
+            u.yaw = ty; u.mesh.userData.turret.rotation.y = ty;
+          }
+          if (tp && u.mCd <= 0) {
+            u.mCd = u.type === "tower" ? 0.26 : 0.34;
+            fireMG(u, tp, kind);
+          }
+          continue;
+        }
         if (u.type === "atgm") {
           u.mCd -= dt;
           let bt = null, bd = u.range;
@@ -5304,7 +5645,7 @@
         if (u.repairT > 0) { u.mesh.userData.turret.rotation.y = u.yaw; continue; }
         const rad = radarAssist(u);
         u.radarBoost = rad.boost; u.radarUnit = rad.unit;
-        const rng = u.range * (1 + 0.14 * rad.boost);
+        const rng = u.range * (1 + 0.14 * rad.boost) * (inEnemyTerritory(u.pos.x, u.pos.z) ? 0.7 : 1);
         let nearest = null, minD = Infinity;
         for (const j of jets) { if (!j.dying) { const d = u.pos.distanceTo(j.pos); if (d < minD) { minD = d; nearest = j; } } }
         let vsPlayer = false;
@@ -5402,6 +5743,28 @@
             if (dd < 1.8) {
               t.wpi++;
             } else {
+              // هوش تاکتیکی: اگر مسیر مستقیم زیر آتش است، از کنار دور بزن
+              t.laneT = (t.laneT === undefined ? 1.5 + Math.random() * 2 : t.laneT) - dt;
+              if (t.laneT <= 0) {
+                t.laneT = 2.5;
+                if (threatAt(t.pos.x, t.pos.z) > 0.8) {
+                  let bestN = null, bestS = Infinity;
+                  for (let k = 0; k < 16; k++) {
+                    const a = (k / 16) * Math.PI * 2;
+                    const nx = t.pos.x + Math.sin(a) * 48, nz = t.pos.z + Math.cos(a) * 48;
+                    const sc = threatAt(nx, nz) * 2.6 + Math.hypot(wp.x - nx, wp.z - nz) * 0.014;
+                    if (sc < bestS) { bestS = sc; bestN = { x: nx, z: nz }; }
+                  }
+                  if (bestN) { t.wps.splice(t.wpi, 0, bestN); t.detours = (t.detours || 0) + 1; }
+                }
+              }
+              // عقب‌نشینی وقتی تانک به‌شدت آسیب دیده است
+              if (!t.retreating && t.hp < t.maxHp * 0.3) {
+                t.retreating = true;
+                const eb = enemyBases[0];
+                const away = eb ? { x: eb.pos.x, z: eb.pos.z } : { x: -ARENA_HALF * 0.4, z: -ARENA_HALF * 0.4 };
+                t.wps = [{ x: away.x, z: away.z }]; t.wpi = 0; t.v = 0;
+              }
               const ux = dx / dd, uz = dz / dd;
               t.v += ((t.spd || 5) * (t.speedMul || 1) - t.v) * Math.min(1, dt * 0.55);
               t.pos.x += ux * t.v * dt;
@@ -5752,11 +6115,14 @@
       elStatus.textContent = baseObj.dead ? (playerSide === "atk" ? "پایگاه سقوط کرد — پیروزی مهاجم" : "پایگاه سقوط کرد")
         : playerSide === "atk" ? "تو مهاجمی"
         : groundPhase ? "نبرد زمینی" : units.length > 0 ? "در حال دفاع" : "بدون پدافند!";
+      if (fobs.length) elStatus.textContent += " | 🏴 پاسگاه: " + fobs.length;
       elStatus.style.color = baseObj.dead ? "#ff7b7b" : groundPhase ? "#ffb066" : units.length > 0 ? "#7fd4ff" : "#ff7b7b";
 
       updateAirBombs(dt);
       updateATGM(dt);
       updateRPG(dt);
+      updateFOBS(dt);
+      updateDayNight(dt);
       // Update Fighter Jets (with shooting!)
       for (let i = jets.length - 1; i >= 0; i--) {
         const j = jets[i];
@@ -10059,15 +10425,16 @@
     }
 
     function lbApplyBattleTheme() {
-      scene.background.setHex(0xd9c69c);
-      scene.fog.color.setHex(0xd9c69c);
-      scene.fog.density = 0.0016;
-      ambient.intensity = 0.95; ambient.color.setHex(0xe6d2ab);
-      hemi.intensity = 0.9; hemi.color.setHex(0xf7e6c2);
-      sun.intensity = 2.1; moon.intensity = 0; headLamp.intensity = 0;
-      lampMat.color.setHex(0xffe3b0);
-      beamMat.opacity = 0;
-      for (const sl of searchlights) if (!sl.dead) sl.glow.intensity = 0;
+      const n = nightMode;
+      scene.background.setHex(n ? 0x0a1220 : 0xd9c69c);
+      scene.fog.color.setHex(n ? 0x0c1524 : 0xd9c69c);
+      scene.fog.density = n ? 0.0026 : 0.0016;
+      ambient.intensity = n ? 0.17 : 0.95; ambient.color.setHex(n ? 0x2a3a52 : 0xe6d2ab);
+      hemi.intensity = n ? 0.19 : 0.9; hemi.color.setHex(n ? 0x1e3048 : 0xf7e6c2);
+      sun.intensity = n ? 0.08 : 2.1; moon.intensity = n ? 0.55 : 0; headLamp.intensity = n ? 1.7 : 0;
+      lampMat.color.setHex(n ? 0xffdca8 : 0xffe3b0);
+      beamMat.opacity = n ? 0.26 : 0;
+      for (const sl of searchlights) if (!sl.dead) sl.glow.intensity = n ? 0.9 : 0;
       if (terrain.material.map !== sandTex) {
         terrain.material.map = sandTex;
         terrain.material.needsUpdate = true;
@@ -11046,7 +11413,7 @@
       { id: "w5", name: "موج ۵ — نبرد نهایی", credits: 3400 },
       { id: "survival", name: "بقا (بی‌پایان)", credits: 2100 }
     ];
-    const UNIT_COST = { aa: 280, quad: 220, launcher: 420, point: 650, radar: 240, atgm: 380, bunker: 150, launcherb: 620, abm: 950, light: 120, etank: 0, apc: 0, drone: 0, heli: 0, fighter: 0 };
+    const UNIT_COST = { aa: 280, quad: 220, launcher: 420, point: 650, radar: 240, atgm: 380, tower: 320, dshk: 190, bunker: 150, launcherb: 620, abm: 950, light: 120, etank: 0, apc: 0, drone: 0, heli: 0, fighter: 0 };
     const mission = { mode: "free", modeIdx: 0, phase: "free", wave: 0, totalWaves: 0, prep: 0,
       credits: Infinity, spent: 0, lastKills: 0, startT: 0, over: false, won: false,
       spawnQ: [], radioMsg: "ساکت", reliefT: 0 };
@@ -11697,6 +12064,19 @@
       tanksPos: () => tanks.map((t) => ({ x: +t.pos.x.toFixed(1), z: +t.pos.z.toFixed(1), g: !!t.guard, w: (t.wps || []).length,
         a: !!t.assault, d: +(t.startDelay || 0).toFixed(1), v: +(t.v || 0).toFixed(1), spd: t.spd, i: t.wpi })),
       rpgs: () => rpgSquads.length,
+      fobs: () => fobs.length,
+      setNight: (on) => { setNight(!!on); return !!nightMode; },
+      forcePick: () => { for (const s of soldiers) soldierPickActivity(s); return soldiers.map((s) => s.act); },
+      soldierSpawn: (n) => { for (let i = 0; i < (n || 3); i++) spawnSoldier(); return soldiers.length; },
+      dayInfo: () => ({ clock: +dayClock.toFixed(3), night: !!nightMode, cycle: dayCycle, time: dayTimeStr() }),
+      setCycle: (on) => { dayCycle = !!on; nightBtnLabel(); return dayCycle; },
+      soldierNeeds: () => soldiers.map((s) => ({ a: s.act, h: +(s.hunger || 0).toFixed(2), f: +(s.fatigue || 0).toFixed(2) })),
+      makeHungry: () => { for (const s of soldiers) { s.hunger = 0.95; s.fatigue = 0.9; } return soldiers.length; },
+      fobInfo: () => fobs.map((f) => ({ x: +f.pos.x.toFixed(0), z: +f.pos.z.toFixed(0), st: f.stage, hp: Math.round(f.hp) })),
+      fobNow: () => { const site = fobSitePos(); if (!site) return null; const f = buildFOB(site.x, site.z); return { n: fobs.length, x: +f.pos.x.toFixed(0), z: +f.pos.z.toFixed(0) }; },
+      fobFast: () => { for (const f of fobs) { f.t = 22; } return fobs.length; },
+      threatPt: (x, z) => +threatAt(x, z).toFixed(2),
+      inTerritory: (x, z) => inEnemyTerritory(x, z),
       unitN: () => units.length, unitsHp: () => +units.reduce((a, u) => a + u.hp, 0).toFixed(1),
       rpgInfo: () => ({ rockets: rpgRockets.length, base: [+baseObj.pos.x.toFixed(0), +baseObj.pos.z.toFixed(0)], list: rpgSquads.map((r) => ({ d: +r.pos.distanceTo(baseObj.pos).toFixed(0), cd: +r.fireCd.toFixed(1), hp: Math.round(r.hp) })) }),
       atgms: () => atgmMissiles.length,
@@ -11739,7 +12119,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-24.32", tag: "v3.43" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-24.33", tag: "v3.44" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
@@ -11942,6 +12322,8 @@
       for (const o of abmSites) if (o.solids) for (const sd of o.solids) { const k = solids.indexOf(sd); if (k >= 0) solids.splice(k, 1); }
       abmSites.length = 0;
       structBases.length = 0;
+      for (const f of [...fobs]) { scene.remove(f.mesh); scene.remove(f.territory); }
+      fobs.length = 0;
       for (const r of [...rpgSquads]) { scene.remove(r.mesh); }
       rpgSquads.length = 0; rpgRockets.length = 0;
       for (const m of [...atgmMissiles]) { scene.remove(m.mesh); }
