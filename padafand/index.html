@@ -399,6 +399,8 @@
         <button id="ed-drone" class="rc-btn">🛸 پهپاد</button>
         <button id="ed-heli" class="rc-btn">🚁 بالگرد</button>
         <button id="ed-fighter" class="rc-btn">✈️ جنگنده</button>
+        <button id="ed-enemybase" class="rc-btn">🏭 پایگاه دشمن (جنگنده + کروز)</button>
+        <button id="ed-cruise" class="rc-btn">☄️ شلیک موشک کروز</button>
       </div>
       <button id="ed-del" class="rc-btn" style="grid-column: span 2;">❌ حذف</button>
     </div>
@@ -1796,6 +1798,226 @@
       showToast("💥 سامانهٔ ضدِ موشک بالستیک منهدم شد");
     }
 
+
+
+    // ---------- پایگاه دشمن + موشک کروز + آتش دائمی ----------
+    const enemyBases = [];
+    const cruiseMissiles = [];
+    const fireZones = [];
+    const _cmV = new THREE.Vector3();
+
+    function createEnemyBaseMesh() {
+      const g = new THREE.Group();
+      const concrete = new THREE.MeshStandardMaterial({ color: 0x5f6157, roughness: 0.92 });
+      const dark = new THREE.MeshStandardMaterial({ color: 0x2b3033, roughness: 0.8, metalness: 0.35 });
+      const red = new THREE.MeshStandardMaterial({ color: 0xb03030, roughness: 0.8, emissive: 0x330000 });
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(26, 27, 0.4, 20), concrete);
+      pad.position.y = 0.2; pad.receiveShadow = true; g.add(pad);
+      const hangar = new THREE.Mesh(new THREE.BoxGeometry(22, 8, 16), concrete);
+      hangar.position.set(-4, 4.2, -6); hangar.castShadow = true; hangar.receiveShadow = true; g.add(hangar);
+      const roof = new THREE.Mesh(new THREE.CylinderGeometry(8.2, 8.2, 22, 14, 1, false, 0, Math.PI), concrete);
+      roof.rotation.z = Math.PI / 2; roof.position.set(-4, 8.2, -6); roof.castShadow = true; g.add(roof);
+      const door = new THREE.Mesh(new THREE.BoxGeometry(9, 6, 0.6), dark);
+      door.position.set(-4, 3.4, 2.2); g.add(door);
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(5, 14, 5), concrete);
+      tower.position.set(14, 7, 6); tower.castShadow = true; g.add(tower);
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(6.4, 3, 6.4), dark);
+      cab.position.set(14, 15.4, 6); g.add(cab);
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6), red);
+      beacon.position.set(14, 17.4, 6); g.add(beacon);
+      const runway = new THREE.Mesh(new THREE.BoxGeometry(10, 0.12, 46), dark);
+      runway.position.set(6, 0.28, 16); runway.receiveShadow = true; g.add(runway);
+      for (let i = 0; i < 6; i++) {
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 3), new THREE.MeshBasicMaterial({ color: 0xf0e6c8 }));
+        stripe.position.set(6, 0.36, i * 7); g.add(stripe);
+      }
+      for (const [px, pz] of [[-10, 10], [-2, 10]]) {
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.5, 7, 8), dark);
+        body.rotation.x = Math.PI / 2; body.position.set(px, 1.2, pz); g.add(body);
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(7, 0.2, 2), dark);
+        wing.position.set(px, 1.2, pz); g.add(wing);
+        const tail = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.6, 1.4), dark);
+        tail.position.set(px, 2, pz - 2.6); g.add(tail);
+      }
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 9, 6), dark);
+      pole.position.set(-18, 4.5, 12); g.add(pole);
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.8),
+        new THREE.MeshStandardMaterial({ color: 0xb03030, roughness: 0.9, side: THREE.DoubleSide }));
+      flag.position.set(-16.5, 8, 12); g.add(flag);
+      return g;
+    }
+
+    function addEnemyBase(x, z) {
+      const mesh = createEnemyBaseMesh();
+      const gy = getTerrainHeight(x, z);
+      mesh.position.set(x, gy, z);
+      scene.add(mesh);
+      const b = {
+        mesh, pos: new THREE.Vector3(x, gy, z), hp: 900, maxHp: 900, dead: false,
+        jetT: 9 + Math.random() * 8, cruiseT: 20 + Math.random() * 14, solid: addSolid(x, z, 12)
+      };
+      enemyBases.push(b);
+      return b;
+    }
+
+    function hurtEnemyBase(b, dmg) {
+      if (b.dead) return;
+      b.hp -= dmg;
+      spawnParticle(b.pos.clone().setY(b.pos.y + 5), new THREE.Vector3(0, 3, 0), 0xffb066, 0.9, 1.4, 2.6, 0.8);
+      if (b.hp > 0) return;
+      b.dead = true;
+      b.mesh.visible = false;
+      const i = solids.indexOf(b.solid);
+      if (i >= 0) solids.splice(i, 1);
+      spawnExplosion(b.pos.clone().setY(b.pos.y + 4), 6);
+      spawnDust(b.pos.clone(), 34, 24);
+      spawnRubble(b.pos.x, b.pos.z, 22, 26, 1.3);
+      shake = Math.max(shake, 2.4);
+      playNoise(2.0, 110, 30, 0.6);
+      showToast("🏭 پایگاه دشمن نابود شد — پروازها و کروزها متوقف شد");
+    }
+
+    function damageEnemyBasesNear(point, dmg, radius) {
+      for (const b of enemyBases) {
+        if (b.dead) continue;
+        if (Math.hypot(b.pos.x - point.x, b.pos.z - point.z) < radius + 13) hurtEnemyBase(b, dmg);
+      }
+    }
+
+    function launchJetFrom(b) {
+      const j = spawnFighterAt(b.pos.x + (Math.random() - 0.5) * 18, b.pos.z + 20);
+      j.pos.set(b.pos.x, getTerrainHeight(b.pos.x, b.pos.z) + 55, b.pos.z + 14);
+      j.mesh.position.copy(j.pos);
+      showToast("✈️ جنگنده از پایگاه دشمن بلند شد");
+      playNoise(0.8, 330, 60, 0.3);
+    }
+
+    function createCruiseMesh() {
+      const g = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0xb8bcc0, roughness: 0.55, metalness: 0.6 });
+      const dark = new THREE.MeshStandardMaterial({ color: 0x2a2f33, roughness: 0.7 });
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 8, 10), bodyMat);
+      body.rotation.x = Math.PI / 2; g.add(body);
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.8, 10), dark);
+      nose.rotation.x = Math.PI / 2; nose.position.z = 4.9; g.add(nose);
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.16, 1.6), bodyMat);
+      wing.position.z = -0.6; g.add(wing);
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.2, 1.2), bodyMat);
+      fin.position.set(0, 1.1, -3.4); g.add(fin);
+      const glow = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffa03c }));
+      glow.position.z = -4.4; g.add(glow);
+      return g;
+    }
+
+    function launchCruise(fromBase, fromPos) {
+      const start = fromPos ? fromPos.clone()
+        : new THREE.Vector3(fromBase.pos.x, fromBase.pos.y + 8, fromBase.pos.z + 10);
+      const targets = [];
+      for (const u of units) targets.push(u.pos);
+      for (const a of abmSites) targets.push(a.pos);
+      targets.push(baseObj.pos);
+      if (!playerDead) targets.push(playerPos);
+      const tgt = (targets[Math.floor(Math.random() * targets.length)] || baseObj.pos).clone();
+      const mesh = createCruiseMesh();
+      mesh.position.copy(start);
+      scene.add(mesh);
+      const c = {
+        mesh, pos: start, tgt, speed: 46, age: 0, wob: Math.random() * 6.28,
+        malf: Math.random() < 0.38, malfAt: 3 + Math.random() * 6
+      };
+      cruiseMissiles.push(c);
+      showToast("☄️ موشک کروز شلیک شد — این یکی خدا می‌دونه کار می‌کنه یا نه");
+      playNoise(1.0, 260, 70, 0.4);
+      return c;
+    }
+
+    function startFireZone(x, z, r) {
+      if (fireZones.length > 5) fireZones.shift();
+      fireZones.push({ x, z, r, dmgT: 0 });
+    }
+
+    function cruiseGroundImpact(c) {
+      const p = c.pos.clone();
+      p.y = getTerrainHeight(p.x, p.z);
+      createCrater(p.x, p.z, 118, 40);
+      startFireZone(p.x, p.z, 72);
+      spawnExplosion(p.clone().setY(p.y + 3), 6);
+      spawnDust(p.clone(), 40, 26);
+      flattenWrecksNear(p, 60);
+      for (const u of [...units]) if (u.pos.distanceTo(p) < 90) hurtUnit(u, 400);
+      for (const a of [...abmSites]) if (a.pos.distanceTo(p) < 90) hurtABM(a, 400);
+      for (const t of [...tanks]) if (t.pos.distanceTo(p) < 90) damageTank(t, 220);
+      damageStructsNear(p, 400, 70);
+      damageEnemyBasesNear(p, 0, 0);
+      if (!playerDead && playerPos.distanceTo(p) < 100) damagePlayer(320, true);
+      shake = Math.max(shake, 3.0);
+      playNoise(2.0, 90, 30, 0.7);
+      showToast("☄️ برخورد کروز! دهانهٔ غول‌آسا + آتش دائمی");
+    }
+
+    function updateCruiseMissiles(dt) {
+      for (let i = cruiseMissiles.length - 1; i >= 0; i--) {
+        const c = cruiseMissiles[i];
+        c.age += dt;
+        c.wob += dt * 2.6;
+        _cmV.set(c.tgt.x - c.pos.x, 0, c.tgt.z - c.pos.z);
+        const dist = _cmV.length() || 1;
+        _cmV.divideScalar(dist);
+        const lat = Math.sin(c.wob) * 0.35;
+        const dx = _cmV.x - _cmV.z * lat, dz = _cmV.z + _cmV.x * lat;
+        const dl = Math.hypot(dx, dz) || 1;
+        c.pos.x += (dx / dl) * c.speed * dt;
+        c.pos.z += (dz / dl) * c.speed * dt;
+        const gy = getTerrainHeight(c.pos.x, c.pos.z);
+        c.pos.y = gy + 9 + Math.sin(c.wob * 0.8) * 4;
+        c.mesh.position.copy(c.pos);
+        c.mesh.lookAt(c.pos.x + dx, c.pos.y + Math.sin(c.wob) * 0.2, c.pos.z + dz);
+        if (Math.random() < dt * 8) spawnParticle(c.pos.clone(), new THREE.Vector3(0, 0.4, 0), 0xd0d4d8, 0.5, 1.2, 2, 0.4);
+        if (c.malf && c.age > c.malfAt && Math.random() < dt * 0.9) {
+          spawnExplosion(c.pos.clone(), 2.2);
+          spawnDust(c.pos.clone(), 10, 8);
+          showToast("💥 موشک کروز وسط آسمان منفجر شد — خرابی فنی!");
+          scene.remove(c.mesh);
+          cruiseMissiles.splice(i, 1);
+          continue;
+        }
+        if (Math.hypot(c.pos.x - c.tgt.x, c.pos.z - c.tgt.z) < 14 || c.pos.y <= gy + 2 || c.age > 34) {
+          cruiseGroundImpact(c);
+          scene.remove(c.mesh);
+          cruiseMissiles.splice(i, 1);
+        }
+      }
+    }
+
+    function updateFireZones(dt) {
+      for (const f of fireZones) {
+        for (let k = 0; k < 4; k++) {
+          const a = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * f.r;
+          const px = f.x + Math.cos(a) * rr, pz = f.z + Math.sin(a) * rr;
+          const py = getTerrainHeight(px, pz);
+          spawnParticle(new THREE.Vector3(px, py + 0.4, pz),
+            new THREE.Vector3((Math.random() - 0.5) * 2, 5 + Math.random() * 7, (Math.random() - 0.5) * 2),
+            k < 3 ? (k === 0 ? 0xffd166 : 0xff7b1c) : 0x2a2a2a,
+            0.85, 1.3 + Math.random() * 0.6, 2.4, 0.8);
+        }
+        f.dmgT += dt;
+        if (f.dmgT > 0.5) {
+          f.dmgT = 0;
+          if (!playerDead && Math.hypot(playerPos.x - f.x, playerPos.z - f.z) < f.r) damagePlayer(5);
+          for (const u of units) if (u.pos.distanceTo(new THREE.Vector3(f.x, u.pos.y, f.z)) < f.r) hurtUnit(u, 3);
+        }
+      }
+    }
+
+    function updateEnemyBases(dt) {
+      for (const b of enemyBases) {
+        if (b.dead) continue;
+        b.jetT -= dt;
+        if (b.jetT <= 0) { b.jetT = 20 + Math.random() * 12; launchJetFrom(b); }
+        b.cruiseT -= dt;
+        if (b.cruiseT <= 0) { b.cruiseT = 36 + Math.random() * 26; launchCruise(b, null); }
+      }
+    }
 
     // ---------- سازه‌های شکستنی پایگاه ضدِ موشک ----------
     const structBases = [];
@@ -4068,6 +4290,7 @@
         if (Math.hypot(a.pos.x - point.x, a.pos.z - point.z) < 26) hurtABM(a, 60);
       }
       damageStructsNear(point, 110, 13);
+      damageEnemyBasesNear(point, 300, 18);
       if (!baseObj.dead && Math.hypot(baseObj.pos.x - point.x, baseObj.pos.z - point.z) < 30) damageBase(25);
       const pd = Math.hypot(playerPos.x - point.x, playerPos.z - point.z);
       if (pd < 32) damagePlayer(150 * (1 - pd / 32), true);
@@ -4325,6 +4548,11 @@
           } else if (editorTool === "heli") {
             placeTracked(() => spawnAirUnit("heli", pt.x, pt.z));
             showToast("🚁 بالگرد در آسمان");
+          } else if (editorTool === "enemybase") {
+            placeTracked(() => addEnemyBase(pt.x, pt.z));
+            showToast("🏭 پایگاه دشمن ساخته شد — جنگنده و موشک کروز می‌فرستد");
+          } else if (editorTool === "cruise") {
+            launchCruise(null, new THREE.Vector3(pt.x, getTerrainHeight(pt.x, pt.z) + 90, pt.z));
           } else if (editorTool === "fighter") {
             placeTracked(() => spawnFighterAt(pt.x, pt.z));
             showToast("✈️ جنگنده وارد شد");
@@ -4368,6 +4596,8 @@
       drone: document.getElementById("ed-drone"),
       heli: document.getElementById("ed-heli"),
       fighter: document.getElementById("ed-fighter"),
+      enemybase: document.getElementById("ed-enemybase"),
+      cruise: document.getElementById("ed-cruise"),
       del: document.getElementById("ed-del")
     };
     Object.entries(edBtns).forEach(([k, btn]) => {
@@ -5048,6 +5278,7 @@
             if (a2.pos.distanceTo(sh.pos) < 4.4) hurtABM(a2, 2.4);
           }
           damageStructsNear(sh.pos, sh.dmg * 2.2, 7);
+          damageEnemyBasesNear(sh.pos, sh.dmg * 2.2, 8);
           for (let k = taxis.length - 1; k >= 0; k--) {
             const tx = taxis[k];
             if (Math.hypot(tx.mesh.position.x - sh.pos.x, tx.mesh.position.z - sh.pos.z) < 3.4) {
@@ -5074,6 +5305,13 @@
             j.hp -= pr.dmg; spawnExplosion(pr.pos.clone(), 1.4);
             if (j.hp <= 0) j.dying = true;
             hit = true; break;
+          }
+        }
+        if (!hit) {
+          for (const eb of enemyBases) {
+            if (!eb.dead && Math.hypot(pr.pos.x - eb.pos.x, pr.pos.z - eb.pos.z) < 26 && pr.pos.y < eb.pos.y + 22) {
+              hurtEnemyBase(eb, pr.dmg * 5); spawnExplosion(pr.pos.clone(), 1.8); hit = true; break;
+            }
           }
         }
         if (!hit) {
@@ -5452,6 +5690,9 @@
       updateAutoBuild(dt);
       updateFallingStructs(dt);
       updateStructBases(dt);
+      updateEnemyBases(dt);
+      updateCruiseMissiles(dt);
+      updateFireZones(dt);
 
       // لاشه‌ها می‌مانند تا موشک روی همان نقطه بخورد (یا در آرامش برای تمرین منفجر شوند)
       for (let i = wrecks.length - 1; i >= 0; i--) {
@@ -11015,10 +11256,24 @@
       undo: () => { const f = undoTrack.pop(); if (f) f(); return undoTrack.length; },
       ground: () => { toggleGround(); return groundMode; },
       kamikaze: () => { spawnKamikaze(); return jets.length; },
-      put: (kind, x, z) => { placeTracked(() => (kind === 'abm' ? addABMBase(x, z) : addUnit(kind, x, z))); return units.length; },
+      put: (kind, x, z) => {
+        if (kind === "enemybase") { addEnemyBase(x, z); return enemyBases.length; }
+        if (kind === "cruise") { launchCruise(null, new THREE.Vector3(x, 90, z)); return cruiseMissiles.length; }
+        placeTracked(() => (kind === 'abm' ? addABMBase(x, z) : addUnit(kind, x, z)));
+        return units.length;
+      },
       clearQ: () => { mission.spawnQ.length = 0; },
       hardKill: () => { for (const j of [...jets]) { scene.remove(j.mesh); jets.splice(jets.indexOf(j), 1); } for (const t of [...tanks]) if (t.iraqi) damageTank(t, 999); },
       abms: () => abmSites.length,
+      ebs: () => enemyBases.length,
+      ebHp: () => enemyBases.map((b) => (b.dead ? "خراب" : Math.round(b.hp))),
+      cruises: () => cruiseMissiles.length,
+      fires: () => fireZones.length,
+      cruiseNow: (x, z) => { launchCruise(null, new THREE.Vector3(x || 0, 90, z === undefined ? 150 : z)); return cruiseMissiles.length; },
+      terrainY: (x, z) => +getTerrainHeight(x, z).toFixed(1),
+      ebAt: () => enemyBases.map((b) => ({ x: +b.pos.x.toFixed(0), z: +b.pos.z.toFixed(0), hp: b.dead ? 0 : Math.round(b.hp) })),
+      ebTick: () => { for (const b of enemyBases) { if (b.dead) continue; launchJetFrom(b); launchCruise(b, null); } return { jets: jets.length, cruises: cruiseMissiles.length }; },
+      cruiseHit: (x, z) => { cruiseGroundImpact({ pos: new THREE.Vector3(x, getTerrainHeight(x, z) + 4, z) }); return fireZones.length; },
       parts: () => structBases.map((b) => b.parts ? Object.fromEntries(Object.entries(b.parts).map(([k, v]) => [k, v.dead ? "خراب" : Math.round(v.hp)])) : null),
       solidsN: () => solids.length,
       rubble: () => rubbleMeshes.length,
@@ -11044,7 +11299,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-24.27", tag: "v3.38" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-24.28", tag: "v3.39" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
@@ -11247,6 +11502,11 @@
       for (const o of abmSites) if (o.solids) for (const sd of o.solids) { const k = solids.indexOf(sd); if (k >= 0) solids.splice(k, 1); }
       abmSites.length = 0;
       structBases.length = 0;
+      for (const b of enemyBases) { scene.remove(b.mesh); const si = solids.indexOf(b.solid); if (si >= 0) solids.splice(si, 1); }
+      enemyBases.length = 0;
+      for (const c of cruiseMissiles) scene.remove(c.mesh);
+      cruiseMissiles.length = 0;
+      fireZones.length = 0;
       for (const r of rubbleMeshes) scene.remove(r);
       rubbleMeshes.length = 0;
       fallingStructs.length = 0;
