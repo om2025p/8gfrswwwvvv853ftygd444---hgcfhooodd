@@ -543,7 +543,7 @@
         <button id="rc-load" class="rc-btn" style="grid-column: span 2; display:none;">♻️ بازگردانی سیو</button>
         <button id="rc-goto" class="rc-btn">📍 موشک‌انداز</button>
         <button id="rc-taxi" class="rc-btn">🚕 تاکسی</button>
-        <button id="rc-jet" class="rc-btn">✈️ سوار جنگنده (E)</button>
+        <button id="rc-jet" class="rc-btn">✈️ جنگنده (E) — فرودگاه قدیمی</button>
         <button id="rc-mission" class="rc-btn" style="grid-column: span 2;">🎯 مأموریت: آزاد</button>
         <button id="rc-startwave" class="rc-btn">▶️ شروع موج</button>
         <button id="rc-intercept" class="rc-btn">🚀 رهگیری دستی</button>
@@ -783,6 +783,18 @@
       return h < 0 ? h * 0.25 : h;
     }
 
+    // ---------- فرودگاه قدیمی، پشت کوه‌ها (بدون درگیری) ----------
+    const AIRFIELD = { x: 302, z: 655, r: 138, y: 0, ang: 0.62 };
+    AIRFIELD.y = baseTerrainHeight(AIRFIELD.x, AIRFIELD.z);
+    function airfieldFlatten(x, z, h) {
+      const d = Math.hypot(x - AIRFIELD.x, z - AIRFIELD.z);
+      if (d >= AIRFIELD.r) return h;
+      const t = d / AIRFIELD.r;
+      const k = 1 - t * t;
+      return h * (1 - k) + AIRFIELD.y * k;
+    }
+    const airfieldNear = (x, z, m) => Math.hypot(x - AIRFIELD.x, z - AIRFIELD.z) < AIRFIELD.r + (m || 0);
+
     const craters = [];
     let terrainRev = 0;
     function getTerrainHeight(x, z) {
@@ -798,7 +810,7 @@
           h += cr.depth * 0.18 * Math.sin(t * Math.PI);
         }
       }
-      return h;
+      return airfieldFlatten(x, z, h);
     }
 
     const terrainGeo = new THREE.PlaneGeometry(ARENA, ARENA, SEG, SEG);
@@ -806,7 +818,7 @@
     const tPos = terrainGeo.attributes.position;
     const tColors = new Float32Array(tPos.count * 3);
     for (let i = 0; i < tPos.count; i++) {
-      tPos.setY(i, baseTerrainHeight(tPos.getX(i), tPos.getZ(i)));
+      tPos.setY(i, airfieldFlatten(tPos.getX(i), tPos.getZ(i), baseTerrainHeight(tPos.getX(i), tPos.getZ(i))));
       tColors[i * 3] = 1; tColors[i * 3 + 1] = 1; tColors[i * 3 + 2] = 1;
     }
     terrainGeo.setAttribute("color", new THREE.BufferAttribute(tColors, 3));
@@ -2440,7 +2452,102 @@
       enemyAlivePrev = alive;
       updateNissans(dt);
     }
+    let airfieldGroup = null;
+    buildAirfield();
     buildNomadTents();
+
+    // ---------- فرودگاه قدیمی: باند، آشیانه، برج، بادسنج و لاشه‌ها ----------
+    function buildAirfield() {
+      const grp = new THREE.Group();
+      grp.userData.airfieldPart = true;
+      const Y = AIRFIELD.y;
+      const ang = AIRFIELD.ang;
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const place = (obj, fwd, side, up) => {
+        // fwd: در امتداد باند، side: عمود بر باند
+        obj.position.set(
+          AIRFIELD.x + sa * fwd + ca * side,
+          Y + (up || 0),
+          AIRFIELD.z + ca * fwd - sa * side
+        );
+        obj.rotation.order = "YXZ";
+        obj.rotation.y = -ang;
+        grp.add(obj);
+        return obj;
+      };
+      const asphalt = new THREE.MeshStandardMaterial({ color: 0x2b2f33, roughness: 0.95, metalness: 0.05 });
+      const worn = new THREE.MeshStandardMaterial({ color: 0x3a3227, roughness: 1, metalness: 0.02 });
+      const rusted = new THREE.MeshStandardMaterial({ color: 0x5c4a3a, roughness: 0.95, metalness: 0.15 });
+      const canvasMat = new THREE.MeshStandardMaterial({ color: 0x6d7a63, roughness: 0.9, metalness: 0.05 });
+
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(58, 300), asphalt);
+      strip.rotation.x = -Math.PI / 2;
+      place(strip, 0, 0, 0.06);
+
+      for (let i = -6; i <= 6; i++) {
+        const dash = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 9), worn);
+        dash.rotation.x = -Math.PI / 2;
+        place(dash, i * 22, 0, 0.09);
+      }
+      for (const f of [-150, 150]) {
+        for (let k = -2; k <= 2; k++) {
+          const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.6, 1.2),
+            new THREE.MeshStandardMaterial({ color: 0x8a8f52, emissive: 0x3b3d16, roughness: 0.7 }));
+          place(lamp, f, k * 12, 0.4);
+        }
+      }
+
+      // آشیانهٔ نیم‌استوانه
+      const hangar = new THREE.Group();
+      const hb = new THREE.Mesh(new THREE.BoxGeometry(30, 9, 22), canvasMat);
+      hb.position.y = 4.5; hangar.add(hb);
+      const roof = new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 30, 14, 1, false, 0, Math.PI), rusted);
+      roof.rotation.z = Math.PI / 2; roof.position.y = 9; roof.scale.set(1, 1, 0.42);
+      hangar.add(roof);
+      const door = new THREE.Mesh(new THREE.PlaneGeometry(14, 8), new THREE.MeshStandardMaterial({ color: 0x14181b, roughness: 1 }));
+      door.position.set(0, 4, 11.1); hangar.add(door);
+      place(hangar, -40, 44, 0);
+
+      // برج مراقبت قدیمی
+      const tower = new THREE.Group();
+      const legs = new THREE.Mesh(new THREE.BoxGeometry(7, 12, 7), worn);
+      legs.position.y = 6; tower.add(legs);
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(9.5, 4, 9.5), rusted);
+      cab.position.y = 14; tower.add(cab);
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(9.8, 2.2, 9.8), new THREE.MeshStandardMaterial({ color: 0x24333b, roughness: 0.3, metalness: 0.5 }));
+      glass.position.y = 14.6; tower.add(glass);
+      place(tower, 60, -46, 0);
+
+      // بادسنج
+      const sockGrp = new THREE.Group();
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 8, 8), worn);
+      pole.position.y = 4; sockGrp.add(pole);
+      const sock = new THREE.Mesh(new THREE.ConeGeometry(1.5, 5, 10, 1, true), new THREE.MeshStandardMaterial({ color: 0xdd6a2a, roughness: 0.8, side: THREE.DoubleSide }));
+      sock.rotation.z = Math.PI / 2; sock.position.set(2.9, 7.6, 0); sockGrp.add(sock);
+      place(sockGrp, -120, 26, 0);
+
+      // لاشه‌های قدیمی
+      for (const [f, s2, rr] of [[-95, -30, 0.5], [30, 34, -1.2], [120, -22, 2.1]]) {
+        const wreck = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.1, 11, 8), rusted);
+        body.rotation.z = Math.PI / 2; body.position.y = 1.2; wreck.add(body);
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.4, 12), rusted);
+        wing.position.y = 1.4; wreck.add(wing);
+        wreck.rotation.y = rr;
+        place(wreck, f, s2, 0);
+      }
+
+      // کیسه‌های شنی اطراف
+      for (let i = 0; i < 22; i++) {
+        const t = (i / 22) * Math.PI * 2;
+        const bag = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.1, 1.6), new THREE.MeshStandardMaterial({ color: 0x7d6a4c, roughness: 1 }));
+        place(bag, Math.cos(t) * 116, Math.sin(t) * 108, 0.55);
+        bag.rotation.y = -ang + t;
+      }
+
+      scene.add(grp);
+      airfieldGroup = grp;
+    }
 
     // ---------- پاسگاه‌های پیشرو و قلمرو دشمن ----------
     const fobs = [];
@@ -4382,8 +4489,8 @@
     }
 
     // ---------- خلبانی جنگنده: با پای پیاده سوار شو و پادگان خودی را بزن ----------
-    const PLAYER_JET_HOME = new THREE.Vector3(18, 0, -30);
-    const jetFly = { on: false, pos: new THREE.Vector3(), yaw: 0, pitch: 0, speed: 0, cool: 0, bombCd: 0, t: 0, mesh: null };
+    const PLAYER_JET_HOME = new THREE.Vector3(AIRFIELD.x + Math.sin(AIRFIELD.ang) * 26, 0, AIRFIELD.z + Math.cos(AIRFIELD.ang) * 26);
+    const jetFly = { on: false, pos: new THREE.Vector3(), yaw: 0, pitch: 0, speed: 0, cool: 0, bombCd: 0, t: 0, mesh: null, invuln: 0 };
     const jetRounds = [], jetBombs = [];
     const flyKeys = { f: 0, b: 0, l: 0, r: 0 };
     let friendlyFireToastT = 0;
@@ -4416,14 +4523,15 @@
       if (!jetNearby()) { showToast("اول با پای پیاده به جنگنده نزدیک شو"); return; }
       ensurePlayerJet();
       jetFly.on = true;
-      jetFly.pos.copy(jetFly.mesh.position).add(new THREE.Vector3(0, 6, 0));
+      jetFly.pos.copy(jetFly.mesh.position).add(new THREE.Vector3(0, 12, 0));
       jetFly.yaw = camYaw; jetFly.pitch = 0.14; jetFly.speed = 58;
+      jetFly.invuln = 3.5;
       jetFly.cool = 0; jetFly.bombCd = 0; jetFly.t = 0;
       jetFly.maxHp = 160; jetFly.hp = 160; jetFly.sinceHit = 0;
       airWarT = 6; aaDeployT = 12;
       if (jetFly.mesh.userData.ab) jetFly.mesh.userData.ab.visible = true;
       collapsePanelForFlight();
-      showToast("سوار جنگنده شدی — جوی‌استیک: شیب و چرخش · شلیک: رگبار · بمب: دکمهٔ قرمز");
+      showToast("سوار جنگنده شدی — فرودگاه قدیمی، پشت کوه‌ها · رگبار: نگه‌داشتن صفحه");
     }
     function exitJet() {
       const gh = getTerrainHeight(jetFly.pos.x, jetFly.pos.z);
@@ -4444,12 +4552,13 @@
       jetFly.yaw += yawIn * 1.3 * dt;
       jetFly.pitch = THREE.MathUtils.clamp(jetFly.pitch + pitchIn * 0.9 * dt, -0.6, 0.8);
       jetFly.speed = THREE.MathUtils.clamp(jetFly.speed + (jetFly.pitch < -0.02 ? 190 : -60) * dt, 110, 335);
+      if (jetFly.invuln > 0) jetFly.invuln = Math.max(0, jetFly.invuln - dt);
       const f = jetForward();
       jetFly.pos.addScaledVector(f, jetFly.speed * dt);
       const gnd = getTerrainHeight(jetFly.pos.x, jetFly.pos.z);
       const altG = jetFly.pos.y - gnd;
-      if ((altG < 7 && jetFly.pitch < -0.12) || (altG < 3.2 && jetFly.speed > 240)) { crashJet("برخورد با زمین"); return; }
-      for (const u of units) {
+      if (jetFly.t > 0.8 && ((altG < 7 && jetFly.pitch < -0.12) || (altG < 3.2 && jetFly.speed > 240))) { crashJet("برخورد با زمین"); return; }
+      for (const u of jetFly.t > 0.8 ? units : []) {
         if (Math.abs(jetFly.pos.y - (u.pos.y + 5)) < 12 && Math.hypot(jetFly.pos.x - u.pos.x, jetFly.pos.z - u.pos.z) < 10) {
           crashJet("برخورد با " + (UNIT_NAMES[u.type] || "سازهٔ خودی")); return;
         }
@@ -4622,6 +4731,29 @@
     jetPrompt.textContent = "✈️ سوار جنگنده شو — اینجا بزن";
     jetPrompt.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); toggleJet(); });
     document.body.appendChild(jetPrompt);
+
+    // نیسان سریع: جابه‌جایی بین پادگان و فرودگاه قدیمی
+    const ttBtn = document.createElement("div");
+    ttBtn.id = "tt-btn";
+    ttBtn.style.cssText = "position:fixed;bottom:186px;left:50%;transform:translateX(-50%);display:none;padding:10px 17px;border-radius:12px;background:rgba(22,40,54,.92);border:1px solid rgba(150,210,255,.55);color:#dcecff;font-size:12.5px;z-index:63;direction:rtl;cursor:pointer;font-weight:600;box-shadow:0 4px 16px rgba(0,0,0,.45)";
+    function fastTravel() {
+      if (jetFly.on) return;
+      const jm = ensurePlayerJet();
+      const dBase = Math.hypot(playerPos.x, playerPos.z);
+      const dField = Math.hypot(playerPos.x - jm.position.x, playerPos.z - jm.position.z);
+      if (dField < dBase) {
+        playerPos.set(startPos.x, getTerrainHeight(startPos.x, startPos.z) + 2.4, startPos.z);
+        showToast("🏠 برگشتی به پادگان");
+      } else {
+        const a2 = AIRFIELD.ang + Math.PI * 0.5;
+        const tx = jm.position.x + Math.cos(a2) * 9, tz = jm.position.z + Math.sin(a2) * 9;
+        playerPos.set(tx, getTerrainHeight(tx, tz) + 2.4, tz);
+        showToast("🚙 رسیدی به فرودگاه قدیمی — کنار جنگنده بایست و سوار شو");
+      }
+      lbMoveVel.set(0, 0, 0);
+    }
+    ttBtn.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); fastTravel(); });
+    document.body.appendChild(ttBtn);
     const jetBombBtn = document.createElement("button");
     jetBombBtn.id = "jet-bomb-btn";
     jetBombBtn.textContent = "بمب";
@@ -4694,6 +4826,13 @@
         const near = dist < 12;
         const uiOk = !editorMode && !battleMode && !menuOpen;
         jetPrompt.style.display = (uiOk && near) ? "block" : "none";
+        if (uiOk) {
+          const atField = dist < Math.hypot(playerPos.x, playerPos.z);
+          ttBtn.textContent = near ? "" : (atField ? "🏠 برگشت به پادگان" : "🚙 رفتن به فرودگاه قدیمی");
+          ttBtn.style.display = near ? "none" : "block";
+        } else {
+          ttBtn.style.display = "none";
+        }
         const mk = ensureJetMarker();
         mk.visible = uiOk && dist < 180;
         if (mk.visible) {
@@ -4837,6 +4976,7 @@
     const jetThreatSpeed = () => 1 + Math.min(7, Math.max(0, threatLevel - 1)) * 0.045;
 
     function damageJet(amount) {
+      if (jetFly.invuln > 0) return;
       if (!jetFly.on) return;
       jetFly.hp -= amount;
       jetFly.sinceHit = 0;
@@ -4920,6 +5060,10 @@
       } else {
         x = (Math.random() - 0.5) * 320;
         z = (Math.random() - 0.5) * 320;
+      }
+      if (airfieldNear(x, z, 90)) {
+        x = (eb ? eb.pos.x : 0) + (Math.random() - 0.5) * 140;
+        z = (eb ? eb.pos.z : -ARENA_HALF * 0.4) + (Math.random() - 0.5) * 140;
       }
       const lim2 = PLAY_HALF * 0.92;
       x = THREE.MathUtils.clamp(x, -lim2, lim2);
@@ -6570,7 +6714,11 @@
     });
     window.addEventListener("blur", () => { flyKeys.f = flyKeys.b = flyKeys.l = flyKeys.r = 0; });
     const jetPanelBtn = document.getElementById("rc-jet");
-    if (jetPanelBtn) jetPanelBtn.addEventListener("click", () => toggleJet());
+    if (jetPanelBtn) jetPanelBtn.addEventListener("click", () => {
+      if (jetFly.on) { toggleJet(); return; }
+      if (!jetNearby()) { fastTravel(); showToast("🚙 به فرودگاه قدیمی رسیدی — دوباره بزن تا سوار شوی"); return; }
+      toggleJet();
+    });
 
     document.getElementById("rc-goto").addEventListener("click", () => {
       const u = units[0];
@@ -13285,6 +13433,9 @@
       jetGun: () => { jetGun(); return jetRounds.length; },
       jetBomb: () => { jetFly.bombCd = 0; jetBomb(); return jetBombs.length; },
       jetPlace: (x, y, z, yaw, pitch) => { jetFly.pos.set(x, y, z); jetFly.yaw = yaw; jetFly.pitch = pitch; return true; },
+      travel: () => { fastTravel(); return { x: Math.round(playerPos.x), z: Math.round(playerPos.z), field: { x: AIRFIELD.x, z: AIRFIELD.z, y: +AIRFIELD.y.toFixed(1) }, jet: { x: Math.round(jetFly.mesh.position.x), z: Math.round(jetFly.mesh.position.z) } }; },
+      fieldDbg: () => { const g = airfieldGroup; if (!g) return { built: false }; return { built: true, n: g.children.length, sample: g.children.slice(0, 4).map((o) => ({ y: +o.position.y.toFixed(1), x: Math.round(o.position.x), z: Math.round(o.position.z), rx: +o.rotation.x.toFixed(2), ry: +o.rotation.y.toFixed(2), vis: o.visible })) }; },
+      fieldInfo: () => ({ x: AIRFIELD.x, z: AIRFIELD.z, y: +AIRFIELD.y.toFixed(1), r: AIRFIELD.r, terrainAtPad: +getTerrainHeight(AIRFIELD.x, AIRFIELD.z).toFixed(1), playerDist: Math.round(Math.hypot(playerPos.x, playerPos.z)) }),
       optStart: () => { const u = units[0]; if (u) { u.repairT = 10; u.repairRate = 0.2; } return units.filter((q) => q.repairT > 0).length; },
       unitInfo: () => units.map((u) => ({ t: u.type, hp: Math.round(u.hp), rep: +(u.repairT || 0).toFixed(1) })),
       basePos: () => ({ x: +baseObj.pos.x.toFixed(1), z: +baseObj.pos.z.toFixed(1), hp: Math.round(baseObj.hp), dead: baseObj.dead }),
@@ -13348,7 +13499,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-28.46", tag: "v3.50" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-29.47", tag: "v3.51" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
