@@ -4524,6 +4524,32 @@
     });
     document.body.appendChild(jetBombBtn);
 
+    const jetGuide = document.createElement("div");
+    jetGuide.id = "jet-guide";
+    jetGuide.style.cssText = "position:fixed;bottom:196px;left:50%;transform:translateX(-50%);display:none;align-items:center;gap:7px;padding:6px 13px;border-radius:999px;background:rgba(10,20,28,.78);border:1px solid rgba(120,200,255,.4);color:#dff0ff;font-size:12px;z-index:61;direction:rtl";
+    jetGuide.innerHTML = '<span id="jet-guide-arrow" style="display:inline-block;font-size:15px;color:#7fd4ff;line-height:1">&#8593;</span><span id="jet-guide-txt">جنگنده</span>';
+    document.body.appendChild(jetGuide);
+    const jetGuideArrow = jetGuide.querySelector("#jet-guide-arrow");
+    const jetGuideTxt = jetGuide.querySelector("#jet-guide-txt");
+    let jetMarker = null;
+    function ensureJetMarker() {
+      if (jetMarker) return jetMarker;
+      const g = new THREE.Group();
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.18, 8, 30),
+        new THREE.MeshBasicMaterial({ color: 0x63d2ff, transparent: true, opacity: 0.8 }));
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 7.6;
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(1.0, 1.9, 4),
+        new THREE.MeshBasicMaterial({ color: 0xa5e8ff }));
+      cone.rotation.x = Math.PI;
+      cone.position.y = 10.4;
+      g.add(ring);
+      g.add(cone);
+      scene.add(g);
+      jetMarker = g;
+      return g;
+    }
+
     let jetPanelWasOpen = false;
     function collapsePanelForFlight() {
       try { if (!hudCollapsed) { jetPanelWasOpen = true; btnToggle.click(); } } catch (err) { /* پنل هنوز آماده نیست */ }
@@ -4543,10 +4569,33 @@
           ' · <span data-act="exit" style="display:inline-block;padding:3px 9px;border-radius:8px;background:rgba(120,30,30,.9);border:1px solid rgba(255,120,120,.6);color:#ffe8e8;cursor:pointer">پیاده شدن</span>';
         jetBombBtn.style.display = alt < 260 ? "block" : "none";
         jetPrompt.style.display = "none";
+        jetGuide.style.display = "none";
+        if (jetMarker) jetMarker.visible = false;
       } else {
         jetHud.style.display = "none";
         jetBombBtn.style.display = "none";
-        jetPrompt.style.display = (!editorMode && !battleMode && !menuOpen && jetNearby()) ? "block" : "none";
+        const jm = ensurePlayerJet();
+        const dx = jm.position.x - playerPos.x, dz = jm.position.z - playerPos.z;
+        const dist = Math.hypot(dx, dz);
+        const near = dist < 12;
+        const uiOk = !editorMode && !battleMode && !menuOpen;
+        jetPrompt.style.display = (uiOk && near) ? "block" : "none";
+        const mk = ensureJetMarker();
+        mk.visible = uiOk && dist < 180;
+        if (mk.visible) {
+          mk.position.set(jm.position.x, getTerrainHeight(jm.position.x, jm.position.z) + 1 + Math.sin(performance.now() * 0.0022) * 0.7, jm.position.z);
+          mk.rotation.y += 0.012;
+        }
+        if (uiOk && dist < 85 && !near) {
+          let rel = Math.atan2(-dx, -dz) - camYaw;
+          while (rel > Math.PI) rel -= Math.PI * 2;
+          while (rel < -Math.PI) rel += Math.PI * 2;
+          jetGuideArrow.style.transform = "rotate(" + (-rel * 180 / Math.PI).toFixed(0) + "deg)";
+          jetGuideTxt.textContent = "جنگنده " + dist.toFixed(0) + " متر — برو سمت فلش";
+          jetGuide.style.display = "flex";
+        } else {
+          jetGuide.style.display = "none";
+        }
       }
     }
 
@@ -5994,7 +6043,8 @@
       el.classList.toggle("collapsed", collapsed);
       btn.textContent = collapsed ? "⌃" : "⌄";
     }
-    let hudCollapsed = store.get("pd_hud_collapsed") === "1";
+    const storedHudCollapsed = store.get("pd_hud_collapsed");
+    let hudCollapsed = storedHudCollapsed === "1" || (storedHudCollapsed === null && window.innerWidth < 720);
     setCollapsed(hudEl, btnToggle, hudCollapsed);
     btnToggle.addEventListener("click", () => {
       hudCollapsed = !hudCollapsed;
@@ -12757,7 +12807,7 @@
       threatLvl: () => threatLevel,
       jetBoard: () => { ensurePlayerJet(); playerPos.copy(jetFly.mesh.position); toggleJet(); return jetFly.on; },
       jetExit: () => { exitJet(); return jetFly.on; },
-      jetInfo: () => ({ on: jetFly.on, alt: +(jetFly.pos.y - getTerrainHeight(jetFly.pos.x, jetFly.pos.z)).toFixed(1),
+      jetInfo: () => ({ on: jetFly.on, px: Math.round(playerPos.x), pz: Math.round(playerPos.z), jx: Math.round(jetFly.mesh ? jetFly.mesh.position.x : 0), jz: Math.round(jetFly.mesh ? jetFly.mesh.position.z : 0), alt: +(jetFly.pos.y - getTerrainHeight(jetFly.pos.x, jetFly.pos.z)).toFixed(1),
         spd: Math.round(jetFly.speed), rounds: jetRounds.length, bombs: jetBombs.length,
         opti: units.filter((u) => u.repairT > 0).length, baseHp: Math.round(baseObj.hp) }),
       jetGun: () => { jetGun(); return jetRounds.length; },
@@ -12826,7 +12876,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-25.37", tag: "v3.47" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-25.38", tag: "v3.47" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
