@@ -61,12 +61,47 @@
     canvas { display: block; width: 100%; height: 100%; }
 
     #menu {
-      position: fixed; inset: 0; z-index: 60; display: none;
-      align-items: center; justify-content: center; padding: 16px;
-      background: radial-gradient(circle at 50% 28%, rgba(26, 44, 58, 0.95), rgba(5, 9, 13, 0.98));
-      backdrop-filter: blur(7px);
+      position: fixed; inset: 0; z-index: 200; display: none;
+      align-items: center; justify-content: center; padding: 14px;
+      background: #060a0e;
+      background-image:
+        radial-gradient(circle at 50% 12%, rgba(30, 62, 84, 0.9), rgba(6, 10, 14, 0) 62%),
+        radial-gradient(circle at 82% 88%, rgba(60, 26, 26, 0.55), rgba(6, 10, 14, 0) 60%),
+        linear-gradient(180deg, #08121a 0%, #05080b 100%);
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
     }
     #menu.show { display: flex; }
+    .menu-screen {
+      width: min(780px, 100%); max-height: calc(100dvh - 28px); overflow: auto;
+      display: flex; flex-direction: column; gap: 14px; text-align: center;
+      padding: 4px;
+    }
+    .ms-head { display: flex; flex-direction: column; gap: 6px; }
+    .ms-badge {
+      align-self: center; font-size: 10.5px; letter-spacing: 0.04em; color: #9fe6c0;
+      border: 1px solid rgba(120, 230, 170, 0.4); background: rgba(20, 48, 36, 0.6);
+      padding: 3px 11px; border-radius: 999px;
+    }
+    .ms-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 12px; }
+    .mode-card {
+      align-items: center; text-align: center; justify-content: flex-start;
+      min-height: 172px; padding: 18px 14px 14px; gap: 8px;
+      border-width: 1.5px;
+    }
+    .mode-card .mc-ico { font-size: 36px; line-height: 1; }
+    .mode-card b { font-size: 16px; }
+    .mode-card small { font-size: 11px; color: #a9bfcd; line-height: 1.75; display: block; }
+    .mode-card .mc-go {
+      margin-top: auto; font-size: 12px; font-weight: bold; color: #06131c;
+      background: linear-gradient(180deg, #8fe3a9, #4fbf7d);
+      padding: 7px 18px; border-radius: 999px;
+    }
+    .ms-resume {
+      font-family: Tahoma, sans-serif; font-size: 13px; cursor: pointer; padding: 10px 18px;
+      border-radius: 999px; color: #d9ecfa; border: 1px solid rgba(127, 212, 255, 0.45);
+      background: rgba(20, 40, 54, 0.95); align-self: center;
+    }
     .menu-card { width: min(440px, 100%); display: flex; flex-direction: column; gap: 10px; text-align: center; }
     .menu-title { font-size: 22px; font-weight: bold; color: #7fd4ff; }
     .menu-sub { font-size: 12px; color: #9fb4c2; margin-bottom: 4px; }
@@ -425,22 +460,34 @@
     </div>
   </div>
   <div id="menu" class="show">
-    <div class="menu-card">
-      <div class="menu-title">نبرد پدافند ۸×۸</div>
-      <div class="menu-sub">حالت بازی را انتخاب کن</div>
-      <button class="menu-btn" data-mode="air">
-        <b>🛡️ پدافند هوایی</b>
-        <span>جنگنده، تاکسی و موشک سنگین — شب و روز، نورافکن، سنگر و آرپی‌جی</span>
-      </button>
-      <button class="menu-btn" data-mode="tank">
-        <b>🚜 دشمن و تانک — کویر</b>
-        <span>۱۰ تانک عراقی — ۱۰ سرباز خودی روی خاکریز و بیمارستان صحرایی — زمین کویری</span>
-      </button>
-      <button class="menu-btn" data-mode="battle">
-        <b>🔥 میدان نبرد زنده</b>
-        <span>۱۶ سنگر کیسه‌شنی در هر طرف — ۱۲+۱۲ سرباز با شخصیت مستقل، فرمانده، جراحت موضعی و دو پایگاه پزشکی</span>
-      </button>
-      <div class="menu-foot">Space شلیک · F تمام صفحه · H جمع پنل · N شب/روز</div>
+    <div class="menu-screen">
+      <header class="ms-head">
+        <div class="menu-title">نبرد پدافند ۸×۸</div>
+        <div class="menu-sub">حالت بازی را خودت انتخاب کن — تا انتخاب نکنی هیچ جنگی شروع نمی‌شود</div>
+        <div class="ms-badge">صفحهٔ انتخاب حالت</div>
+      </header>
+      <div class="ms-grid">
+        <button class="menu-btn mode-card" data-mode="air">
+          <span class="mc-ico">🛡️</span>
+          <b>پدافند هوایی</b>
+          <small>جنگنده، تاکسی و موشک سنگین — شب و روز، نورافکن، سنگر و آرپی‌جی</small>
+          <span class="mc-go">شروع ▸</span>
+        </button>
+        <button class="menu-btn mode-card" data-mode="tank">
+          <span class="mc-ico">🚜</span>
+          <b>دشمن و تانک — کویر</b>
+          <small>۱۰ تانک عراقی — ۱۰ سرباز خودی روی خاکریز و بیمارستان صحرایی — زمین کویری</small>
+          <span class="mc-go">شروع ▸</span>
+        </button>
+        <button class="menu-btn mode-card" data-mode="battle">
+          <span class="mc-ico">🔥</span>
+          <b>میدان نبرد زنده</b>
+          <small>۱۶ سنگر کیسه‌شنی در هر طرف — ۱۲+۱۲ سرباز با شخصیت مستقل، فرمانده و دو پایگاه پزشکی</small>
+          <span class="mc-go">شروع ▸</span>
+        </button>
+      </div>
+      <button id="menu-resume" class="ms-resume" type="button" style="display:none">↩︎ ادامهٔ بازی</button>
+      <div class="menu-foot">Space شلیک · F تمام صفحه · H جمع پنل · N شب/روز · E سوار جنگنده</div>
       <div class="menu-ver" id="menu-ver">
         <span id="ver-label">نسخهٔ کش: …</span>
         <button id="ver-check" class="ver-btn" type="button">🔄 بررسی به‌روزرسانی</button>
@@ -5783,7 +5830,7 @@
       }
     }
 
-    for (let i = 0; i < 3; i++) spawnJet();
+    // هواگردها فقط پس از انتخاب حالت در applyModeInPlace ساخته می‌شوند
 
     // ---------- Threat Escalation (every 60s) ----------
     const THREAT_INTERVAL = 60;
@@ -13255,7 +13302,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-27.43", tag: "v3.49" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-28.44", tag: "v3.50" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
@@ -13367,7 +13414,11 @@
       startPeace(); peaceT = 90;
     }
 
+    let menuShownAt = performance.now();
+    let gameStarted = false;
+
     function applyModeInPlace(mode) {
+      gameStarted = true;
       menuOpen = false;
       menuEl.classList.remove("show");
       clearDynamic();
@@ -13396,14 +13447,27 @@
       applyModeInPlace(mode);
     }
 
+    const menuResume = document.getElementById("menu-resume");
+    menuResume.addEventListener("click", () => {
+      menuOpen = false;
+      menuEl.classList.remove("show");
+    });
+
     function openMenu() {
-      if (battleMode) lbTeardown();
       menuOpen = true;
+      menuShownAt = performance.now();
+      menuResume.style.display = gameStarted ? "block" : "none";
       menuEl.classList.add("show");
+      menuEl.scrollTop = 0;
     }
 
     for (const b of document.querySelectorAll(".menu-btn")) {
-      b.addEventListener("click", () => startMode(b.dataset.mode));
+      b.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (performance.now() - menuShownAt < 450) return;   // ضد لمس/کلیک تصادفی هنگام باز شدن
+        startMode(b.dataset.mode);
+      });
     }
     document.getElementById("rc-home").addEventListener("click", openMenu);
 
@@ -13436,9 +13500,11 @@
       menuEl.classList.remove("show");
       if (urlMode === "tank") setupTankMode();
       else if (urlMode === "battle") lbSetup();
+      else applyModeInPlace("air");
     } else {
-      menuOpen = true;
-      menuEl.classList.add("show");
+      openMenu();
+      gameStarted = false;
+      menuResume.style.display = "none";
     }
 
     // ---------- ذخیره و بازگردانی بازی (فقط اگر بازیکن خودش روشن کند) ----------
