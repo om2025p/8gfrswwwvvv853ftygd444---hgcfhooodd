@@ -4246,3 +4246,15 @@ PUT  /repos/{repo}/contents/{path}                → base64 از FileReader
 - خروج: `E` وقتی ارتفاع < ۱۴m؛ جنگنده همان‌جا پارک می‌شود و بازیکن پیاده می‌شود.
 - قلاب‌ها: `jetBoard()`, `jetExit()`, `jetInfo()`, `jetGun()`, `jetBomb()`, `jetPlace(x,y,z,yaw,pitch)`, `optStart()`, `basePos()`, `unitInfo()`, `unitPos()`.
 - تست: boarding ✓ · پرواز (alt 9→58) ✓ · رگبار پادگان خودی ۱۵۰→۹۱ ✓ · بمب یک سازهٔ خودی را نابود کرد ✓ · نوار E و شمارندهٔ بهینه‌سازی ✓ · صفر خطا ✓.
+
+## 2026-12-26 (۳۹) — جنگندهٔ پیشرفته + پادگان هوشمند (v3.48)
+- **سرعت:** `jetFly.speed` بین ۱۱۰ تا ۳۳۵؛ شیرجه (`pitch < -0.02`) سرعت را ۱۹۰/ث بالا می‌برد، بالا کشیدن ۶۰/ث کم می‌کند.
+- **فیزیک سقوط:** `crashJet(why)` → انفجار + دهانه + `playerHP=0` + `die()` + حذف مش جنگنده + `crashT = 10s`؛ احیای خودکار در `updateJetWeapons` با `ensurePlayerJet()`.
+  - شرایط سقوط: `altG < 7 && pitch < -0.12` یا `altG < 3.2 && speed > 240` یا برخورد با واحد خودی (<10m, ±12m ارتفاع) یا پادگان (<17m, <16m ارتفاع).
+- **شلیک پیوسته:** `fireHeld` (pointerdown/up + Space) و در حلقه: `if (jetFly.on && fireHeld) jetWeapon === "bomb" ? jetBomb() : jetGun()`.
+- **سوئیچ سلاح:** `jetWeapon = "gun" | "bomb"`؛ دکمهٔ گرد (`jetBombBtn`) فقط تغییر سلاح می‌دهد؛ دکمهٔ شلیک هر دو را پیوسته می‌زند.
+- **پادگان کامل از آغاز:** `equipGarrison()` ۹ نوع را با `addUnit` در حلقهٔ ۲۶–۹۵ متری پادگان مستقر و همه را سطح ۳ می‌کند.
+- **هوش مصنوعی دو طرف:** `friendlyGarrisonAI` (گسترش/ارتقا با `addXP`/ترمیم هر ۱۳–۲۲s) و `enemyGarrisonAI` (`spawnABMVehicle`, `spawnJetKind`, `addXP` هر ۱۲–۲۰s).
+- جنگندهٔ خودیِ AI وجود ندارد؛ `jets` فقط دشمن است.
+- قلاب‌ها: `garrisonInfo()`, `equipNow()`, `weapon()`, `toggleWeapon()`, `crashTest()`, `crashT()`, `aiNow()`.
+- تست: پادگان ۹ نوع سطح ۳ ✓ · رشد خودکار ✓ · سرعت ۱۱۰→۲۲۴ شیرجه ✓ · سقوط → مرگ + جنگندهٔ یدکی ✓ · شلیک پیوسته ۹→۱۵ ✓ · صفر خطا ✓
