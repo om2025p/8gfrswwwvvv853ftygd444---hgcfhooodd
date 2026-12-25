@@ -4172,3 +4172,15 @@ PUT  /repos/{repo}/contents/{path}                → base64 از FileReader
 - جنگنده‌ها: از `z=-150` (باند) به سمت مرکز ✓
 - `ebThink` → lvl 3, maxHp 1400 + کیسه‌شن + نگهبان ✓ · صفر خطا
 - قلاب‌ها: `play/ebLvl/ebThink/spawnFromBase/tanksPos/jetsPos`
+
+## 2026-12-24 (۳۰) — پایگاه ضدموشک واقعاً نابود می‌شود (v3.41)
+- باگ کاربر: «پایگاه نابود نمی‌شود، فقط زیر زمین می‌رود». علت: `hurtABM` فقط `a.mesh` (پرتابگر) را حذف می‌کرد و `a.base` (دیوار/برجک/انبار/پرچم) و `structBases` می‌ماند؛ ضمناً دفن شدن هیچ اثری نداشت.
+- `destroyABMSite(a, why)`: از `abmSites` و `structBases` حذف، همهٔ `parts` با `collapsePart` فرومی‌ریزند، `a.mesh` و `a.base` از صحنه حذف، ۳ انفجار زنجیره‌ای + `spawnRubble` + `createCrater`-مانند + `fireZones.push({x,z,r:9,dmgT:0})` (آتش دائمی) + توست.
+- `hurtStruct`: اگر همهٔ قطعات `dead` شوند → `destroyABMSite`.
+- `damageStructsNear`: خودِ پرتابگرها هم آسیب می‌بینند (`dmg*0.7`).
+- `heavyImpact`: `hurtABM(a, 90)` در شعاع ۳۰ متر (قبلاً ۶۰/۲۶).
+- دفن: اگر `site.base.position.y < site.__gy0 - 3.2` → `destroyABMSite(site,'buried')`؛ اگر > ۱.۶ متر فرو رفته باشد، `updateABM` شلیک نمی‌کند.
+- `site.__gy0` هنگام ساخت ثبت می‌شود.
+- **تلهٔ شکل داده**: `fireZones` آرایه‌ای از `{x, z, r, dmgT}` است نه `{pos, r, t}`.
+- قلاب‌های تست: `bombAt(x,z)`, `hitABM(dmg)`, `abmInfo()`, `abms()`.
+- تست: `abms 1 → 0`, `parts 5 → 0`, `fires 1..2`, صفر خطا؛ هم با دو بمب سنگین و هم با دفن زیر دهانهٔ کروز.
