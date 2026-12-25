@@ -569,24 +569,24 @@
     import * as SkeletonUtils from "./utils/SkeletonUtils.js";
 
     // ---------- World Constants ----------
-    // حالت اول (پدافند هوایی) زمین کوچک ۵٬۰۰۰ متر مربع؛ حالت‌های دیگر ۵ کیلومتر مربع
+    // زمین بزرگ برای همهٔ حالت‌ها: ۲۲۳۶×۲۲۳۶ متر ≈ ۵ کیلومتر مربع؛ تپه‌ها فقط در حاشیهٔ نقشه
     const URL_MODE0 = new URLSearchParams(location.search).get("mode") || "air";
-    const BIG_ARENA = URL_MODE0 !== "air";
-    // اندازهٔ زمین حالت اول با پارامتر ?arena= قابل تغییر است (پیش‌فرض ۳۰۰ متر = ۹۰٬۰۰۰ m²)
+    const BIG_ARENA = true;
+    // با ?arena= هر اندازه‌ای می‌شود (مثلاً ?arena=70 برای ۴٬۹۰۰ متر مربع)
     const ARENA_PARAM = parseFloat(new URLSearchParams(location.search).get("arena"));
-    const SMALL_SIZE = Number.isFinite(ARENA_PARAM) && ARENA_PARAM >= 40 ? ARENA_PARAM : 400;
-    const ARENA = BIG_ARENA ? 2236 : SMALL_SIZE;   // حالت اول: ۴۰۰² = ۱۶۰٬۰۰۰ m² (مثل گذشته)
+    const SMALL_SIZE = Number.isFinite(ARENA_PARAM) && ARENA_PARAM >= 40 ? ARENA_PARAM : 2236;
+    const ARENA = SMALL_SIZE;
     const ARENA_HALF = ARENA / 2;
     const PLAY_HALF = ARENA_HALF - 10;
     const CEILING_Y = 500;
     const TERRAIN_SCALE = 1;
-    const SEG = 120;
+    const SEG = ARENA > 900 ? 200 : 120;
     const CELL = ARENA / SEG;
     const GRID = SEG + 1;
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x161f27);
-    scene.fog = new THREE.FogExp2(0x1d2a35, 0.0011);
+    scene.fog = new THREE.FogExp2(0x1d2a35, ARENA > 900 ? 0.00045 : 0.0011);
 
     const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.2, 4200);
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
@@ -714,15 +714,20 @@
     }
 
     // ---------- Terrain & Craters ----------
+    const HILL_R0 = ARENA_HALF * 0.50;   // از این شعاع تپه‌ها شروع می‌شوند
+    const HILL_R1 = ARENA_HALF * 0.84;   // اینجا کوهستان کامل است
     function baseTerrainHeight(x, z) {
       const dist = Math.hypot(x, z);
       if (dist <= 34) return 0;
-      const factor = Math.min((dist - 34) / 70, 1);
+      const roll = Math.min(1, (dist - 34) / 45) * 1.3;   // دشت مرکزی: موج خیلی ملایم
+      if (dist <= HILL_R0) return Math.sin(x * 0.011) * Math.cos(z * 0.012) * roll;
+      const factor = Math.min((dist - HILL_R0) / (HILL_R1 - HILL_R0), 1);
+      const rim = Math.pow(factor, 1.55) * 118;            // رشته‌کوه حاشیهٔ نقشه
       const h = factor * TERRAIN_SCALE * (
-        Math.sin(x * 0.022) * Math.cos(z * 0.022) * 22 +
-        Math.sin(x * 0.045 + 1.2) * 9 +
-        Math.cos(z * 0.035) * 7
-      );
+        Math.sin(x * 0.022) * Math.cos(z * 0.022) * 26 +
+        Math.sin(x * 0.045 + 1.2) * 11 +
+        Math.cos(z * 0.035) * 9
+      ) + rim + Math.sin(x * 0.011) * Math.cos(z * 0.012) * roll;
       return h < 0 ? h * 0.25 : h;
     }
 
@@ -806,7 +811,8 @@
       terrainRev++;
       const pa = terrainGeo.attributes.position;
       const ca = terrainGeo.attributes.color;
-      const reach = radius * 1.45;
+      const vr = Math.max(radius, CELL * 1.7);
+      const reach = vr * 1.45;
       const c0 = Math.max(0, Math.floor((cx - reach + ARENA_HALF) / CELL));
       const c1 = Math.min(SEG, Math.ceil((cx + reach + ARENA_HALF) / CELL));
       const r0 = Math.max(0, Math.floor((cz - reach + ARENA_HALF) / CELL));
@@ -816,8 +822,9 @@
           const i = indexAt[r * GRID + c];
           const vx = pa.getX(i), vz = pa.getZ(i);
           const d = Math.hypot(vx - cx, vz - cz);
-          if (d < radius * 1.4) {
-            pa.setY(i, getTerrainHeight(vx, vz));
+          if (d < vr * 1.4) {
+            const extra = (vr > radius && d < vr) ? -depth * 0.5 * (1 - (d / vr) * (d / vr)) : 0;
+            pa.setY(i, getTerrainHeight(vx, vz) + extra);
             if (d < radius * 1.1) {
               const dark = 0.22 + 0.78 * (d / (radius * 1.1));
               ca.setXYZ(i, Math.min(ca.getX(i), dark), Math.min(ca.getY(i), dark * 0.92), Math.min(ca.getZ(i), dark * 0.85));
@@ -2060,6 +2067,10 @@
     function spawnEnemyTankFromBase(guard) {
       const p = enemySpawnPos(16);
       const t = p ? spawnEnemyTankAt(p.x, p.z) : spawnEnemyTankAt();
+      if (p) {
+        const d = Math.hypot(baseObj.pos.x - p.x, baseObj.pos.z - p.z);
+        t.spd = Math.max(6, Math.min(30, d / 55));   // مسیر طولانی = راه‌پیمایی سریع‌تر تا بازی خواب نرود
+      }
       if (guard && p) {
         t.wps = [];
         for (let i = 0; i < 3; i++) {
@@ -2072,7 +2083,11 @@
     }
     function spawnEnemyAPCFromBase() {
       const p = enemySpawnPos(16);
-      return p ? spawnAPCAt(p.x, p.z) : spawnAPCAt();
+      if (!p) return spawnAPCAt();
+      const a = spawnAPCAt(p.x, p.z);
+      const d = Math.hypot(baseObj.pos.x - p.x, baseObj.pos.z - p.z);
+      if (a) a.spd = Math.max(8, Math.min(34, d / 50));
+      return a;
     }
 
     function enemyBaseThink(b) {
@@ -2080,7 +2095,6 @@
       b.maxHp = 900 + 250 * (b.lvl - 1);
       b.hp = b.maxHp;
       b.jetT = Math.min(b.jetT, 6);
-      b.cruiseT = Math.min(b.cruiseT, 10);
       // استحکامات: حلقهٔ کیسه‌شن دور پایگاه
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2 + Math.random() * 0.25;
@@ -2103,7 +2117,7 @@
     }
 
     function updateEnemyBases(dt) {
-      if (!enemyBases.length && !editorMode) addEnemyBase(-118, -118);
+      if (!enemyBases.length && !editorMode) addEnemyBase(-ARENA_HALF * 0.42, -ARENA_HALF * 0.42);
       for (const b of enemyBases) {
         if (b.dead) continue;
         if (b.hpBar) updateHPBar(b.hpBar, b.hp, b.maxHp);
@@ -2112,8 +2126,12 @@
         const spd = 1 + 0.22 * ((b.lvl || 1) - 1);
         b.jetT -= dt * spd;
         if (b.jetT <= 0) { b.jetT = 20 + Math.random() * 12; launchJetFrom(b); }
-        b.cruiseT -= dt * spd;
-        if (b.cruiseT <= 0) { b.cruiseT = 36 + Math.random() * 26; launchCruise(b, null); }
+        // موشک کروز خیلی به‌ندرت: فقط وقتی پایگاه در آستانهٔ سقوط است (≤ ۱٪ جان)
+        if (!b.lastStand && b.hp <= b.maxHp * 0.01) {
+          b.lastStand = true;
+          launchCruise(b, null);
+          showToast("☄️ پایگاه دشمن در آستانهٔ سقوط است — موشک کروز انتقامی شلیک شد!");
+        }
       }
     }
 
@@ -11398,6 +11416,8 @@
       jetsPos: () => jets.map((j) => ({ x: +j.pos.x.toFixed(0), y: +j.pos.y.toFixed(0), z: +j.pos.z.toFixed(0) })),
       tanksPos: () => tanks.map((t) => ({ x: +t.pos.x.toFixed(1), z: +t.pos.z.toFixed(1), g: !!t.guard, w: (t.wps || []).length,
         a: !!t.assault, d: +(t.startDelay || 0).toFixed(1), v: +(t.v || 0).toFixed(1), spd: t.spd, i: t.wpi })),
+      ebHurt: (dmg) => { for (const b of enemyBases) hurtEnemyBase(b, dmg); return enemyBases.map((b) => Math.round(b.hp)); },
+      cruises: () => cruiseMissiles.length,
       ebLvl: () => enemyBases.map((b) => ({ lvl: b.lvl || 1, hp: Math.round(b.hp), max: b.maxHp })),
       ebThink: () => { for (const b of enemyBases) if (!b.dead) enemyBaseThink(b); return enemyBases.map((b) => b.lvl); },
       ebTick: () => { for (const b of enemyBases) { if (b.dead) continue; launchJetFrom(b); launchCruise(b, null); } return { jets: jets.length, cruises: cruiseMissiles.length }; },
@@ -11427,7 +11447,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-24.30", tag: "v3.41" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-24.31", tag: "v3.42" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
