@@ -1853,16 +1853,20 @@
       mesh.position.set(x, gy, z);
       scene.add(mesh);
       const b = {
-        mesh, pos: new THREE.Vector3(x, gy, z), hp: 900, maxHp: 900, dead: false,
-        jetT: 9 + Math.random() * 8, cruiseT: 20 + Math.random() * 14, solid: addSolid(x, z, 12)
+        mesh, pos: new THREE.Vector3(x, gy, z), hp: 900, maxHp: 900, dead: false, lvl: 1,
+        jetT: 9 + Math.random() * 8, cruiseT: 20 + Math.random() * 14, solid: addSolid(x, z, 12),
+        thinkT: 60, extras: [], hpBar: createHPBar(11)
       };
+      b.hpBar.position.set(0, 20, 0);
+      mesh.add(b.hpBar);
       enemyBases.push(b);
       return b;
     }
 
     function hurtEnemyBase(b, dmg) {
       if (b.dead) return;
-      b.hp -= dmg;
+      b.hp -= dmg / (1 + 0.22 * ((b.lvl || 1) - 1));
+      if ((b.lvl || 1) >= 2 && Math.random() < 0.5) b.jetT = Math.min(b.jetT, 1.5);
       spawnParticle(b.pos.clone().setY(b.pos.y + 5), new THREE.Vector3(0, 3, 0), 0xffb066, 0.9, 1.4, 2.6, 0.8);
       if (b.hp > 0) return;
       b.dead = true;
@@ -2009,12 +2013,76 @@
       }
     }
 
+
+    const enemyBagMat = new THREE.MeshStandardMaterial({ color: 0x8d7f5a, roughness: 0.95 });
+    function liveEnemyBases() { return enemyBases.filter((b) => !b.dead); }
+    function pickEnemyBase() {
+      const live = liveEnemyBases();
+      return live.length ? live[Math.floor(Math.random() * live.length)] : null;
+    }
+    function enemySpawnPos(r) {
+      const b = pickEnemyBase();
+      if (!b) return null;
+      const a = Math.random() * Math.PI * 2;
+      return { x: b.pos.x + Math.cos(a) * r, z: b.pos.z + Math.sin(a) * r, base: b };
+    }
+    // همهٔ نیروهای دشمن از سکتِ پایگاه خودش بیرون می‌آیند و راه می‌افتند
+    function spawnEnemyTankFromBase(guard) {
+      const p = enemySpawnPos(16);
+      const t = p ? spawnEnemyTankAt(p.x, p.z) : spawnEnemyTankAt();
+      if (guard && p) {
+        t.wps = [];
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * Math.PI * 2 + Math.random();
+          t.wps.push({ x: p.base.pos.x + Math.cos(a) * 44, z: p.base.pos.z + Math.sin(a) * 44 });
+        }
+        t.wpi = 0; t.guard = true; t.startDelay = 1;
+      }
+      return t;
+    }
+    function spawnEnemyAPCFromBase() {
+      const p = enemySpawnPos(16);
+      return p ? spawnAPCAt(p.x, p.z) : spawnAPCAt();
+    }
+
+    function enemyBaseThink(b) {
+      b.lvl = Math.min(5, (b.lvl || 1) + 1);
+      b.maxHp = 900 + 250 * (b.lvl - 1);
+      b.hp = b.maxHp;
+      b.jetT = Math.min(b.jetT, 6);
+      b.cruiseT = Math.min(b.cruiseT, 10);
+      // استحکامات: حلقهٔ کیسه‌شن دور پایگاه
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + Math.random() * 0.25;
+        const r = 26 + b.lvl * 3;
+        const bx = b.pos.x + Math.cos(a) * r, bz = b.pos.z + Math.sin(a) * r;
+        const bag = new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.5, 1.7), enemyBagMat);
+        bag.position.set(bx, getTerrainHeight(bx, bz) + 0.75, bz);
+        bag.rotation.y = -a; bag.castShadow = true; bag.receiveShadow = true;
+        scene.add(bag); b.extras.push(bag);
+        if (i % 2 === 0) b.extras.push(addSolid(bx, bz, 2.6));
+      }
+      // نگهبان‌های پایگاه (با سقف نیرو)
+      if (tanks.length < 14) spawnEnemyTankFromBase(true);
+      if (b.lvl >= 3 && tanks.length < 14) spawnEnemyTankFromBase(true);
+      // هرچند وقت یک‌بار گروه حمله می‌فرستد
+      if (b.lvl >= 2 && tanks.length < 12 && Math.random() < 0.6) { spawnEnemyTankFromBase(false); spawnEnemyTankFromBase(false); }
+      if (b.lvl >= 4 && tanks.length < 13 && Math.random() < 0.4) spawnEnemyAPCFromBase();
+      showToast("🏭 پایگاه دشمن سطح " + b.lvl + " — تعمیر کامل، کیسه‌شن و نگهبان اضافه شد");
+      playNoise(0.8, 200, 50, 0.25);
+    }
+
     function updateEnemyBases(dt) {
+      if (!enemyBases.length && !editorMode) addEnemyBase(-118, -118);
       for (const b of enemyBases) {
         if (b.dead) continue;
-        b.jetT -= dt;
+        if (b.hpBar) updateHPBar(b.hpBar, b.hp, b.maxHp);
+        b.thinkT = (b.thinkT === undefined ? 60 : b.thinkT) - dt;
+        if (b.thinkT <= 0) { b.thinkT = 60; enemyBaseThink(b); }
+        const spd = 1 + 0.22 * ((b.lvl || 1) - 1);
+        b.jetT -= dt * spd;
         if (b.jetT <= 0) { b.jetT = 20 + Math.random() * 12; launchJetFrom(b); }
-        b.cruiseT -= dt;
+        b.cruiseT -= dt * spd;
         if (b.cruiseT <= 0) { b.cruiseT = 36 + Math.random() * 26; launchCruise(b, null); }
       }
     }
@@ -4010,13 +4078,21 @@
       const py = BIG_ARENA ? 170 + Math.random() * 110 : 120 + Math.random() * 90;
       const d = 105 + Math.random() * 60;
       const p = new THREE.Vector3(Math.cos(a) * d, py, Math.sin(a) * d);
+      const homeBase = pickEnemyBase();
+      if (homeBase) {
+        p.set(homeBase.pos.x + (Math.random() - 0.5) * 24,
+          getTerrainHeight(homeBase.pos.x, homeBase.pos.z) + 38,
+          homeBase.pos.z + 24 + Math.random() * 12);
+      }
       mesh.position.copy(p); scene.add(mesh);
       const hpBar = createHPBar(5.5);
       hpBar.position.set(0, 3.2, 0);
       mesh.add(hpBar);
       const j = {
         mesh, hpBar, pos: p, kind: "jet",
-        vel: new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(48),
+        vel: (homeBase
+          ? new THREE.Vector3(-p.x, 0, -p.z).normalize()
+          : new THREE.Vector3(-Math.sin(a), 0, Math.cos(a))).multiplyScalar(48),
         speed: 46 + Math.random() * 12,
         patrolR: 100 + Math.random() * 60,
         dir: Math.random() < 0.5 ? 1 : -1,
@@ -4978,7 +5054,7 @@
       updateHPBar(baseObj.hpBar, baseObj.hp, baseObj.maxHp);
       if (groundPhase) {
         groundWaveTimer += dt;
-        if (!desertMode && groundWaveTimer >= 35 && tanks.length < 6) { groundWaveTimer = 0; spawnEnemyTankAt(); }
+        if (!desertMode && groundWaveTimer >= 35 && tanks.length < 8) { groundWaveTimer = 0; spawnEnemyTankFromBase(false); }
         soldierTimer += dt;
         if (!baseObj.dead && soldierTimer >= 12 && soldiers.length < (desertMode ? 15 : 4)) { soldierTimer = 0; spawnSoldier(); }
       }
@@ -5009,7 +5085,7 @@
           }
           if (t.hp <= 0) { damageTank(t, 0.01); continue; }
         }
-        if (t.assault) {
+          if (t.assault) {
           if (t.wps && t.wpi < t.wps.length && Math.hypot(baseObj.pos.x - t.pos.x, baseObj.pos.z - t.pos.z) < 16) t.wpi = t.wps.length;
           if (t.startDelay > 0) {
             t.startDelay -= dt;
@@ -11246,6 +11322,7 @@
         units: units.length, radio: mission.radioMsg, liaisons: liaisons.length, over: mission.over, report: reportEl.style.display, spent: Math.round(mission.spent) }),
       set: (id) => setMission(id),
       start: () => missionStartWave(),
+      play: () => { applyModeInPlace("air"); menuOpen = false; return true; },
       skipPrep: () => { if (mission.phase === 'prep') mission.prep = 0.01; },
       addUnit: (t, x, z) => !!addUnit(t, x, z),
       spend: (t) => missionSpend(t),
@@ -11272,6 +11349,12 @@
       cruiseNow: (x, z) => { launchCruise(null, new THREE.Vector3(x || 0, 90, z === undefined ? 150 : z)); return cruiseMissiles.length; },
       terrainY: (x, z) => +getTerrainHeight(x, z).toFixed(1),
       ebAt: () => enemyBases.map((b) => ({ x: +b.pos.x.toFixed(0), z: +b.pos.z.toFixed(0), hp: b.dead ? 0 : Math.round(b.hp) })),
+      spawnFromBase: (guard) => { const t = spawnEnemyTankFromBase(!!guard); return { n: tanks.length, x: +t.pos.x.toFixed(0), z: +t.pos.z.toFixed(0) }; },
+      jetsPos: () => jets.map((j) => ({ x: +j.pos.x.toFixed(0), y: +j.pos.y.toFixed(0), z: +j.pos.z.toFixed(0) })),
+      tanksPos: () => tanks.map((t) => ({ x: +t.pos.x.toFixed(1), z: +t.pos.z.toFixed(1), g: !!t.guard, w: (t.wps || []).length,
+        a: !!t.assault, d: +(t.startDelay || 0).toFixed(1), v: +(t.v || 0).toFixed(1), spd: t.spd, i: t.wpi })),
+      ebLvl: () => enemyBases.map((b) => ({ lvl: b.lvl || 1, hp: Math.round(b.hp), max: b.maxHp })),
+      ebThink: () => { for (const b of enemyBases) if (!b.dead) enemyBaseThink(b); return enemyBases.map((b) => b.lvl); },
       ebTick: () => { for (const b of enemyBases) { if (b.dead) continue; launchJetFrom(b); launchCruise(b, null); } return { jets: jets.length, cruises: cruiseMissiles.length }; },
       cruiseHit: (x, z) => { cruiseGroundImpact({ pos: new THREE.Vector3(x, getTerrainHeight(x, z) + 4, z) }); return fireZones.length; },
       parts: () => structBases.map((b) => b.parts ? Object.fromEntries(Object.entries(b.parts).map(([k, v]) => [k, v.dead ? "خراب" : Math.round(v.hp)])) : null),
@@ -11299,7 +11382,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-24.28", tag: "v3.39" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-24.29", tag: "v3.40" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
@@ -11502,7 +11585,14 @@
       for (const o of abmSites) if (o.solids) for (const sd of o.solids) { const k = solids.indexOf(sd); if (k >= 0) solids.splice(k, 1); }
       abmSites.length = 0;
       structBases.length = 0;
-      for (const b of enemyBases) { scene.remove(b.mesh); const si = solids.indexOf(b.solid); if (si >= 0) solids.splice(si, 1); }
+      for (const b of enemyBases) {
+        scene.remove(b.mesh);
+        const si = solids.indexOf(b.solid); if (si >= 0) solids.splice(si, 1);
+        for (const e of b.extras) {
+          scene.remove(e);
+          const ei = solids.indexOf(e); if (ei >= 0) solids.splice(ei, 1);
+        }
+      }
       enemyBases.length = 0;
       for (const c of cruiseMissiles) scene.remove(c.mesh);
       cruiseMissiles.length = 0;
