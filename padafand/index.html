@@ -496,6 +496,7 @@
         <button id="rc-load" class="rc-btn" style="grid-column: span 2; display:none;">♻️ بازگردانی سیو</button>
         <button id="rc-goto" class="rc-btn">📍 موشک‌انداز</button>
         <button id="rc-taxi" class="rc-btn">🚕 تاکسی</button>
+        <button id="rc-jet" class="rc-btn">✈️ سوار جنگنده (E)</button>
         <button id="rc-mission" class="rc-btn" style="grid-column: span 2;">🎯 مأموریت: آزاد</button>
         <button id="rc-startwave" class="rc-btn">▶️ شروع موج</button>
         <button id="rc-intercept" class="rc-btn">🚀 رهگیری دستی</button>
@@ -4333,7 +4334,209 @@
       return best;
     }
 
+    // ---------- خلبانی جنگنده: با پای پیاده سوار شو و پادگان خودی را بزن ----------
+    const PLAYER_JET_HOME = new THREE.Vector3(18, 0, -30);
+    const jetFly = { on: false, pos: new THREE.Vector3(), yaw: 0, pitch: 0, speed: 0, cool: 0, bombCd: 0, t: 0, mesh: null };
+    const jetRounds = [], jetBombs = [];
+    const flyKeys = { f: 0, b: 0, l: 0, r: 0 };
+    let friendlyFireToastT = 0;
+
+    function jetForward() {
+      return new THREE.Vector3(
+        -Math.sin(jetFly.yaw) * Math.cos(jetFly.pitch),
+        Math.sin(jetFly.pitch),
+        -Math.cos(jetFly.yaw) * Math.cos(jetFly.pitch)
+      );
+    }
+    function ensurePlayerJet() {
+      if (jetFly.mesh) return jetFly.mesh;
+      const m = createJetMesh();
+      m.scale.setScalar(1.1);
+      m.position.set(PLAYER_JET_HOME.x, getTerrainHeight(PLAYER_JET_HOME.x, PLAYER_JET_HOME.z) + 0.9, PLAYER_JET_HOME.z);
+      m.rotation.y = Math.PI * 0.15;
+      if (m.userData.ab) m.userData.ab.visible = false;
+      scene.add(m);
+      jetFly.mesh = m;
+      return m;
+    }
+    function jetNearby() {
+      const m = ensurePlayerJet();
+      return Math.hypot(playerPos.x - m.position.x, playerPos.z - m.position.z) < 12;
+    }
+    function toggleJet() {
+      if (jetFly.on) return exitJet();
+      if (editorMode || battleMode) { showToast("در حالت نبرد زنده یا ادیتور نمی‌توانی سوار جنگنده شوی"); return; }
+      if (!jetNearby()) { showToast("اول با پای پیاده به جنگنده نزدیک شو"); return; }
+      ensurePlayerJet();
+      jetFly.on = true;
+      jetFly.pos.copy(jetFly.mesh.position).add(new THREE.Vector3(0, 6, 0));
+      jetFly.yaw = camYaw; jetFly.pitch = 0.14; jetFly.speed = 58;
+      jetFly.cool = 0; jetFly.bombCd = 0; jetFly.t = 0;
+      if (jetFly.mesh.userData.ab) jetFly.mesh.userData.ab.visible = true;
+      showToast("سوار جنگنده شدی — W/S شیب · A/D چرخش · Space رگبار · B بمب · E خروج");
+    }
+    function exitJet() {
+      const gh = getTerrainHeight(jetFly.pos.x, jetFly.pos.z);
+      if (jetFly.pos.y - gh > 14) { showToast("برای پیاده شدن باید پایین‌تر بیایی (زیر ۱۴ متر)"); return; }
+      jetFly.on = false;
+      jetFly.mesh.position.set(jetFly.pos.x, gh + 0.9, jetFly.pos.z);
+      jetFly.mesh.rotation.set(0, jetFly.yaw + Math.PI, 0);
+      if (jetFly.mesh.userData.ab) jetFly.mesh.userData.ab.visible = false;
+      const sx = Math.cos(jetFly.yaw) * 7, sz = -Math.sin(jetFly.yaw) * 7;
+      playerPos.set(jetFly.pos.x + sx, getTerrainHeight(jetFly.pos.x + sx, jetFly.pos.z + sz) + 2.4, jetFly.pos.z + sz);
+      lbMoveVel.set(0, 0, 0);
+      showToast("از جنگنده پیاده شدی");
+    }
+    function updateJetFlight(dt) {
+      const yawIn = (flyKeys.l + (joyX < -0.3 ? 1 : 0)) - (flyKeys.r + (joyX > 0.3 ? 1 : 0));
+      const pitchIn = (flyKeys.f + (joyY < -0.3 ? 1 : 0)) - (flyKeys.b + (joyY > 0.3 ? 1 : 0));
+      jetFly.yaw += yawIn * 1.3 * dt;
+      jetFly.pitch = THREE.MathUtils.clamp(jetFly.pitch + pitchIn * 0.9 * dt, -0.6, 0.8);
+      jetFly.speed = THREE.MathUtils.clamp(jetFly.speed + (pitchIn > 0 ? 18 : -12) * dt, 50, 155);
+      const f = jetForward();
+      jetFly.pos.addScaledVector(f, jetFly.speed * dt);
+      const gh = getTerrainHeight(jetFly.pos.x, jetFly.pos.z) + 6;
+      if (jetFly.pos.y < gh) { jetFly.pos.y = gh; jetFly.pitch = Math.max(0.05, jetFly.pitch); }
+      if (jetFly.pos.y > 430) { jetFly.pos.y = 430; jetFly.pitch = Math.min(-0.05, jetFly.pitch); }
+      const lim = ARENA_HALF * 0.98;
+      jetFly.pos.x = THREE.MathUtils.clamp(jetFly.pos.x, -lim, lim);
+      jetFly.pos.z = THREE.MathUtils.clamp(jetFly.pos.z, -lim, lim);
+      jetFly.t += dt;
+      const m = jetFly.mesh;
+      m.position.copy(jetFly.pos);
+      m.rotation.order = "YXZ";
+      m.rotation.set(-jetFly.pitch, jetFly.yaw + Math.PI, Math.sin(jetFly.t * 1.2) * 0.1);
+      if (m.userData.ab) m.userData.ab.scale.setScalar(0.85 + Math.sin(jetFly.t * 22) * 0.12 + jetFly.speed / 260);
+      if (Math.random() < dt * 24) {
+        spawnParticle(jetFly.pos.clone().addScaledVector(f, -7), new THREE.Vector3((Math.random() - 0.5) * 3, -1, (Math.random() - 0.5) * 3), 0xd8dee3, 0.6, 1.6, 2.6, 0.4);
+      }
+    }
+    function friendlyFireWarn() {
+      if (friendlyFireToastT > 0) return;
+      friendlyFireToastT = 5;
+      showToast("آتش دوستانه — داری پادگان خودی را می‌زنی!");
+    }
+    function jetGun() {
+      if (!jetFly.on || jetFly.cool > 0) return;
+      jetFly.cool = 0.09;
+      const f = jetForward();
+      for (let i = 0; i < 3; i++) {
+        const dir = f.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.05, (Math.random() - 0.5) * 0.05, (Math.random() - 0.5) * 0.05)).normalize();
+        const start = jetFly.pos.clone().addScaledVector(f, 7);
+        const mesh = new THREE.Mesh(tracerGeo, aaMat);
+        mesh.scale.setScalar(1.5); mesh.position.copy(start); scene.add(mesh);
+        jetRounds.push({ mesh, pos: start, vel: dir.multiplyScalar(340), age: 0, dmg: 2.6 });
+      }
+      playNoise(0.18, 900, 300, 0.22);
+      shake = Math.max(shake, 0.09);
+    }
+    function jetHitCheck(pt, dmg) {
+      if (!baseObj.dead && Math.hypot(pt.x - baseObj.pos.x, pt.z - baseObj.pos.z) < 16 && pt.y < baseObj.pos.y + 20) {
+        damageBase(dmg * 1.5); friendlyFireWarn(); spawnExplosion(pt.clone(), 0.6); return true;
+      }
+      for (const u of [...units]) {
+        if (Math.hypot(pt.x - u.pos.x, pt.z - u.pos.z) < 7 && Math.abs(pt.y - u.pos.y) < 14) {
+          hurtUnit(u, dmg); friendlyFireWarn(); spawnExplosion(pt.clone(), 0.5); return true;
+        }
+      }
+      for (const sd of [...soldiers]) {
+        if (sd.pos.distanceTo(pt) < 4) { damageSoldier(sd, dmg); friendlyFireWarn(); return true; }
+      }
+      for (const t of [...tanks]) {
+        if (t.pos.distanceTo(pt) < 6.5) { damageTank(t, dmg * 0.8); spawnExplosion(pt.clone(), 0.5); return true; }
+      }
+      for (const r of [...rpgSquads]) {
+        if (r.pos.distanceTo(pt) < 6.5) { damageRPG(r, dmg); spawnExplosion(pt.clone(), 0.5); return true; }
+      }
+      for (const v of [...abmVehicles]) {
+        if (v.pos.distanceTo(pt) < 7) { damageABMVeh(v, dmg); spawnExplosion(pt.clone(), 0.5); return true; }
+      }
+      return false;
+    }
+    function jetBomb() {
+      if (!jetFly.on || jetFly.bombCd > 0) return;
+      jetFly.bombCd = 1.1;
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.5, 2.4, 10),
+        new THREE.MeshStandardMaterial({ color: 0x36404a, roughness: 0.7, metalness: 0.45 }));
+      const bf = jetForward();
+      const pt = jetFly.pos.clone().addScaledVector(bf, 3).add(new THREE.Vector3(0, -2, 0));
+      mesh.position.copy(pt); scene.add(mesh);
+      jetBombs.push({ mesh, pos: pt, vel: bf.multiplyScalar(jetFly.speed * 0.55).add(new THREE.Vector3(0, -7, 0)) });
+      showToast("بمب رها شد");
+    }
+    function jetBombImpact(pt) {
+      spawnExplosion(pt.clone().setY(pt.y + 1), 4.2);
+      spawnDust(pt, 24, 15);
+      createCrater(pt.x, pt.z, 9, 1.8);
+      shake = Math.max(shake, 1.2);
+      if (!baseObj.dead && Math.hypot(baseObj.pos.x - pt.x, baseObj.pos.z - pt.z) < 26) { damageBase(85); friendlyFireWarn(); }
+      for (const u of [...units]) { const d = u.pos.distanceTo(pt); if (d < 26) { hurtUnit(u, 110 * (1 - d / 34)); friendlyFireWarn(); } }
+      for (const sd of [...soldiers]) { const d = sd.pos.distanceTo(pt); if (d < 24) damageSoldier(sd, 140 * (1 - d / 30)); }
+      for (const t of [...tanks]) { const d = t.pos.distanceTo(pt); if (d < 24) damageTank(t, 220 * (1 - d / 30)); }
+      for (const r of [...rpgSquads]) { const d = r.pos.distanceTo(pt); if (d < 28) damageRPG(r, 280 * (1 - d / 34)); }
+      for (const v of [...abmVehicles]) { const d = v.pos.distanceTo(pt); if (d < 24) damageABMVeh(v, 280 * (1 - d / 30)); }
+    }
+    function updateJetWeapons(dt) {
+      friendlyFireToastT = Math.max(0, friendlyFireToastT - dt);
+      jetFly.cool = Math.max(-1, jetFly.cool - dt);
+      jetFly.bombCd = Math.max(-1, jetFly.bombCd - dt);
+      for (let i = jetRounds.length - 1; i >= 0; i--) {
+        const r = jetRounds[i];
+        r.age += dt;
+        r.vel.y -= 9 * dt;
+        r.pos.addScaledVector(r.vel, dt);
+        r.mesh.position.copy(r.pos);
+        if (jetHitCheck(r.pos, r.dmg) || r.age > 3.2) { scene.remove(r.mesh); jetRounds.splice(i, 1); }
+      }
+      for (let i = jetBombs.length - 1; i >= 0; i--) {
+        const b = jetBombs[i];
+        b.vel.y -= 26 * dt;
+        b.pos.addScaledVector(b.vel, dt);
+        b.mesh.position.copy(b.pos);
+        b.mesh.rotation.x += dt * 4;
+        const gh = getTerrainHeight(b.pos.x, b.pos.z);
+        if (b.pos.y <= gh + 0.9) {
+          scene.remove(b.mesh); jetBombs.splice(i, 1);
+          jetBombImpact(b.pos.clone().setY(gh + 0.6));
+        }
+      }
+    }
+    const jetHud = document.createElement("div");
+    jetHud.id = "jet-hud";
+    jetHud.style.cssText = "position:fixed;top:12px;left:50%;transform:translateX(-50%);display:none;gap:9px;align-items:center;padding:7px 15px;border-radius:999px;background:rgba(8,14,20,.82);border:1px solid rgba(255,120,120,.5);color:#eaf4ff;font-size:12.5px;z-index:62;direction:rtl;white-space:nowrap";
+    document.body.appendChild(jetHud);
+    const jetPrompt = document.createElement("div");
+    jetPrompt.id = "jet-prompt";
+    jetPrompt.style.cssText = "position:fixed;bottom:124px;left:50%;transform:translateX(-50%);display:none;padding:8px 16px;border-radius:12px;background:rgba(10,18,26,.86);border:1px solid rgba(120,200,255,.45);color:#dff0ff;font-size:13px;z-index:62;direction:rtl";
+    jetPrompt.textContent = "جنگنده آماده است — کلید E برای سوار شدن";
+    document.body.appendChild(jetPrompt);
+    const jetBombBtn = document.createElement("button");
+    jetBombBtn.id = "jet-bomb-btn";
+    jetBombBtn.textContent = "بمب";
+    jetBombBtn.style.cssText = "position:fixed;right:18px;bottom:196px;display:none;padding:11px 15px;border-radius:12px;background:rgba(120,30,30,.88);color:#ffe8e8;border:1px solid rgba(255,120,120,.6);font-size:13px;z-index:63";
+    jetBombBtn.addEventListener("pointerdown", (e) => { e.preventDefault(); jetFly.bombCd = 0; jetBomb(); });
+    document.body.appendChild(jetBombBtn);
+
+    function updateJetUi() {
+      if (jetFly.on) {
+        const alt = Math.max(0, jetFly.pos.y - getTerrainHeight(jetFly.pos.x, jetFly.pos.z));
+        const opti = units.filter((u) => u.repairT > 0).length;
+        jetHud.style.display = "flex";
+        jetHud.innerHTML = 'ارتفاع <b>' + alt.toFixed(0) + 'm</b> · سرعت <b>' + jetFly.speed.toFixed(0) + 'm/s</b>' +
+          ' · آتش دوستانه <span style="color:#ff8181">فعال</span>' +
+          (opti ? ' · ' + opti + ' سازه در حال بهینه‌سازی' : '') +
+          ' · <span style="opacity:.65">E خروج</span>';
+        jetBombBtn.style.display = alt < 260 ? "block" : "none";
+        jetPrompt.style.display = "none";
+      } else {
+        jetHud.style.display = "none";
+        jetBombBtn.style.display = "none";
+        jetPrompt.style.display = (!editorMode && !battleMode && !menuOpen && jetNearby()) ? "block" : "none";
+      }
+    }
+
     function playerFire() {
+      if (jetFly.on) { jetGun(); return; }
       if (playerDead || playerCool > 0) return;
       if (battleMode) { lbPlayerFire(); return; }
       const dir = new THREE.Vector3();
@@ -5831,9 +6034,29 @@
       else if (k === "n") setNight(!nightMode);
       else if (k === "f2") { e.preventDefault(); setSide(playerSide === "def" ? "atk" : "def"); }
       else if (k === "v") lbSetSpectate(!lbSpectate);
+      else if (k === "e") { e.preventDefault(); toggleJet(); }
+      else if (k === "b" && jetFly.on) { e.preventDefault(); jetFly.bombCd = 0; jetBomb(); }
       else if (k === " " || k === "enter") { e.preventDefault(); playerFire(); }
     });
     elFireBtn.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); playerFire(); });
+    window.addEventListener("keydown", (e) => {
+      if (!jetFly.on) return;
+      const k = e.key.toLowerCase();
+      if (k === "w" || k === "arrowup") { flyKeys.f = 1; e.preventDefault(); }
+      else if (k === "s" || k === "arrowdown") flyKeys.b = 1;
+      else if (k === "a" || k === "arrowleft") flyKeys.l = 1;
+      else if (k === "d" || k === "arrowright") flyKeys.r = 1;
+    });
+    window.addEventListener("keyup", (e) => {
+      const k = e.key.toLowerCase();
+      if (k === "w" || k === "arrowup") flyKeys.f = 0;
+      else if (k === "s" || k === "arrowdown") flyKeys.b = 0;
+      else if (k === "a" || k === "arrowleft") flyKeys.l = 0;
+      else if (k === "d" || k === "arrowright") flyKeys.r = 0;
+    });
+    window.addEventListener("blur", () => { flyKeys.f = flyKeys.b = flyKeys.l = flyKeys.r = 0; });
+    const jetPanelBtn = document.getElementById("rc-jet");
+    if (jetPanelBtn) jetPanelBtn.addEventListener("click", () => toggleJet());
 
     document.getElementById("rc-goto").addEventListener("click", () => {
       const u = units[0];
@@ -5905,7 +6128,8 @@
 
       fwd.set(-Math.sin(camYaw), 0, -Math.cos(camYaw));
       right.set(Math.cos(camYaw), 0, -Math.sin(camYaw));
-      if (!playerDead) {
+      if (jetFly.on && !playerDead) updateJetFlight(dt);
+      if (!playerDead && !jetFly.on) {
         if (battleMode) {
           let inX = lbSpectate ? 0 : joyX, inY = lbSpectate ? 0 : joyY;
           const kx = lbSpectate ? 0 : lbKeys.r - lbKeys.l, ky = lbSpectate ? 0 : lbKeys.b - lbKeys.f;
@@ -5959,7 +6183,8 @@
         lbBobAmp = Math.max(0, lbBobAmp - dt * 3.5);
       }
 
-      playerPos.y = (spectate && !battleMode && !editorMode) ? specY
+      if (jetFly.on) playerPos.copy(jetFly.pos);
+      playerPos.y = jetFly.on ? jetFly.pos.y : (spectate && !battleMode && !editorMode) ? specY
         : getTerrainHeight(playerPos.x, playerPos.z) + (playerDead ? 1.1 : battleMode ? 1.62 : groundMode ? 1.75 : 2.4);
       camera.position.copy(playerPos);
       if (battleMode && lbBobAmp > 0.01) {
@@ -5975,6 +6200,12 @@
       }
       camera.rotation.order = "YXZ"; camera.rotation.y = camYaw; camera.rotation.x = camPitch;
       camera.rotation.z = battleMode ? Math.sin(lbBobPhase) * 0.009 * lbBobAmp : 0;
+      if (jetFly.on) {
+        const jf = jetForward();
+        camera.position.copy(jetFly.pos).addScaledVector(jf, -17).add(new THREE.Vector3(0, 6.5, 0));
+        camera.rotation.order = "YXZ";
+        camera.lookAt(jetFly.pos.clone().addScaledVector(jf, 70));
+      }
 
       // Searchlights sweep the sky (full 360 yaw, up to nearly vertical); at night only lit jets can be tracked
       const tSec = now * 0.001;
@@ -6541,6 +6772,8 @@
       updateFOBS(dt);
       updateBallistic(dt);
       updateABMVehicles(dt);
+      updateJetWeapons(dt);
+      updateJetUi();
       updatePeace(dt);
       updateDayNight(dt);
       // Update Fighter Jets (with shooting!)
@@ -12507,6 +12740,18 @@
       abmSpawn: (x, z) => { spawnABMVehicle(x, z); return abmVehicles.length; },
       abmVInfo: () => abmVehicles.map((v) => ({ x: +v.pos.x.toFixed(0), z: +v.pos.z.toFixed(0), hp: v.hp, cd: +v.cd.toFixed(1) })),
       threatLvl: () => threatLevel,
+      jetBoard: () => { ensurePlayerJet(); playerPos.copy(jetFly.mesh.position); toggleJet(); return jetFly.on; },
+      jetExit: () => { exitJet(); return jetFly.on; },
+      jetInfo: () => ({ on: jetFly.on, alt: +(jetFly.pos.y - getTerrainHeight(jetFly.pos.x, jetFly.pos.z)).toFixed(1),
+        spd: Math.round(jetFly.speed), rounds: jetRounds.length, bombs: jetBombs.length,
+        opti: units.filter((u) => u.repairT > 0).length, baseHp: Math.round(baseObj.hp) }),
+      jetGun: () => { jetGun(); return jetRounds.length; },
+      jetBomb: () => { jetFly.bombCd = 0; jetBomb(); return jetBombs.length; },
+      jetPlace: (x, y, z, yaw, pitch) => { jetFly.pos.set(x, y, z); jetFly.yaw = yaw; jetFly.pitch = pitch; return true; },
+      optStart: () => { const u = units[0]; if (u) { u.repairT = 10; u.repairRate = 0.2; } return units.filter((q) => q.repairT > 0).length; },
+      unitInfo: () => units.map((u) => ({ t: u.type, hp: Math.round(u.hp), rep: +(u.repairT || 0).toFixed(1) })),
+      basePos: () => ({ x: +baseObj.pos.x.toFixed(1), z: +baseObj.pos.z.toFixed(1), hp: Math.round(baseObj.hp), dead: baseObj.dead }),
+      unitPos: () => units.map((u) => ({ t: u.type, x: +u.pos.x.toFixed(1), z: +u.pos.z.toFixed(1) })),
       killTanks: () => { for (const t of [...tanks]) if (t.iraqi) damageTank(t, 999); return tanks.length; },
       credits: () => (isFinite(mission.credits) ? Math.round(mission.credits) : -1),
       peaceNow: () => { startPeace(); return { nissans: nissans.length, t: Math.round(peaceT) }; },
@@ -12566,7 +12811,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-24.35", tag: "v3.46" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-25.36", tag: "v3.47" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
@@ -12643,6 +12888,16 @@
       }
       playerPos.copy(startPos);
       // شروع بازی در زمان صلح تا بازیکن پدافندش را بچیند
+      jetFly.on = false;
+      for (const r of [...jetRounds]) scene.remove(r.mesh);
+      jetRounds.length = 0;
+      for (const b of [...jetBombs]) scene.remove(b.mesh);
+      jetBombs.length = 0;
+      if (jetFly.mesh) {
+        jetFly.mesh.position.set(PLAYER_JET_HOME.x, getTerrainHeight(PLAYER_JET_HOME.x, PLAYER_JET_HOME.z) + 0.9, PLAYER_JET_HOME.z);
+        jetFly.mesh.rotation.set(0, Math.PI * 0.15, 0);
+        if (jetFly.mesh.userData.ab) jetFly.mesh.userData.ab.visible = false;
+      }
       for (const m of [...ballisticMissiles]) scene.remove(m.mesh);
       ballisticMissiles.length = 0;
       for (const it of [...balIntc]) scene.remove(it.mesh);
