@@ -1561,6 +1561,8 @@
 
     function updateABM(dt) {
       for (const site of abmSites) {
+        if (site.__destroyed) continue;
+        if (site.base && site.__gy0 !== undefined && site.base.position.y < site.__gy0 - 1.6) continue;
         site.cd -= dt;
         if (site.dish) site.dish.rotation.y += dt * 1.7;
         if (site.queue && site.queue.length) {
@@ -1760,6 +1762,7 @@
       site.tubes = 4;                   // چهارلول → چهار رهگیر در هر درگیری
       site.cd = 0.5;
       const gy = getTerrainHeight(x, z);
+      site.__gy0 = gy;
       const SOL = (name) => mine.filter((o) => o.part === name);
       structBases.push(site);
       site.parts = {
@@ -1786,16 +1789,43 @@
       showToast("💥 " + (UNIT_NAMES[u.type] || "سازهٔ پدافندی") + " منهدم شد");
     }
 
+    // انهدام کامل: پرتابگر + کل پایگاه (دیوار/برجک/انبار/پرچم) می‌رود و فقط آوار و آتش می‌ماند
+    function destroyABMSite(a, why) {
+      if (!a || a.__destroyed) return;
+      a.__destroyed = true;
+      const i = abmSites.indexOf(a);
+      if (i >= 0) abmSites.splice(i, 1);
+      const si = structBases.indexOf(a);
+      if (si >= 0) structBases.splice(si, 1);
+      if (a.parts) {
+        for (const key in a.parts) {
+          const part = a.parts[key];
+          if (!part.dead) { part.dead = true; part.hp = 0; collapsePart(a, part); }
+        }
+      }
+      for (const sd of a.solids || []) { const k = solids.indexOf(sd); if (k >= 0) solids.splice(k, 1); }
+      const p0 = a.pos.clone();
+      const gy = getTerrainHeight(p0.x, p0.z);
+      if (a.mesh) scene.remove(a.mesh);
+      if (a.base) scene.remove(a.base);
+      spawnExplosion(p0.clone().setY(gy + 2.2), 5.0);
+      spawnExplosion(p0.clone().setY(gy + 1.0).add(new THREE.Vector3(7, 0, -7)), 3.4);
+      spawnExplosion(p0.clone().setY(gy + 1.0).add(new THREE.Vector3(-7, 0, -6)), 3.0);
+      spawnDust(p0.clone().setY(gy), 34, 18);
+      spawnRubble(p0.x, p0.z, 12, 30, 1.5);
+      spawnRubble(p0.x + 7, p0.z - 7, 8, 18, 1.2);
+      fireZones.push({ x: p0.x, z: p0.z, r: 9, dmgT: 0 });
+      shake = Math.max(shake, 2.0);
+      playNoise(2.2, 320, 32, 0.55);
+      showToast(why === "buried" ? "🕳️ پایگاه ضدموشک زیر خاک دفن شد و از کار افتاد" : "💥💥 پایگاه ضدموشک کاملاً منهدم شد — فقط آتش و آوار ماند");
+    }
+
     function hurtABM(a, dmg) {
+      if (!a || a.__destroyed) return;
       a.hp -= dmg;
       spawnParticle(a.pos.clone().setY(a.pos.y + 2.0), new THREE.Vector3(0, 2.4, 0), 0xffb066, 0.8, 1.0, 2.4, 0.7);
       if (a.hp > 0) return;
-      const i = abmSites.indexOf(a);
-      if (i >= 0) abmSites.splice(i, 1);
-      scene.remove(a.mesh);
-      spawnExplosion(a.pos.clone().setY(a.pos.y + 2.4), 2.6);
-      spawnDust(a.pos.clone(), 9, 8);
-      showToast("💥 سامانهٔ ضدِ موشک بالستیک منهدم شد");
+      destroyABMSite(a);
     }
 
 
@@ -2116,6 +2146,11 @@
       if (part.hp > 0) return;
       part.dead = true;
       collapsePart(site, part);
+      if (site.base && site.parts) {
+        let allDead = true;
+        for (const k in site.parts) if (!site.parts[k].dead) { allDead = false; break; }
+        if (allDead) destroyABMSite(site);
+      }
     }
 
     function collapsePart(site, part) {
@@ -2168,6 +2203,7 @@
       const k = Math.min(1, dt * 2.4);
       for (const site of structBases) {
         if (!site.base) continue;
+        if (site.__gy0 !== undefined && site.base.position.y < site.__gy0 - 3.2) { destroyABMSite(site, "buried"); continue; }
         if (site.__rev !== terrainRev) {
           site.__rev = terrainRev;
           const gy = getTerrainHeight(site.pos.x, site.pos.z);
@@ -2222,6 +2258,11 @@
     }
 
     function damageStructsNear(point, dmg, radius) {
+      for (const a of [...abmSites]) {
+        const d = a.pos.distanceTo(point);
+        const reach = radius + 5;
+        if (d < reach) hurtABM(a, dmg * 0.7 * (1 - (d / reach) * 0.5));
+      }
       for (const site of structBases) {
         if (!site.parts) continue;
         for (const key in site.parts) {
@@ -4363,7 +4404,7 @@
         if (!sl.dead && Math.hypot(sl.pos.x - point.x, sl.pos.z - point.z) < 25) damageSearchlight(sl, 99);
       }
       for (const a of [...abmSites]) {
-        if (Math.hypot(a.pos.x - point.x, a.pos.z - point.z) < 26) hurtABM(a, 60);
+        if (Math.hypot(a.pos.x - point.x, a.pos.z - point.z) < 30) hurtABM(a, 90);
       }
       damageStructsNear(point, 110, 13);
       damageEnemyBasesNear(point, 300, 18);
@@ -11342,6 +11383,10 @@
       clearQ: () => { mission.spawnQ.length = 0; },
       hardKill: () => { for (const j of [...jets]) { scene.remove(j.mesh); jets.splice(jets.indexOf(j), 1); } for (const t of [...tanks]) if (t.iraqi) damageTank(t, 999); },
       abms: () => abmSites.length,
+      bombAt: (x, z) => { heavyImpact(new THREE.Vector3(x, getTerrainHeight(x, z), z)); return { abms: abmSites.length, structs: structBases.length }; },
+      hitABM: (dmg) => { for (const a of [...abmSites]) hurtABM(a, dmg); return abmSites.length; },
+      abmInfo: () => abmSites.map((a) => ({ hp: Math.round(a.hp), gy0: a.__gy0, y: +a.base.position.y.toFixed(2),
+        parts: Object.keys(a.parts || {}).filter((k) => !a.parts[k].dead).length })),
       ebs: () => enemyBases.length,
       ebHp: () => enemyBases.map((b) => (b.dead ? "خراب" : Math.round(b.hp))),
       cruises: () => cruiseMissiles.length,
@@ -11382,7 +11427,7 @@
     };
 
     // ---------- نسخه و کش: برچسب پایین منو + دکمهٔ به‌روزرسانی ----------
-    const BUILD = { id: "2026-12-24.29", tag: "v3.40" };   // با هر انتشار، این و version.json را یکی کنید
+    const BUILD = { id: "2026-12-24.30", tag: "v3.41" };   // با هر انتشار، این و version.json را یکی کنید
     (function versionChip() {
       const label = document.getElementById("ver-label");
       const btn = document.getElementById("ver-check");
