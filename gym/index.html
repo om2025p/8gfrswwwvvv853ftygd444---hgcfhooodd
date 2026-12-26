@@ -1185,6 +1185,7 @@
                     <button onclick="deleteOldHistory(); toggleMenu()"><span class="icon">🗑️</span> حذف تاریخچه قدیمی</button>
                     <button onclick="emptyTrash(); toggleMenu()"><span class="icon">🔥</span> خالی کردن سطل زباله</button>
                     <button onclick="openManageExercises(); toggleMenu()"><span class="icon">⚙️</span> مدیریت حرکات</button>
+                    <button onclick="openBaseEditor(); toggleMenu()"><span class="icon">🎯</span> ویرایش پایه‌ها</button>
                 </div>
             </div>
             <input type="file" id="importFile" style="display:none" accept=".json" onchange="importData(event)">
@@ -1263,6 +1264,29 @@
                 <div style="margin-top: 25px; border-top: 2px dashed var(--border-color); padding-top: 15px;">
                     <label style="font-size: 0.9rem; margin-bottom: 10px; display: block; color: var(--secondary-color);">📦 انبار حرکات (بایگانی):</label>
                     <div id="archivedExerciseList"></div>
+                </div>
+            </details>
+
+            <details id="sec-base" class="card">
+                <summary>🎯 ویرایش پایه‌ها و کپی از تاریخچه</summary>
+
+                <div style="margin-top: 15px;">
+                    <label style="font-size: 0.9rem; margin-bottom: 10px; display: block; color: var(--primary-color);">۱) نوع برنامه‌ای که می‌خواهی پایه‌هایش را عوض کنی:</label>
+                    <div style="display: flex; gap: 8px; margin-bottom: 15px;">
+                        <button id="baseTabHeavy" onclick="setBaseEditType('heavy')">🔴 سنگین</button>
+                        <button id="baseTabLight" onclick="setBaseEditType('light')">🟢 سبک</button>
+                    </div>
+                    <div id="baseEditorList"></div>
+                </div>
+
+                <div style="margin-top: 25px; border-top: 2px dashed var(--border-color); padding-top: 15px;">
+                    <label style="font-size: 0.9rem; margin-bottom: 10px; display: block; color: var(--primary-color);">۲) کپی پایه‌ها از یک جلسه‌ی تاریخچه:</label>
+                    <p style="font-size: 0.78rem; color: var(--secondary-color); margin-bottom: 10px;">
+                        مجموع انجام‌شده‌ی همان حرکت در آن جلسه، پایه‌ی جدید می‌شود (برای حرکات دوطرفه، بیشترین مقدار بین راست و چپ).
+                    </p>
+                    <select id="baseCopySession" style="width: 100%; padding: 8px; margin-bottom: 10px;"></select>
+                    <button onclick="previewBaseCopy()" class="btn-submit" style="padding: 10px;">👁️ پیش‌نمایش</button>
+                    <div id="baseCopyPreview" style="margin-top: 15px;"></div>
                 </div>
             </details>
 
@@ -3686,6 +3710,9 @@ let filePath = localStorage.getItem(FILEPATH_KEY);
                 archivedContainer.appendChild(div);
             });
         }
+
+        renderBaseEditor();
+        renderBaseCopySessions();
     }
 
     function updateExerciseSetCount(index, newCountVal) {
@@ -3762,6 +3789,226 @@ let filePath = localStorage.getItem(FILEPATH_KEY);
         switchTab('workout');
         document.getElementById('sec-manage').open = true;
         document.getElementById('sec-manage').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    // =======================================================
+    // ویرایش پایه‌ها (سنگین/سبک جدا) و کپی از تاریخچه
+    // =======================================================
+    let baseEditType = 'heavy';
+    let baseCopyPreviewData = [];
+
+    function openBaseEditor() {
+        switchTab('workout');
+        const sec = document.getElementById('sec-base');
+        if (sec) {
+            sec.open = true;
+            sec.scrollIntoView({ behavior: 'smooth' });
+        }
+        renderBaseEditor();
+        renderBaseCopySessions();
+    }
+
+    function setBaseEditType(type) {
+        baseEditType = type === 'light' ? 'light' : 'heavy';
+        renderBaseEditor();
+    }
+
+    function getBaseTabStyle(isActive) {
+        const base = 'flex:1;padding:8px;border-radius:8px;cursor:pointer;font-weight:bold;font-family:inherit;border:1px solid var(--primary-color);';
+        return isActive
+            ? base + 'background:var(--primary-color);color:#fff;'
+            : base + 'background:transparent;color:var(--primary-color);';
+    }
+
+    function renderBaseEditor() {
+        const list = document.getElementById('baseEditorList');
+        if (!list) return;
+
+        const heavyTab = document.getElementById('baseTabHeavy');
+        const lightTab = document.getElementById('baseTabLight');
+        if (heavyTab) heavyTab.style.cssText = getBaseTabStyle(baseEditType === 'heavy');
+        if (lightTab) lightTab.style.cssText = getBaseTabStyle(baseEditType === 'light');
+
+        const exercises = workoutData[baseEditType] || [];
+        if (exercises.length === 0) {
+            list.innerHTML = '<p style="font-size:0.8rem;color:var(--secondary-color);text-align:center;">لیست این نوع خالی است.</p>';
+            return;
+        }
+
+        const unitOptions = (currentUnit) => {
+            const units = ['تکرار', 'ثانیه'];
+            if (currentUnit && units.indexOf(currentUnit) === -1) units.push(currentUnit);
+            return units.map(u => `<option value="${escapeHtml(u)}"${u === currentUnit ? ' selected' : ''}>${escapeHtml(u)}</option>`).join('');
+        };
+
+        let html = '<div style="display:flex;flex-direction:column;gap:8px;">';
+        exercises.forEach((ex, index) => {
+            html += `
+                <div style="display:flex;align-items:center;gap:8px;background:var(--row-bg);border:1px solid var(--border-color);border-radius:10px;padding:8px;">
+                    <span style="flex:1;font-size:0.85rem;">${escapeHtml(ex.name)}${ex.side ? ' <span style="font-size:0.7rem;color:var(--secondary-color);">(دوطرفه)</span>' : ''}</span>
+                    <input type="number" min="1" value="${ex.target}" title="پایه" style="width:70px;padding:6px;text-align:center;" onchange="updateBaseTarget(${index}, this.value)">
+                    <select style="width:90px;padding:6px;font-size:0.8rem;" onchange="updateBaseUnit(${index}, this.value)">${unitOptions(ex.unit)}</select>
+                </div>`;
+        });
+        html += '</div>';
+        list.innerHTML = html;
+    }
+
+    function updateBaseTarget(index, newVal) {
+        const ex = workoutData[baseEditType] && workoutData[baseEditType][index];
+        if (!ex) return;
+        const val = parseInt(newVal, 10);
+        if (isNaN(val) || val < 1) {
+            alert('⚠️ پایه باید عددی ۱ یا بیشتر باشد.');
+            renderBaseEditor();
+            return;
+        }
+        if (val === ex.target) return;
+        saveDraft();
+        ex.target = val;
+        saveWorkoutData();
+        if (!loadDraft()) initWorkout();
+        renderBaseEditor();
+    }
+
+    function updateBaseUnit(index, newUnit) {
+        const ex = workoutData[baseEditType] && workoutData[baseEditType][index];
+        if (!ex) return;
+        const unit = (newUnit || '').trim() || 'تکرار';
+        if (unit === ex.unit) return;
+        saveDraft();
+        ex.unit = unit;
+        saveWorkoutData();
+        if (!loadDraft()) initWorkout();
+        renderBaseEditor();
+    }
+
+    function parsePersianNumber(value) {
+        if (value === null || value === undefined) return NaN;
+        const normalized = String(value)
+            .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+            .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+            .replace(/[^\d]/g, '');
+        return normalized ? parseInt(normalized, 10) : NaN;
+    }
+
+    function getHistoryRecords() {
+        try {
+            return JSON.parse(localStorage.getItem(STORAGE_KEYS.HISTORY) || '[]');
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function renderBaseCopySessions() {
+        const sel = document.getElementById('baseCopySession');
+        if (!sel) return;
+        const history = getHistoryRecords();
+        if (history.length === 0) {
+            sel.innerHTML = '<option value="">— تاریخچه‌ای وجود ندارد —</option>';
+            return;
+        }
+        const previousValue = sel.value;
+        sel.innerHTML = history.slice(0, 10).map(rec => {
+            const typeLabel = rec.typeCode === 'light' ? 'سبک' : 'سنگین';
+            return `<option value="${rec.id}">${escapeHtml(rec.date || '')} - ${escapeHtml(rec.time || '')} (${typeLabel})</option>`;
+        }).join('');
+        if (previousValue && sel.querySelector(`option[value="${previousValue}"]`)) sel.value = previousValue;
+    }
+
+    function previewBaseCopy() {
+        const sel = document.getElementById('baseCopySession');
+        const box = document.getElementById('baseCopyPreview');
+        if (!sel || !box) return;
+
+        const record = getHistoryRecords().find(r => r.id === parseInt(sel.value, 10));
+        if (!record) {
+            box.innerHTML = '';
+            alert('⚠️ لطفاً یک جلسه از تاریخچه انتخاب کنید.');
+            return;
+        }
+
+        const type = record.typeCode === 'light' ? 'light' : 'heavy';
+        const typeLabel = type === 'light' ? 'سبک' : 'سنگین';
+        baseCopyPreviewData = [];
+
+        (workoutData[type] || []).forEach((ex, index) => {
+            const recEx = (record.exercises || []).find(e => e.name === ex.name);
+            let value = null;
+            if (recEx) {
+                if (ex.side) {
+                    const values = [parsePersianNumber(recEx.r), parsePersianNumber(recEx.l)].filter(v => !isNaN(v));
+                    value = values.length ? Math.max.apply(null, values) : null;
+                } else {
+                    const parsed = parsePersianNumber(recEx.value);
+                    value = isNaN(parsed) ? null : parsed;
+                }
+                if (value !== null && value < 1) value = null;
+            }
+            baseCopyPreviewData.push({
+                index: index,
+                name: ex.name,
+                current: ex.target,
+                value: value,
+                unit: (recEx && recEx.unit) || ex.unit
+            });
+        });
+
+        const foundCount = baseCopyPreviewData.filter(r => r.value !== null).length;
+        let html = `
+            <p style="font-size:0.8rem;color:var(--secondary-color);margin-bottom:10px;">
+                جلسه‌ی <b>${typeLabel}</b> — ${toPersianDigits(foundCount)} حرکت تطبیق داده شد. پایه‌ی جدید فقط برای همین نوع اعمال می‌شود.
+            </p>
+            <div style="display:flex;flex-direction:column;gap:8px;">`;
+
+        baseCopyPreviewData.forEach(row => {
+            const selectable = row.value !== null;
+            html += `
+                <label style="display:flex;align-items:center;gap:10px;background:var(--row-bg);border:1px solid var(--border-color);border-radius:10px;padding:8px;${selectable ? 'cursor:pointer;' : 'opacity:0.6;'}">
+                    <input type="checkbox" id="baseCopyChk-${row.index}" style="width:auto;" ${selectable ? 'checked' : 'disabled'}>
+                    <span style="flex:1;font-size:0.85rem;">${escapeHtml(row.name)}</span>
+                    ${selectable
+                        ? `<span style="font-size:0.85rem;color:var(--primary-color);font-weight:bold;">از ${toPersianDigits(row.current)} به ${toPersianDigits(row.value)}</span>`
+                        : `<span style="font-size:0.75rem;color:var(--secondary-color);">⚠️ در این جلسه ثبت نشده</span>`}
+                </label>`;
+        });
+
+        html += `</div>
+            <button onclick="applyBaseCopy()" class="btn-submit" style="margin-top:15px;padding:10px;">✅ اعمال پایه‌های انتخاب‌شده</button>`;
+        box.innerHTML = html;
+    }
+
+    function applyBaseCopy() {
+        const sel = document.getElementById('baseCopySession');
+        if (!sel) return;
+        const record = getHistoryRecords().find(r => r.id === parseInt(sel.value, 10));
+        if (!record) return;
+        const type = record.typeCode === 'light' ? 'light' : 'heavy';
+
+        saveDraft();
+        let applied = 0;
+        baseCopyPreviewData.forEach(row => {
+            const chk = document.getElementById(`baseCopyChk-${row.index}`);
+            if (!chk || !chk.checked || row.value === null) return;
+            const ex = workoutData[type][row.index];
+            if (!ex || ex.name !== row.name) return;
+            ex.target = row.value;
+            if (row.unit) ex.unit = row.unit;
+            applied++;
+        });
+
+        if (applied === 0) {
+            alert('⚠️ هیچ حرکتی برای اعمال انتخاب نشده است.');
+            return;
+        }
+
+        saveWorkoutData();
+        if (!loadDraft()) initWorkout();
+        baseEditType = type;
+        renderBaseEditor();
+        renderExerciseManager();
+        document.getElementById('baseCopyPreview').innerHTML = '';
+        alert(`✅ پایه‌ی ${toPersianDigits(applied)} حرکت از تاریخچه اعمال شد.`);
     }
 
     // سرویس ورکر اکنون به صورت مرکزی از منوی اصلی مدیریت می‌شود
