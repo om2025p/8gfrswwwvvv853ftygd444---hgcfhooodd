@@ -1,4 +1,4 @@
-const CACHE_NAME = 'profit-calculator-v167';
+const CACHE_NAME = 'profit-calculator-v168';
 const ASSETS = [
   'index.html',
   'calc1.html',
