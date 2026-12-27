@@ -197,67 +197,33 @@
             white-space: nowrap;
         }
 
-        .goal-rate-wrap {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-
-        .goal-rate-wrap input {
-            flex: 1 1 auto;
-            min-width: 0;
-            margin: 0;
-            padding: 9px;
-            font-size: 0.9rem;
-            text-align: center;
-        }
-
-        .goal-rate-wrap button {
-            flex: 0 0 auto;
-            width: 34px;
-            height: 34px;
-            border-radius: 50%;
-            border: 1px solid rgba(255, 255, 255, 0.18);
-            background: rgba(255, 255, 255, 0.05);
-            color: #ffffff;
-            font-family: inherit;
-            font-size: 1rem;
-            line-height: 1;
-            cursor: pointer;
-        }
-
-        .goal-rate-wrap button:hover {
-            border-color: #00c853;
-        }
-
-        .goal-rate-info {
-            margin-top: 6px;
-            font-size: 0.72rem;
-            opacity: 0.7;
-            line-height: 1.6;
-        }
-
-        .goal-grid + .goal-grid {
-            margin-top: 12px;
-        }
-
-        .goal-grid {
+        .goal-simple {
             display: grid;
             grid-template-columns: 1fr 1fr;
             gap: 10px;
-            align-items: end;
-            margin-top: 14px;
         }
 
-        .goal-forecast {
+        .goal-simple input {
+            margin: 0;
             padding: 10px;
-            border-radius: 10px;
-            border: 1px solid rgba(0, 200, 83, 0.35);
-            background: rgba(0, 200, 83, 0.08);
+            font-size: 1rem;
+        }
+
+        .goal-summary {
+            margin-top: 14px;
+            font-size: 0.88rem;
+            line-height: 1.9;
+        }
+
+        .goal-summary b {
             font-family: 'Roboto Mono', monospace;
-            font-size: 0.92rem;
-            text-align: center;
-            direction: ltr;
+            font-size: 0.95rem;
+            color: #00e676;
+        }
+
+        .goal-summary .goal-rate-line {
+            font-size: 0.72rem;
+            opacity: 0.65;
         }
 
         .goal-save-row {
@@ -1044,7 +1010,18 @@
                         <span class="chev" id="goal-arrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
                     </button>
                     <div id="goal-content">
-                        <span class="goal-label">📅 تاریخ هدف (خورشیدی):</span>
+                        <div class="goal-simple">
+                            <div>
+                                <span class="goal-label">💰 مبلغ فعلی من:</span>
+                                <input type="text" id="goal-capital" inputmode="numeric" placeholder="243,280">
+                            </div>
+                            <div>
+                                <span class="goal-label">🎯 مبلغ هدف:</span>
+                                <input type="text" id="goal-amount" inputmode="numeric" placeholder="268,658">
+                            </div>
+                        </div>
+
+                        <span class="goal-label" style="margin-top: 14px;">📅 تاریخ هدف (خورشیدی):</span>
                         <div class="goal-date-row">
                             <input type="number" id="goal-day" min="1" max="31" inputmode="numeric">
                             <span class="unit">/</span>
@@ -1059,42 +1036,7 @@
                             <button type="button" data-goal-months="12">۱ سال</button>
                         </div>
 
-                        <div class="goal-grid">
-                            <div>
-                                <span class="goal-label">💰 سرمایهٔ فعلی من:</span>
-                                <input type="text" id="goal-capital" inputmode="numeric" placeholder="65,768">
-                            </div>
-                            <div>
-                                <span class="goal-label">🎯 مبلغ هدف:</span>
-                                <input type="text" id="goal-amount" inputmode="numeric" placeholder="70,000">
-                            </div>
-                        </div>
-
-                        <div class="goal-grid">
-                            <div>
-                                <span class="goal-label">📊 نرخ سالانه (٪) — از تب‌ها:</span>
-                                <div class="goal-rate-wrap">
-                                    <input type="text" id="goal-rate" inputmode="decimal" placeholder="خودکار">
-                                    <button type="button" id="goal-rate-reset" title="برگرداندن به نرخ تب‌ها">↺</button>
-                                </div>
-                            </div>
-                            <div>
-                                <span class="goal-label">➕ واریزی ماهیانه (اختیاری):</span>
-                                <input type="text" id="goal-monthly" inputmode="numeric" placeholder="0">
-                            </div>
-                        </div>
-                        <div class="goal-rate-info" id="goal-rate-info"></div>
-
-                        <div class="goal-grid">
-                            <div>
-                                <span class="goal-label">📅 پیش‌بینی در این تاریخ:</span>
-                                <div class="goal-forecast" id="goal-forecast">--</div>
-                            </div>
-                            <div>
-                                <span class="goal-label">📈 سود خالص این بازه:</span>
-                                <div class="goal-forecast" id="goal-profit">--</div>
-                            </div>
-                        </div>
+                        <div class="goal-summary" id="goal-summary"></div>
 
                         <div id="goal-verdict" class="goal-status"></div>
                         <div id="goal-result"></div>
@@ -1364,7 +1306,7 @@
                     rerender();
                 });
             });
-            /* ---------- کارت «هدف من» — مستقل از مبالغ تب‌ها (فقط نرخ از تب‌ها) ---------- */
+            /* ---------- کارت «هدف من» — ساده: دو کادر + تاریخ ---------- */
             const goalBtn = document.getElementById('goal-toggle-btn');
             const goalContent = document.getElementById('goal-content');
             const goalArrow = document.getElementById('goal-arrow');
@@ -1373,15 +1315,9 @@
             const goalYearInput = document.getElementById('goal-year');
             const goalCapitalInput = document.getElementById('goal-capital');
             const goalAmountInput = document.getElementById('goal-amount');
-            const goalRateInput = document.getElementById('goal-rate');
-            const goalRateReset = document.getElementById('goal-rate-reset');
-            const goalRateInfo = document.getElementById('goal-rate-info');
-            const goalMonthlyInput = document.getElementById('goal-monthly');
             const goalNameInput = document.getElementById('goal-name');
-            const goalForecastEl = document.getElementById('goal-forecast');
-            const goalProfitEl = document.getElementById('goal-profit');
+            const goalSummaryEl = document.getElementById('goal-summary');
             const goalVerdictEl = document.getElementById('goal-verdict');
-            const goalResult = document.getElementById('goal-result');
             const goalSaveBtn = document.getElementById('goal-save-btn');
             const goalListToggle = document.getElementById('goal-list-toggle');
             const goalListArrow = document.getElementById('goal-list-arrow');
@@ -1390,11 +1326,6 @@
             const goalPill = document.getElementById('goal-pill');
 
             const goalClean = (v) => (v === undefined || v === null ? '' : String(v)).replace(/[^\d]/g, '');
-            const goalCleanRate = (v) => {
-                const raw = (v === undefined || v === null ? '' : String(v)).replace(/[^\d.]/g, '');
-                const parts = raw.split('.');
-                return parts.length > 1 ? parts[0] + '.' + parts.slice(1).join('').slice(0, 4) : raw;
-            };
             const goalNumber = (v) => {
                 const raw = (v === undefined || v === null ? '' : String(v)).replace(/,/g, '').trim();
                 const n = parseFloat(raw);
@@ -1516,27 +1447,19 @@
                 return { rate: rate, tabs: markedTabs.length, weighted: weightSum > 0 };
             }
 
-            function currentGoalRate() {
-                const typed = parseFloat(goalCleanRate(goalRateInput.value));
-                if (!isNaN(typed) && typed > 0) return { rate: typed, manual: true };
-                const auto = autoGoalRate();
-                return { rate: auto.rate, manual: false, tabs: auto.tabs };
-            }
-
-            function computeGoalSums(capital, annualRatePercent, monthlyDeposit, years) {
-                const synthetic = {
+            function computeGoalSums(capital, annualRatePercent, years) {
+                const res = runCompoundingCalculation({
                     initialAmount: String(capital),
                     rate: String(annualRatePercent),
                     rateType: 'annual',
                     compoundFrequency: '1',
                     customFrequency: '',
-                    monthlyDeposit: String(monthlyDeposit || 0),
+                    monthlyDeposit: '',
                     annualIncreaseMonthlyDeposit: '',
                     biMonthlyDeposit: ''
-                };
-                const res = runCompoundingCalculation(synthetic, years, {
+                }, years, {
                     includeInitial: true,
-                    includeMonthly: Number(monthlyDeposit) > 0,
+                    includeMonthly: false,
                     includeAnnualIncrease: false,
                     includeBimonthly: false,
                     includeProfit: true,
@@ -1544,7 +1467,6 @@
                 });
                 return {
                     finalAmount: res.finalAmount,
-                    principal: res.principal,
                     netProfit: res.finalAmount.minus(res.principal)
                 };
             }
@@ -1562,28 +1484,15 @@
                 localStorage.setItem('goals', JSON.stringify(list));
             }
 
-            function goalInputsSnapshot() {
-                return {
-                    capital: goalClean(goalCapitalInput.value),
-                    amount: goalClean(goalAmountInput.value),
-                    rate: goalCleanRate(goalRateInput.value),
-                    monthly: goalClean(goalMonthlyInput.value)
-                };
-            }
-
             function goalStatusFor(goal) {
                 const span = goalSpanFor(goal);
-                const snapped = goalInputsSnapshot();
-                const capital = new Decimal(goalClean(goal.capital) || snapped.capital || 0);
+                const capital = new Decimal(goalClean(goal.capital) || goalClean(goalCapitalInput.value) || 0);
                 const amount = new Decimal(goalClean(goal.amount) || 0);
-                const monthly = Number(goalClean(goal.monthly) || 0);
-                const manualRate = parseFloat(goalCleanRate(goal.rate));
-                const rate = !isNaN(manualRate) && manualRate > 0 ? manualRate : autoGoalRate().rate;
                 if (!span) return { ok: false, finalText: '--', short: 'تاریخ گذشته' };
-                if (!capital.greaterThan(0)) return { ok: false, finalText: '--', short: 'بدون سرمایه' };
-                const sums = computeGoalSums(capital.toNumber(), rate, monthly, span.years);
+                if (!capital.greaterThan(0)) return { ok: false, finalText: '--', short: 'بدون مبلغ فعلی' };
+                const sums = computeGoalSums(capital.toNumber(), autoGoalRate().rate, span.years);
                 const finalText = formatLargeNumber(sums.finalAmount);
-                if (!amount.greaterThan(0)) return { ok: false, finalText, short: 'بدون مبلغ' };
+                if (!amount.greaterThan(0)) return { ok: false, finalText, short: 'بدون هدف' };
                 if (!amount.greaterThan(sums.finalAmount)) {
                     return { ok: true, finalText, short: '✅ زده می‌شود' };
                 }
@@ -1598,18 +1507,18 @@
                 const goals = loadGoals();
                 if (goalCountEl) goalCountEl.textContent = String(goals.length);
                 if (!goals.length) {
-                    goalListEl.innerHTML = '<div class="goal-item" style="opacity: 0.7;">هنوز هدفی ذخیره نشده — سرمایه، تاریخ و مبلغ را بگذارید و «➕ ذخیره» را بزنید.</div>';
+                    goalListEl.innerHTML = '<div class="goal-item" style="opacity: 0.7;">هنوز هدفی ذخیره نشده — دو کادر و تاریخ را پر کن و «➕ ذخیره» را بزن.</div>';
                     return;
                 }
                 let html = '';
                 goals.forEach((goal) => {
                     const st = goalStatusFor(goal);
                     const color = st.ok ? '#00e676' : '#ff8a80';
-                    const capitalText = formatLargeNumber(new Decimal(goalClean(goal.capital) || goalInputsSnapshot().capital || 0));
+                    const capitalText = formatLargeNumber(new Decimal(goalClean(goal.capital) || goalClean(goalCapitalInput.value) || 0));
                     html += '<div class="goal-item" data-goal-id="' + escapeGoalText(goal.id) + '">' +
                         '<div class="goal-item-main">' +
                         '<div class="goal-item-name">' + escapeGoalText(goal.name) + '</div>' +
-                        '<div class="goal-item-meta">' + formatJalali(goal) + ' · سرمایه ' + capitalText +
+                        '<div class="goal-item-meta">' + formatJalali(goal) + ' · فعلی ' + capitalText +
                         ' · هدف ' + formatLargeNumber(new Decimal(goalClean(goal.amount) || 0)) +
                         ' · پیش‌بینی ' + st.finalText +
                         '</div>' +
@@ -1628,75 +1537,58 @@
                 setGoalInputs({ jy: Number(goal.jy), jm: Number(goal.jm), jd: Number(goal.jd) });
                 goalCapitalInput.value = goalFormatAmount(goalClean(goal.capital));
                 goalAmountInput.value = goalFormatAmount(goalClean(goal.amount));
-                goalRateInput.value = goalCleanRate(goal.rate);
-                goalMonthlyInput.value = goalFormatAmount(goalClean(goal.monthly));
                 goalNameInput.value = goal.name || '';
                 localStorage.setItem('goalCapital', goalClean(goal.capital));
                 localStorage.setItem('goalAmount', goalClean(goal.amount));
-                localStorage.setItem('goalRate', goalCleanRate(goal.rate));
-                localStorage.setItem('goalMonthly', goalClean(goal.monthly));
                 setGoalOpen(true);
                 renderGoal();
             }
 
             function renderGoal() {
-                if (!goalResult) return;
+                if (!goalSummaryEl) return;
                 const target = readGoalDate();
-                const todayJ = toJalali(new Date());
-                const rateInfo = currentGoalRate();
-
-                if (goalRateInfo) {
-                    const auto = autoGoalRate();
-                    const autoText = auto.tabs ? goalRateText(auto.rate) + '٪' : '—';
-                    if (rateInfo.manual) {
-                        goalRateInfo.textContent = 'نرخ دستی شما • نرخ تب‌ها: ' + autoText;
-                    } else {
-                        goalRateInfo.textContent = auto.tabs
-                            ? 'نرخ از ' + auto.tabs + ' تب تیک‌خورده (' + (auto.weighted ? 'میانگین وزنی' : 'میانگین ساده') + '): ' + autoText
-                            : 'هیچ تبی تیک نخورده — نرخ را دستی وارد کنید.';
-                    }
-                }
-                if (goalRateInput) goalRateInput.placeholder = rateInfo.manual ? '' : (autoGoalRate().tabs ? goalRateText(rateInfo.rate) : 'خودکار');
-                const rateSane = isFinite(rateInfo.rate) && rateInfo.rate <= 1000;
-                if (goalRateInfo && !rateSane) {
-                    goalRateInfo.textContent = '⚠️ نرخ محاسبه‌شده غیرعادی است (' + goalRateText(rateInfo.rate) + '٪) — نرخ سالانه را دستی وارد کنید.';
-                }
-
                 if (!target) {
                     if (goalPill) goalPill.textContent = '—';
-                    if (goalForecastEl) goalForecastEl.textContent = '--';
-                    if (goalProfitEl) goalProfitEl.textContent = '--';
+                    goalSummaryEl.innerHTML = '';
                     goalVerdictEl.innerHTML = '<div class="goal-status warn">تاریخ هدف را کامل وارد کنید.</div>';
-                    goalResult.innerHTML = '';
                     renderGoalList();
                     return;
                 }
                 const span = goalSpanFor(target);
                 if (!span) {
                     if (goalPill) goalPill.textContent = '—';
-                    if (goalForecastEl) goalForecastEl.textContent = '--';
-                    if (goalProfitEl) goalProfitEl.textContent = '--';
-                    goalVerdictEl.innerHTML = '<div class="goal-status warn">تاریخ هدف باید بعد از امروز (' + formatJalali(todayJ) + ') باشد.</div>';
-                    goalResult.innerHTML = '';
+                    goalSummaryEl.innerHTML = '';
+                    goalVerdictEl.innerHTML = '<div class="goal-status warn">تاریخ هدف باید بعد از امروز (' +
+                        formatJalali(toJalali(new Date())) + ') باشد.</div>';
                     renderGoalList();
                     return;
                 }
                 if (goalPill) goalPill.textContent = describeGoalChip(span.days);
 
-                const capital = Number(goalClean(goalCapitalInput.value) || 0);
-                const monthly = Number(goalClean(goalMonthlyInput.value) || 0);
+                const capital = goalNumber(goalClean(goalCapitalInput.value));
                 if (!(capital > 0)) {
-                    if (goalForecastEl) goalForecastEl.textContent = '--';
-                    if (goalProfitEl) goalProfitEl.textContent = '--';
-                    goalVerdictEl.innerHTML = '<div class="goal-status warn">💰 سرمایهٔ فعلی خود را وارد کنید.</div>';
-                    goalResult.innerHTML = '';
+                    goalSummaryEl.innerHTML = '';
+                    goalVerdictEl.innerHTML = '<div class="goal-status warn">💰 مبلغ فعلی خود را وارد کنید.</div>';
                     renderGoalList();
                     return;
                 }
 
-                const sums = computeGoalSums(capital, rateInfo.rate, monthly, span.years);
-                if (goalForecastEl) goalForecastEl.textContent = formatLargeNumber(sums.finalAmount);
-                if (goalProfitEl) goalProfitEl.textContent = formatLargeNumber(sums.netProfit);
+                const auto = autoGoalRate();
+                if (!isFinite(auto.rate) || auto.rate > 1000) {
+                    goalSummaryEl.innerHTML = '<div class="goal-status warn">⚠️ نرخ تب‌ها غیرعادی است (' + goalRateText(auto.rate) +
+                        '٪) — در تب‌ها نوع نرخ (روزانه/سالانه) را چک کنید.</div>';
+                    goalVerdictEl.innerHTML = '';
+                    renderGoalList();
+                    return;
+                }
+
+                const sums = computeGoalSums(capital, auto.rate, span.years);
+                const capitalDecimal = new Decimal(capital);
+                goalSummaryEl.innerHTML =
+                    '📅 پیش‌بینی در ' + formatJalali(target) + ': <b>' + formatLargeNumber(sums.finalAmount) + '</b>' +
+                    '<br>📈 سود: <b>' + formatLargeNumber(sums.netProfit) + '</b>' +
+                    '<div class="goal-rate-line">نرخ: ' + goalRateText(auto.rate) + '٪ سالانه' +
+                    (auto.tabs ? ' (میانگین وزنی ' + auto.tabs + ' تب)' : ' (تبی تیک نخورده)') + '</div>';
 
                 const rawGoal = goalClean(goalAmountInput.value);
                 const goalAmount = rawGoal === '' ? new Decimal(0) : new Decimal(rawGoal);
@@ -1707,25 +1599,14 @@
                         formatLargeNumber(sums.finalAmount.minus(goalAmount)) + ' بیشتر از هدف.</div>';
                 } else {
                     const shortfall = goalAmount.minus(sums.finalAmount);
-                    const monthlyCount = Math.max(1, Math.round(span.years * 12));
                     let extra = '';
                     const neededRate = (Math.pow(goalAmount.toNumber() / capital, 1 / span.days) - 1) * 100;
                     if (isFinite(neededRate) && neededRate > 0) {
                         extra += '<br>یا نرخ روزانهٔ حدود ' + neededRate.toFixed(3) + '٪ لازم است.';
                     }
-                    extra += '<br>یا واریز ماهیانهٔ حدود ' + formatLargeNumber(shortfall.div(monthlyCount)) +
-                        ' لازم است (بدون احتساب سودِ خودِ واریزی).';
-                    goalVerdictEl.innerHTML = '<div class="goal-status miss">⛔ ' + formatLargeNumber(shortfall) + ' کمبود دارید.' + extra + '</div>';
+                    goalVerdictEl.innerHTML = '<div class="goal-status miss">⛔ ' + formatLargeNumber(shortfall) +
+                        ' کمبود دارید.' + extra + '</div>';
                 }
-
-                const deposits = sums.principal.minus(new Decimal(capital));
-                let rows = deposits.greaterThan(0)
-                    ? '<div class="goal-line"><span>➕ واریزی‌های این بازه</span><b>' + formatLargeNumber(deposits) + '</b></div>'
-                    : '';
-                if (monthly > 0 && span.years * 12 < 1) {
-                    rows += '<div class="goal-status warn" style="margin-top: 8px;">⏳ این بازه کمتر از یک ماه است؛ واریزی ماهیانه هنوز اعمال نمی‌شود (واریزی‌ها پایان هر ماه حساب می‌شوند).</div>';
-                }
-                goalResult.innerHTML = rows;
 
                 renderGoalList();
             }
@@ -1750,8 +1631,6 @@
                 setGoalInputs(validSaved ? { jy: saved[0], jm: saved[1], jd: saved[2] } : addJalaliMonths(todayJ, 1));
                 goalCapitalInput.value = goalFormatAmount(goalClean(localStorage.getItem('goalCapital') || ''));
                 goalAmountInput.value = goalFormatAmount(goalClean(localStorage.getItem('goalAmount') || ''));
-                goalRateInput.value = goalCleanRate(localStorage.getItem('goalRate') || '');
-                goalMonthlyInput.value = goalFormatAmount(goalClean(localStorage.getItem('goalMonthly') || ''));
                 setGoalOpen(localStorage.getItem('goalOpen') === '1');
                 setGoalListOpen(localStorage.getItem('goalListOpen') === '1');
 
@@ -1765,25 +1644,13 @@
                     });
                 });
 
-                [goalCapitalInput, goalAmountInput, goalMonthlyInput].forEach((inp) => {
+                [goalCapitalInput, goalAmountInput].forEach((inp) => {
                     inp.addEventListener('input', () => {
                         const digits = goalClean(inp.value);
                         inp.value = goalFormatAmount(digits);
-                        localStorage.setItem(inp.id === 'goal-capital' ? 'goalCapital' : (inp.id === 'goal-amount' ? 'goalAmount' : 'goalMonthly'), digits);
+                        localStorage.setItem(inp.id === 'goal-capital' ? 'goalCapital' : 'goalAmount', digits);
                         renderGoal();
                     });
-                });
-
-                goalRateInput.addEventListener('input', () => {
-                    goalRateInput.value = goalCleanRate(goalRateInput.value);
-                    localStorage.setItem('goalRate', goalRateInput.value);
-                    renderGoal();
-                });
-
-                goalRateReset.addEventListener('click', () => {
-                    goalRateInput.value = '';
-                    localStorage.setItem('goalRate', '');
-                    renderGoal();
                 });
 
                 document.querySelectorAll('[data-goal-months]').forEach((btn) => {
@@ -1796,9 +1663,9 @@
 
                 goalSaveBtn.addEventListener('click', () => {
                     const target = normalizeGoalDate();
-                    const snapped = goalInputsSnapshot();
-                    if (snapped.capital === '' || !(Number(snapped.capital) > 0)) {
-                        goalVerdictEl.innerHTML = '<div class="goal-status warn">برای ذخیره، اول سرمایهٔ فعلی را وارد کنید.</div>';
+                    const capital = goalClean(goalCapitalInput.value);
+                    if (capital === '' || !(Number(capital) > 0)) {
+                        goalVerdictEl.innerHTML = '<div class="goal-status warn">برای ذخیره، اول مبلغ فعلی را وارد کنید.</div>';
                         return;
                     }
                     const goals = loadGoals();
@@ -1806,10 +1673,8 @@
                     goals.push({
                         id: 'g' + Date.now() + Math.floor(Math.random() * 1000),
                         name: name,
-                        capital: snapped.capital,
-                        amount: snapped.amount,
-                        rate: snapped.rate,
-                        monthly: snapped.monthly,
+                        capital: capital,
+                        amount: goalClean(goalAmountInput.value),
                         jy: target.jy,
                         jm: target.jm,
                         jd: target.jd

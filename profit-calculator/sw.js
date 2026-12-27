@@ -1,4 +1,4 @@
-const CACHE_NAME = 'profit-calculator-v181';
+const CACHE_NAME = 'profit-calculator-v182';
 const CACHE_NAME = 'profit-calculator-v174';
 =======
 const CACHE_NAME = 'profit-calculator-v175';
