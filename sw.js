@@ -1,4 +1,4 @@
-const CACHE_NAME = 'emarat-portal-v176';
+const CACHE_NAME = 'emarat-portal-v177';
 const CACHE_NAME = 'emarat-portal-v174';
 =======
 const CACHE_NAME = 'emarat-portal-v175';

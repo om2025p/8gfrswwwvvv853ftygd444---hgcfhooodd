@@ -185,6 +185,131 @@
         }
 
         /* Accordion Collapsible Styles */
+        .goal-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            align-items: end;
+            margin-top: 14px;
+        }
+
+        .goal-forecast {
+            padding: 10px;
+            border-radius: 10px;
+            border: 1px solid rgba(0, 200, 83, 0.35);
+            background: rgba(0, 200, 83, 0.08);
+            font-family: 'Roboto Mono', monospace;
+            font-size: 0.92rem;
+            text-align: center;
+            direction: ltr;
+        }
+
+        .goal-save-row {
+            display: flex;
+            gap: 8px;
+            margin-top: 12px;
+        }
+
+        .goal-save-row input {
+            flex: 1 1 auto;
+            min-width: 0;
+            margin: 0;
+            padding: 9px;
+            font-size: 0.85rem;
+        }
+
+        .goal-save-row button {
+            flex: 0 0 auto;
+            padding: 9px 12px;
+            border-radius: 10px;
+            border: 1px solid rgba(0, 200, 83, 0.45);
+            background: rgba(0, 200, 83, 0.12);
+            color: #ffffff;
+            font-family: inherit;
+            font-size: 0.82rem;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .goal-list-wrapper {
+            margin-top: 14px;
+        }
+
+        .goal-list-wrapper .accordion-toggle-btn {
+            padding: 10px 14px;
+            font-size: 0.85rem;
+        }
+
+        #goal-list {
+            display: none;
+            margin-top: 8px;
+        }
+
+        #goal-list.open {
+            display: block;
+        }
+
+        .goal-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 8px;
+            padding: 8px 10px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            font-size: 0.8rem;
+        }
+
+        .goal-item-main {
+            flex: 1 1 auto;
+            min-width: 0;
+        }
+
+        .goal-item-name {
+            font-weight: bold;
+        }
+
+        .goal-item-meta {
+            margin-top: 3px;
+            font-size: 0.74rem;
+            opacity: 0.75;
+            direction: ltr;
+            text-align: right;
+        }
+
+        .goal-item-status {
+            flex: 0 0 auto;
+            font-size: 0.75rem;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
+        .goal-item button {
+            flex: 0 0 auto;
+            padding: 5px 8px;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            background: rgba(255, 255, 255, 0.06);
+            color: #ffffff;
+            font-family: inherit;
+            font-size: 0.78rem;
+            cursor: pointer;
+        }
+
+        .goal-item .goal-view:hover {
+            border-color: #00c853;
+        }
+
+        .goal-item .goal-del:hover {
+            border-color: #ff5252;
+        }
+
+        .goal-item .goal-del.confirm {
+            border-color: #ff5252;
+            color: #ff8a80;
+        }
+
         .goal-card {
             margin-top: 15px;
         }
@@ -876,11 +1001,33 @@
                             <button type="button" data-goal-months="6">۶ ماه</button>
                             <button type="button" data-goal-months="12">۱ سال</button>
                         </div>
-                        <div style="margin-top: 14px;">
-                            <span class="goal-label">🎯 مبلغ هدف (اختیاری):</span>
-                            <input type="text" id="goal-amount" inputmode="numeric" placeholder="مثلاً 30,000,000">
+
+                        <div class="goal-grid">
+                            <div>
+                                <span class="goal-label">🎯 مبلغ هدف:</span>
+                                <input type="text" id="goal-amount" inputmode="numeric" placeholder="30,000,000">
+                            </div>
+                            <div>
+                                <span class="goal-label">📅 پیش‌بینی در این تاریخ:</span>
+                                <div class="goal-forecast" id="goal-forecast">--</div>
+                            </div>
                         </div>
+
+                        <div id="goal-verdict" class="goal-status"></div>
                         <div id="goal-result"></div>
+
+                        <div class="goal-save-row">
+                            <input type="text" id="goal-name" placeholder="نام هدف (اختیاری)">
+                            <button type="button" id="goal-save-btn">➕ ذخیره</button>
+                        </div>
+
+                        <div class="goal-list-wrapper">
+                            <button id="goal-list-toggle" class="accordion-toggle-btn">
+                                <span>📌 اهداف من (<span id="goal-count">0</span>)</span>
+                                <span class="chev" id="goal-list-arrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
+                            </button>
+                            <div id="goal-list"></div>
+                        </div>
                     </div>
                 </div>
 
@@ -1142,13 +1289,24 @@
             const goalMonthInput = document.getElementById('goal-month');
             const goalYearInput = document.getElementById('goal-year');
             const goalAmountInput = document.getElementById('goal-amount');
+            const goalNameInput = document.getElementById('goal-name');
+            const goalForecastEl = document.getElementById('goal-forecast');
+            const goalVerdictEl = document.getElementById('goal-verdict');
             const goalResult = document.getElementById('goal-result');
+            const goalSaveBtn = document.getElementById('goal-save-btn');
+            const goalListToggle = document.getElementById('goal-list-toggle');
+            const goalListArrow = document.getElementById('goal-list-arrow');
+            const goalListEl = document.getElementById('goal-list');
+            const goalCountEl = document.getElementById('goal-count');
 
-            const goalClean = (v) => (v === undefined || v === null ? '' : String(v)).replace(/,/g, '');
+            const goalClean = (v) => (v === undefined || v === null ? '' : String(v)).replace(/[^\d]/g, '');
+            const goalFormatAmount = (digits) => (digits === '' ? '' : digits.replace(/\B(?=(\d{3})+(?!\d))/g, ','));
+            const escapeGoalText = (v) => String(v === undefined || v === null ? '' : v)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
             function jalaliToGregorian(jy, jm, jd) {
                 let gy = jy <= 979 ? 621 : 1600;
-                let jy2 = jy <= 979 ? jy : jy - 979;
+                const jy2 = jy <= 979 ? jy : jy - 979;
                 let days = (365 * jy2) + (Math.floor(jy2 / 33) * 8) + Math.floor(((jy2 % 33) + 3) / 4) + 78 + jd +
                     (jm < 7 ? (jm - 1) * 31 : ((jm - 7) * 30) + 186);
                 gy += 400 * Math.floor(days / 146097);
@@ -1192,14 +1350,159 @@
             }
 
             function normalizeGoalDate() {
-                const j = readGoalDate();
-                if (j) return j;
+                const valid = readGoalDate();
+                if (valid) return valid;
                 const jy = parseInt(goalYearInput.value, 10) || toJalali(new Date()).jy;
                 const jm = Math.min(12, Math.max(1, parseInt(goalMonthInput.value, 10) || 1));
                 const jd = Math.min(jalaliMonthLength(jy, jm), Math.max(1, parseInt(goalDayInput.value, 10) || 1));
-                const fixed = { jy, jm, jd };
-                setGoalInputs(fixed);
-                return fixed;
+                setGoalInputs({ jy, jm, jd });
+                return { jy, jm, jd };
+            }
+
+            function goalSpanFor(j) {
+                const todayStart = new Date();
+                todayStart.setHours(0, 0, 0, 0);
+                const days = Math.round((jalaliToGregorian(j.jy, j.jm, j.jd).getTime() - todayStart.getTime()) / 86400000);
+                if (days <= 0) return null;
+                return { days, years: days / 365 };
+            }
+
+            function computeGoalAt(years) {
+                let todayCapital = new Decimal(0);
+                let goalFinal = new Decimal(0);
+                let goalPrincipal = new Decimal(0);
+                markedTabs.forEach((tab) => {
+                    const res = runCompoundingCalculation(tab.data, years, buildOptions(tab.id));
+                    todayCapital = todayCapital.plus(new Decimal(goalClean(tab.data.initialAmount) || 0));
+                    goalFinal = goalFinal.plus(res.finalAmount);
+                    goalPrincipal = goalPrincipal.plus(res.principal);
+                });
+                return { todayCapital, goalFinal, goalPrincipal };
+            }
+
+            function loadGoals() {
+                try {
+                    const list = JSON.parse(localStorage.getItem('goals') || '[]');
+                    return Array.isArray(list) ? list : [];
+                } catch (err) {
+                    return [];
+                }
+            }
+
+            function saveGoals(list) {
+                localStorage.setItem('goals', JSON.stringify(list));
+            }
+
+            function goalStatusFor(goal) {
+                const span = goalSpanFor(goal);
+                const amount = new Decimal(goalClean(goal.amount) || 0);
+                if (!span) return { ok: false, finalText: '--', short: 'تاریخ گذشته' };
+                const sums = computeGoalAt(span.years);
+                const finalText = formatLargeNumber(sums.goalFinal);
+                if (!amount.greaterThan(0)) return { ok: false, finalText, short: 'بدون مبلغ' };
+                if (!amount.greaterThan(sums.goalFinal)) {
+                    return { ok: true, finalText, short: '✅ زده می‌شود' };
+                }
+                return { ok: false, finalText, short: '⛔ ' + formatLargeNumber(amount.minus(sums.goalFinal)) + ' کم' };
+            }
+
+            let pendingGoalDeleteTimer = null;
+            let pendingGoalDeleteId = null;
+
+            function renderGoalList() {
+                if (!goalListEl) return;
+                const goals = loadGoals();
+                if (goalCountEl) goalCountEl.textContent = String(goals.length);
+                if (!goals.length) {
+                    goalListEl.innerHTML = '<div class="goal-item" style="opacity: 0.7;">هنوز هدفی ذخیره نشده — تاریخ و مبلغ را بگذارید و «➕ ذخیره» را بزنید.</div>';
+                    return;
+                }
+                let html = '';
+                goals.forEach((goal) => {
+                    const st = goalStatusFor(goal);
+                    const color = st.ok ? '#00e676' : '#ff8a80';
+                    html += '<div class="goal-item" data-goal-id="' + escapeGoalText(goal.id) + '">' +
+                        '<div class="goal-item-main">' +
+                        '<div class="goal-item-name">' + escapeGoalText(goal.name) + '</div>' +
+                        '<div class="goal-item-meta">' + formatJalali(goal) + ' · هدف ' +
+                        formatLargeNumber(new Decimal(goalClean(goal.amount) || 0)) + ' · پیش‌بینی ' + st.finalText +
+                        '</div>' +
+                        '</div>' +
+                        '<div class="goal-item-status" style="color: ' + color + ';">' + escapeGoalText(st.short) + '</div>' +
+                        '<button type="button" class="goal-view" data-goal-view="' + escapeGoalText(goal.id) + '" title="دیدن این هدف">👁</button>' +
+                        '<button type="button" class="goal-del" data-goal-del="' + escapeGoalText(goal.id) + '" title="حذف">🗑</button>' +
+                        '</div>';
+                });
+                goalListEl.innerHTML = html;
+            }
+
+            function loadGoalIntoForm(id) {
+                const goal = loadGoals().find((g) => String(g.id) === String(id));
+                if (!goal) return;
+                setGoalInputs({ jy: Number(goal.jy), jm: Number(goal.jm), jd: Number(goal.jd) });
+                goalAmountInput.value = goalFormatAmount(goalClean(goal.amount));
+                localStorage.setItem('goalAmount', goalClean(goal.amount));
+                goalNameInput.value = goal.name || '';
+                setGoalOpen(true);
+                renderGoal();
+            }
+
+            function renderGoal() {
+                if (!goalResult) return;
+                const target = readGoalDate();
+                const todayJ = toJalali(new Date());
+                if (!target) {
+                    if (goalForecastEl) goalForecastEl.textContent = '--';
+                    goalVerdictEl.innerHTML = '<div class="goal-status warn">تاریخ هدف را کامل وارد کنید.</div>';
+                    goalResult.innerHTML = '';
+                    renderGoalList();
+                    return;
+                }
+                const span = goalSpanFor(target);
+                if (!span) {
+                    if (goalForecastEl) goalForecastEl.textContent = '--';
+                    goalVerdictEl.innerHTML = '<div class="goal-status warn">تاریخ هدف باید بعد از امروز (' + formatJalali(todayJ) + ') باشد.</div>';
+                    goalResult.innerHTML = '';
+                    renderGoalList();
+                    return;
+                }
+                const sums = computeGoalAt(span.years);
+                if (goalForecastEl) goalForecastEl.textContent = formatLargeNumber(sums.goalFinal);
+
+                const rawGoal = goalClean(goalAmountInput.value);
+                const goalAmount = rawGoal === '' ? new Decimal(0) : new Decimal(rawGoal);
+                if (!goalAmount.greaterThan(0)) {
+                    goalVerdictEl.innerHTML = '<div class="goal-status warn">🎯 مبلغ هدف را پر کنید تا «زدم یا نه» گفته شود.</div>';
+                } else if (!goalAmount.greaterThan(sums.goalFinal)) {
+                    goalVerdictEl.innerHTML = '<div class="goal-status ok">✅ هدف زده می‌شود — ' +
+                        formatLargeNumber(sums.goalFinal.minus(goalAmount)) + ' بیشتر از هدف.</div>';
+                } else {
+                    const shortfall = goalAmount.minus(sums.goalFinal);
+                    const monthlyCount = Math.max(1, Math.round(span.years * 12));
+                    let extra = '';
+                    if (sums.todayCapital.greaterThan(0)) {
+                        const neededDaily = (Math.pow(goalAmount.div(sums.todayCapital).toNumber(), 1 / span.days) - 1) * 100;
+                        if (isFinite(neededDaily) && neededDaily > 0) {
+                            extra += '<br>یا نرخ روزانهٔ حدود ' + neededDaily.toFixed(3) + '٪ لازم است.';
+                        }
+                    }
+                    extra += '<br>یا واریز ماهیانهٔ حدود ' + formatLargeNumber(shortfall.div(monthlyCount)) +
+                        ' لازم است (بدون احتساب سودِ خودِ واریزی).';
+                    goalVerdictEl.innerHTML = '<div class="goal-status miss">⛔ ' + formatLargeNumber(shortfall) + ' کمبود دارید.' + extra + '</div>';
+                }
+
+                const futureDepositsRaw = sums.goalPrincipal.minus(sums.todayCapital);
+                const futureDeposits = futureDepositsRaw.greaterThan(0) ? futureDepositsRaw : new Decimal(0);
+                let rows = '';
+                rows += '<div class="goal-line"><span>💰 پول امروز شما</span><b>' + formatLargeNumber(sums.todayCapital) + '</b></div>';
+                if (futureDeposits.greaterThan(0)) {
+                    rows += '<div class="goal-line"><span>➕ واریزی‌های این بازه</span><b>' + formatLargeNumber(futureDeposits) + '</b></div>';
+                }
+                rows += '<div class="goal-line"><span>📈 سود خالص این بازه</span><b>' +
+                    formatLargeNumber(sums.goalFinal.minus(sums.goalPrincipal)) + '</b></div>';
+                goalResult.innerHTML = rows;
+
+                renderGoalList();
             }
 
             function setGoalOpen(open) {
@@ -1208,63 +1511,10 @@
                 localStorage.setItem('goalOpen', open ? '1' : '0');
             }
 
-            function renderGoal() {
-                if (!goalResult) return;
-                const target = readGoalDate();
-                const todayJ = toJalali(new Date());
-                if (!target) {
-                    goalResult.innerHTML = '<div class="goal-status warn">تاریخ هدف را کامل وارد کنید.</div>';
-                    return;
-                }
-                const todayStart = new Date();
-                todayStart.setHours(0, 0, 0, 0);
-                const days = Math.round((jalaliToGregorian(target.jy, target.jm, target.jd).getTime() - todayStart.getTime()) / 86400000);
-                if (days <= 0) {
-                    goalResult.innerHTML = '<div class="goal-status warn">تاریخ هدف باید بعد از امروز (' + formatJalali(todayJ) + ') باشد.</div>';
-                    return;
-                }
-                const goalYears = days / 365;
-                let todayCapital = new Decimal(0);
-                let goalFinal = new Decimal(0);
-                let goalPrincipal = new Decimal(0);
-                markedTabs.forEach((tab) => {
-                    const res = runCompoundingCalculation(tab.data, goalYears, buildOptions(tab.id));
-                    todayCapital = todayCapital.plus(new Decimal(goalClean(tab.data.initialAmount) || 0));
-                    goalFinal = goalFinal.plus(res.finalAmount);
-                    goalPrincipal = goalPrincipal.plus(res.principal);
-                });
-                const netProfit = goalFinal.minus(goalPrincipal);
-                const futureDepositsRaw = goalPrincipal.minus(todayCapital);
-                const futureDeposits = futureDepositsRaw.greaterThan(0) ? futureDepositsRaw : new Decimal(0);
-
-                let html = '';
-                html += '<div class="goal-line"><span>💰 پول امروز شما</span><b>' + formatLargeNumber(todayCapital) + '</b></div>';
-                if (futureDeposits.greaterThan(0)) {
-                    html += '<div class="goal-line"><span>➕ واریزی‌های این بازه</span><b>' + formatLargeNumber(futureDeposits) + '</b></div>';
-                }
-                html += '<div class="goal-line"><span>📈 سود خالص این بازه</span><b>' + formatLargeNumber(netProfit) + '</b></div>';
-                html += '<div class="goal-line"><span>📅 پیش‌بینی تا ' + formatJalali(target) + '</span><b>' + formatLargeNumber(goalFinal) + '</b></div>';
-
-                const rawGoal = goalClean(goalAmountInput.value);
-                const goalAmount = rawGoal === '' ? new Decimal(0) : new Decimal(rawGoal || 0);
-                if (!goalAmount.greaterThan(0)) {
-                    html += '<div class="goal-status warn">🎯 مبلغ هدف را پر کنید تا فاصله تا هدف هم گفته شود.</div>';
-                } else if (!goalAmount.greaterThan(goalFinal)) {
-                    html += '<div class="goal-status ok">✅ هدف زده می‌شود — ' + formatLargeNumber(goalFinal.minus(goalAmount)) + ' بیشتر از هدف.</div>';
-                } else {
-                    const shortfall = goalAmount.minus(goalFinal);
-                    const monthlyCount = Math.max(1, Math.round(goalYears * 12));
-                    let extra = '';
-                    if (todayCapital.greaterThan(0)) {
-                        const neededDaily = (Math.pow(goalAmount.div(todayCapital).toNumber(), 1 / days) - 1) * 100;
-                        if (isFinite(neededDaily) && neededDaily > 0) {
-                            extra += '<br>یا نرخ روزانهٔ حدود ' + neededDaily.toFixed(3) + '٪ لازم است.';
-                        }
-                    }
-                    extra += '<br>یا واریز ماهیانهٔ حدود ' + formatLargeNumber(shortfall.div(monthlyCount)) + ' لازم است (بدون احتساب سودِ خودِ واریزی).';
-                    html += '<div class="goal-status miss">⛔ ' + formatLargeNumber(shortfall) + ' کمبود دارید.' + extra + '</div>';
-                }
-                goalResult.innerHTML = html;
+            function setGoalListOpen(open) {
+                goalListEl.classList.toggle('open', open);
+                goalListArrow.classList.toggle('open', open);
+                localStorage.setItem('goalListOpen', open ? '1' : '0');
             }
 
             (function initGoal() {
@@ -1273,19 +1523,27 @@
                 const validSaved = saved.length === 3 && saved.every((n) => isFinite(n) && n > 0) &&
                     saved[1] >= 1 && saved[1] <= 12 && saved[2] <= jalaliMonthLength(saved[0], saved[1]);
                 setGoalInputs(validSaved ? { jy: saved[0], jm: saved[1], jd: saved[2] } : addJalaliMonths(todayJ, 1));
-                goalAmountInput.value = localStorage.getItem('goalAmount') || '';
+                goalAmountInput.value = goalFormatAmount(goalClean(localStorage.getItem('goalAmount') || ''));
                 setGoalOpen(localStorage.getItem('goalOpen') === '1');
+                setGoalListOpen(localStorage.getItem('goalListOpen') === '1');
+
                 goalBtn.addEventListener('click', () => setGoalOpen(!goalContent.classList.contains('open')));
+                goalListToggle.addEventListener('click', () => setGoalListOpen(!goalListEl.classList.contains('open')));
+
                 [goalDayInput, goalMonthInput, goalYearInput].forEach((inp) => {
                     inp.addEventListener('change', () => {
                         normalizeGoalDate();
                         renderGoal();
                     });
                 });
+
                 goalAmountInput.addEventListener('input', () => {
-                    localStorage.setItem('goalAmount', goalAmountInput.value.trim());
+                    const digits = goalClean(goalAmountInput.value);
+                    goalAmountInput.value = goalFormatAmount(digits);
+                    localStorage.setItem('goalAmount', digits);
                     renderGoal();
                 });
+
                 document.querySelectorAll('[data-goal-months]').forEach((btn) => {
                     btn.addEventListener('click', () => {
                         const months = Number(btn.dataset.goalMonths) || 0;
@@ -1293,7 +1551,60 @@
                         renderGoal();
                     });
                 });
+
+                goalSaveBtn.addEventListener('click', () => {
+                    const target = normalizeGoalDate();
+                    const digits = goalClean(goalAmountInput.value);
+                    if (digits === '' || !(Number(digits) > 0)) {
+                        goalVerdictEl.innerHTML = '<div class="goal-status warn">برای ذخیره، اول مبلغ هدف را پر کنید.</div>';
+                        return;
+                    }
+                    const goals = loadGoals();
+                    const name = (goalNameInput.value || '').trim() || ('هدف ' + (goals.length + 1));
+                    goals.push({
+                        id: 'g' + Date.now() + Math.floor(Math.random() * 1000),
+                        name: name,
+                        amount: digits,
+                        jy: target.jy,
+                        jm: target.jm,
+                        jd: target.jd
+                    });
+                    saveGoals(goals);
+                    goalNameInput.value = '';
+                    setGoalListOpen(true);
+                    renderGoalList();
+                    goalVerdictEl.innerHTML = '<div class="goal-status ok">✅ هدف «' + escapeGoalText(name) + '» ذخیره شد.</div>';
+                });
+
+                goalListEl.addEventListener('click', (e) => {
+                    const viewBtn = e.target.closest('[data-goal-view]');
+                    if (viewBtn) {
+                        loadGoalIntoForm(viewBtn.dataset.goalView);
+                        return;
+                    }
+                    const delBtn = e.target.closest('[data-goal-del]');
+                    if (!delBtn) return;
+                    const id = String(delBtn.dataset.goalDel);
+                    if (pendingGoalDeleteId !== id) {
+                        pendingGoalDeleteId = id;
+                        delBtn.classList.add('confirm');
+                        delBtn.textContent = '⚠️ مطمئنی؟';
+                        clearTimeout(pendingGoalDeleteTimer);
+                        pendingGoalDeleteTimer = setTimeout(() => {
+                            pendingGoalDeleteId = null;
+                            renderGoalList();
+                        }, 4000);
+                        return;
+                    }
+                    pendingGoalDeleteId = null;
+                    clearTimeout(pendingGoalDeleteTimer);
+                    saveGoals(loadGoals().filter((g) => String(g.id) !== id));
+                    renderGoalList();
+                });
+
+                renderGoalList();
             })();
+
 
             performSum();
         }
