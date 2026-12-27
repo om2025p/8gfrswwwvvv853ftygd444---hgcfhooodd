@@ -1116,9 +1116,12 @@
             // پیدا کردن تمام تب‌های علامت‌گذاری شده معتبر
             calculatorInstances.forEach((instanceData, tabId) => {
                 const isMarked = localStorage.getItem(`tabMarked_${tabId}`) === 'true';
-                if (isMarked) {
-                    markedTabsCount++;
-                }
+                if (!isMarked) return;
+                // فقط تبی که داده دارد (همان شرط صفحهٔ مجموع) شمرده می‌شود
+                const data = JSON.parse(localStorage.getItem(`calculatorTab_${tabId}`)) || {};
+                const hasData = [data.initialAmount, data.monthlyDeposit, data.biMonthlyDeposit]
+                    .some(v => String(v || '').replace(/,/g, '').trim() !== '' && Number(String(v).replace(/,/g, '')) > 0);
+                if (hasData) markedTabsCount++;
             });
 
             // دکمه فقط در صورتی نمایش داده می‌شود که حداقل ۲ تب علامت‌گذاری شده باشد
