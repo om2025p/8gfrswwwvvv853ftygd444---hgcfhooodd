@@ -407,6 +407,48 @@
             background: rgba(0, 200, 83, 0.16);
         }
 
+        .tick-mode-btn {
+            background: #eef2f7;
+            color: #5b6b84;
+            border: 1px solid #cfd9e6;
+            border-radius: 10px;
+            padding: 11px 14px;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .tick-mode-btn.tick-on {
+            background: rgba(0, 200, 83, 0.14);
+            color: #00833f;
+            border-color: rgba(0, 200, 83, 0.5);
+        }
+
+        .tick-mode-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            background: #f4f7fb;
+            border: 1px solid #dbe3ee;
+            border-radius: 10px;
+            padding: 10px 12px;
+            margin-bottom: 10px;
+            font-size: 13px;
+            font-weight: bold;
+            color: #33465e;
+            cursor: pointer;
+        }
+
+        .tick-mode-row input {
+            width: 22px;
+            height: 22px;
+            accent-color: var(--primary);
+            cursor: pointer;
+        }
+
         .tick-hint {
             text-align: center;
             color: var(--text-secondary);
@@ -1071,6 +1113,7 @@
                 <div class="tick-hint">👆 برای تیک زدن، روی هر ردیف <strong>دو ضربه</strong> بزنید — دو ضربهٔ دوباره، تیک را برمی‌دارد.</div>
                 <div id="tickSummary" class="tick-summary"></div>
                 <div class="tick-buttons">
+                    <button id="tickModeBtn" class="tick-mode-btn" title="روشن/خاموش کردن حالت تیک این تپ">⚪ تیک: خاموش</button>
                     <button id="openTickTableBtn" class="tick-open-btn">📌 جدول تیک زدن</button>
                     <button id="exportCurrentBtn" class="export-current-btn in-row">خروجی HTML تعاملی (همین محاسبه)</button>
                 </div>
@@ -1093,6 +1136,10 @@
             <div class="bubble-modal-title">⚙️ تنظیمات حباب</div>
             <input type="text" id="bubbleNameInput" class="bubble-modal-input" placeholder="نام حباب را وارد کنید">
             <div class="bubble-modal-actions">
+                <label class="tick-mode-row">
+                    <span>حالت تیک زدن این تپ</span>
+                    <input type="checkbox" id="bubbleTickModeInput">
+                </label>
                 <button id="openBubbleTicksBtn" class="bubble-modal-btn btn-rename-save" style="background:#ff9800;">📌 جدول تیک این تپ</button>
                 <button id="saveBubbleNameBtn" class="bubble-modal-btn btn-rename-save">✏️ ذخیره نام جدید</button>
                 <button id="deleteBubbleBtn" class="bubble-modal-btn btn-bubble-delete">🗑️ حذف این حباب</button>
@@ -1253,12 +1300,49 @@
 
             function refreshTicksUI() {
                 const ticks = currentTicks();
+                const modeOn = tickModeOn();
                 tableBody.querySelectorAll('tr.tick-row').forEach(row => {
-                    row.classList.toggle('ticked-row', !!ticks[parseInt(row.dataset.period)]);
+                    row.classList.toggle('ticked-row', modeOn && !!ticks[parseInt(row.dataset.period)]);
                 });
 
                 renderTickSummary();
                 if (tickTableOverlay.classList.contains('show')) renderTickTable();
+            }
+
+            function tickModeOn() {
+                const b = bubbles.find(x => x.id === activeBubbleId);
+                return !!(b && b.tickMode);
+            }
+
+            function setTickMode(on) {
+                const b = bubbles.find(x => x.id === activeBubbleId);
+                if (!b) return;
+                b.tickMode = on;
+                localStorage.setItem('calc1_bubbles_v1', JSON.stringify(bubbles));
+                applyTickModeUI();
+                renderBubbleTabs();
+                showToast(on ? '✅ حالت تیک این تپ روشن شد' : '⚪ حالت تیک این تپ خاموش شد', true);
+            }
+
+            function applyTickModeUI() {
+                const on = tickModeOn();
+                const modeBtnEl = document.getElementById('tickModeBtn');
+                const tableBtnEl = document.getElementById('openTickTableBtn');
+                const summaryEl = document.getElementById('tickSummary');
+                if (modeBtnEl) {
+                    modeBtnEl.textContent = on ? '✅ تیک: روشن' : '⚪ تیک: خاموش';
+                    modeBtnEl.classList.toggle('tick-on', on);
+                }
+                if (tableBtnEl) tableBtnEl.style.display = on ? '' : 'none';
+                if (summaryEl) summaryEl.style.display = on ? '' : 'none';
+                const hint = document.querySelector('.tick-hint');
+                if (hint) hint.style.display = on ? '' : 'none';
+                refreshTicksUI();
+            }
+
+            const tickModeBtnEl = document.getElementById('tickModeBtn');
+            if (tickModeBtnEl) {
+                tickModeBtnEl.onclick = () => setTickMode(!tickModeOn());
             }
 
             function renderTickSummary() {
@@ -1392,6 +1476,13 @@
             tableBody.addEventListener('click', (e) => {
                 const row = e.target && e.target.closest ? e.target.closest('tr.tick-row') : null;
                 if (!row) return;
+                if (!tickModeOn()) {
+                    if (Date.now() - (window.__tickModeHintAt || 0) > 4000) {
+                        window.__tickModeHintAt = Date.now();
+                        showToast('⚪ حالت تیک این تپ خاموش است — با دکمهٔ «تیک: خاموش» روشنش کنید', false);
+                    }
+                    return;
+                }
                 const period = parseInt(row.dataset.period);
                 const now = Date.now();
                 if (lastTap.period === period && (now - lastTap.at) < DOUBLE_TAP_MS) {
@@ -1665,8 +1756,16 @@
                     }
                 }
 
+                bubbles.forEach(b => {
+                    if (typeof b.tickMode !== 'boolean') {
+                        const store = ticksStore['b' + b.id];
+                        b.tickMode = !!(store && Object.keys(store).length);
+                    }
+                });
+
                 applyActiveBubbleData();
                 renderBubbleTabs();
+                applyTickModeUI();
             }
 
             function applyActiveBubbleData() {
@@ -1681,6 +1780,7 @@
 
                 if (inpInv.value && inpRate.value && inpCycle.value) {
                     calculate(true);
+                    applyTickModeUI();
                 } else {
                     resultArea.innerHTML = `<p class="empty-msg">اعداد را وارد کنید و دکمه محاسبه را بزنید.</p>`;
                     tableBody.innerHTML = `<tr><td colspan="4">هنوز محاسبه‌ای نشده</td></tr>`;
@@ -1702,7 +1802,7 @@
                 bubbles.forEach(bubble => {
                     const tabEl = document.createElement('div');
                     tabEl.className = `bubble-tab ${bubble.id === activeBubbleId ? 'active' : ''}`;
-                    const tickCount = ((ticksStore['b' + bubble.id] && Object.keys(ticksStore['b' + bubble.id]).length) || 0);
+                    const tickCount = bubble.tickMode ? ((ticksStore['b' + bubble.id] && Object.keys(ticksStore['b' + bubble.id]).length) || 0) : 0;
                     tabEl.innerText = tickCount ? (bubble.name + ' · ' + tickCount + '✓') : bubble.name;
 
                     let lastTap = 0;
@@ -1765,6 +1865,8 @@
                 if (!bubble) return;
                 editingBubbleId = id;
                 bubbleNameInput.value = bubble.name;
+                const modeInput = document.getElementById('bubbleTickModeInput');
+                if (modeInput) modeInput.checked = !!bubble.tickMode;
                 bubbleModalOverlay.classList.add('show');
                 setTimeout(() => bubbleNameInput.select(), 100);
             }
@@ -1772,6 +1874,18 @@
             function closeBubbleModal() {
                 bubbleModalOverlay.classList.remove('show');
                 editingBubbleId = null;
+            }
+
+            const bubbleModeInput = document.getElementById('bubbleTickModeInput');
+            if (bubbleModeInput) {
+                bubbleModeInput.onchange = () => {
+                    const b = bubbles.find(x => x.id === editingBubbleId);
+                    if (!b) return;
+                    b.tickMode = bubbleModeInput.checked;
+                    localStorage.setItem('calc1_bubbles_v1', JSON.stringify(bubbles));
+                    if (editingBubbleId === activeBubbleId) applyTickModeUI();
+                    renderBubbleTabs();
+                };
             }
 
             if (openBubbleTicksBtn) {
@@ -1799,7 +1913,8 @@
                         inv: "",
                         rate: "",
                         cycle: "",
-                        isToman: isToman
+                        isToman: isToman,
+                        tickMode: false
                     };
                     bubbles.push(newBubble);
                     activeBubbleId = newBubble.id;
