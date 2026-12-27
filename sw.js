@@ -1,8 +1,4 @@
-const CACHE_NAME = 'emarat-portal-v185';
-const CACHE_NAME = 'emarat-portal-v174';
-=======
-const CACHE_NAME = 'emarat-portal-v175';
->>>>>>> 3843eee (feat(calc2): بازهٔ تاریخ خورشیدی در یادداشت افق صفحهٔ مجموع (v175))
+const CACHE_NAME = 'emarat-portal-v186';
 const ASSETS = [
   './tree-samples/m1.html',
   './tree-samples/m2.html',
@@ -679,19 +675,12 @@ const CRITICAL_ASSETS = [
   './second-brain/icon-192.png'
 ];
 
-// نصب سرویس ورکر و کش کردن تمام منابع عمارت و زیرمجموعه‌ها
+// نصب سرویس ورکر: فقط منابع حیاتی پیش‌کش می‌شوند (~۳۰۰KB به‌جای ۲۱MB).
+// بقیهٔ ASSETS در اولین بازدید، توسط هندلر fetch به‌صورت تنبل کش می‌شوند.
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
-      // منابع حیاتی باید کامل کش شوند؛ در غیر این صورت نصب شکست می‌خورد و
-      // سرویس‌ورکر و کش سالم قبلی دست‌نخورده باقی می‌ماند (جلوگیری از صفحه سفید).
-      await Promise.all(CRITICAL_ASSETS.map((asset) => cache.add(asset)));
-      // بقیه منابع اختیاری‌اند؛ خطای یکی نباید کل نصب را خراب کند.
-      await Promise.allSettled(
-        ASSETS.filter((asset) => !CRITICAL_ASSETS.includes(asset)).map((asset) =>
-          cache.add(asset).catch((err) => console.warn('Skipped asset:', asset, err))
-        )
-      );
+      await Promise.allSettled(CRITICAL_ASSETS.map((asset) => cache.add(asset)));
     }).then(() => self.skipWaiting())
   );
 });
@@ -715,6 +704,10 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   // کش کردن فقط برای مبدا خود برنامه (فایل‌های محلی)
   if (url.origin !== self.location.origin) {
+    return;
+  }
+  // این مسیرها سرویس‌ورکر مستقل و سبک خودشان را دارند
+  if (url.pathname.includes('/clipboard/') || url.pathname.includes('/profit-calculator/')) {
     return;
   }
 
