@@ -185,6 +185,28 @@
         }
 
         /* Accordion Collapsible Styles */
+        .chev {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex: 0 0 auto;
+        }
+
+        .chev svg {
+            width: 16px;
+            height: 16px;
+            stroke: #9fb3c8;
+            fill: none;
+            stroke-width: 2.5;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            transition: transform 0.25s ease;
+        }
+
+        .chev.open svg {
+            transform: rotate(180deg);
+        }
+
         .accordion-toggle-btn {
             width: 100%;
             padding: 14px 18px;
@@ -244,7 +266,32 @@
             margin-bottom: 8px;
             display: flex;
             align-items: center;
-            justify-content: space-between;
+            gap: 6px;
+            width: 100%;
+            padding: 0;
+            background: none;
+            border: 0;
+            font-family: inherit;
+            text-align: right;
+            cursor: pointer;
+        }
+
+        .fund-header .fund-id {
+            font-size: 0.75rem;
+            font-weight: normal;
+            color: rgba(255, 255, 255, 0.5);
+        }
+
+        .fund-header .chev {
+            margin-inline-start: auto;
+        }
+
+        .fund-details {
+            display: none;
+        }
+
+        .fund-details.open {
+            display: block;
         }
 
         .fund-row {
@@ -602,7 +649,7 @@
                 <div class="control-box">
                     <button id="control-toggle-btn" class="control-toggle-btn">
                         <span>🎛️ کنترل اجزای محاسبه</span>
-                        <span id="control-arrow">▼</span>
+                        <span class="chev" id="control-arrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
                     </button>
                     <div id="control-content" class="control-content" style="display: none;">
                         <div class="mini-btns">
@@ -629,7 +676,7 @@
                     </div>
                     <button type="button" id="breakdown-toggle-btn" class="breakdown-toggle">
                         <span>💰 اصل و سود</span>
-                        <span id="breakdown-arrow">▼</span>
+                        <span class="chev" id="breakdown-arrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
                     </button>
                     <div id="breakdown-panel">
                         <div class="result-item">
@@ -646,7 +693,7 @@
                 <div class="fund-accordion-wrapper" style="margin-top: 15px;">
                     <button id="toggle-accordion-btn" class="accordion-toggle-btn">
                         <span>📂 تفکیک دارایی و سود صندوق‌ها</span>
-                        <span id="accordion-arrow">▼</span>
+                        <span class="chev" id="accordion-arrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
                     </button>
                     <div id="fund-accordion-content" class="accordion-content" style="display: none;">
                         <!-- لیست کارت‌های صندوق‌ها -->
@@ -674,7 +721,7 @@
             toggleAccordionBtn.addEventListener('click', () => {
                 const isHidden = accordionContent.style.display === 'none';
                 accordionContent.style.display = isHidden ? 'flex' : 'none';
-                accordionArrow.innerText = isHidden ? '▲' : '▼';
+                accordionArrow.classList.toggle('open', isHidden);
             });
 
             // باز/بسته کردن کارت‌های «اصل و سود»
@@ -684,7 +731,7 @@
             const applyBreakdown = (open) => {
                 if (!breakdownPanel) return;
                 breakdownPanel.classList.toggle('open', open);
-                if (breakdownArrow) breakdownArrow.textContent = open ? '▲' : '▼';
+                if (breakdownArrow) breakdownArrow.classList.toggle('open', open);
                 localStorage.setItem('totalBreakdownOpen', open ? '1' : '0');
             };
             if (breakdownBtn) {
@@ -699,7 +746,7 @@
             controlToggleBtn.addEventListener('click', () => {
                 const isHidden = controlContent.style.display === 'none';
                 controlContent.style.display = isHidden ? 'block' : 'none';
-                controlArrow.innerText = isHidden ? '▲' : '▼';
+                controlArrow.classList.toggle('open', isHidden);
             });
 
             function getFundName(tabId, data) {
@@ -786,21 +833,24 @@
 
                     fundHtml += `
                         <div class="fund-card">
-                            <div class="fund-header">
+                            <button type="button" class="fund-header" data-fund-toggle="${tab.id}">
                                 <span>💎 ${fundTitle}</span>
-                                <span style="font-size: 0.75rem; color: rgba(255,255,255,0.5);">#${tab.id}</span>
-                            </div>
+                                <span class="fund-id">#${tab.id}</span>
+                                <span class="chev${expandedFunds.has(String(tab.id)) ? ' open' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
+                            </button>
                             <div class="fund-row">
                                 <span class="fund-label">کل دارایی (مبلغ نهایی):</span>
                                 <span class="fund-value">${formattedFinal}</span>
                             </div>
-                            <div class="fund-row">
-                                <span class="fund-label">اصل + واریزی‌های شما:</span>
-                                <span class="fund-value">${formatLargeNumber(res.principal)}</span>
-                            </div>
-                            <div class="fund-row">
-                                <span class="fund-label">سود خالص (بدون واریزی‌ها):</span>
-                                <span class="fund-value profit">${formattedProfit}</span>
+                            <div class="fund-details${expandedFunds.has(String(tab.id)) ? ' open' : ''}">
+                                <div class="fund-row">
+                                    <span class="fund-label">اصل + واریزی‌های شما:</span>
+                                    <span class="fund-value">${formatLargeNumber(res.principal)}</span>
+                                </div>
+                                <div class="fund-row">
+                                    <span class="fund-label">سود خالص (بدون واریزی‌ها):</span>
+                                    <span class="fund-value profit">${formattedProfit}</span>
+                                </div>
                             </div>
                             <input type="number" class="fund-rate-input" data-tab-id="${tab.id}" step="0.0001" placeholder="📊 نرخ دستی روزانه این صندوق (٪) — خالی = سراسری">
                         </div>
@@ -818,6 +868,20 @@
                 }
                 accordionContent.innerHTML = fundHtml;
 
+                // فلش هر صندوق: نمایش/پنهان کردن «اصل» و «سود خالص» همان صندوق
+                accordionContent.querySelectorAll('[data-fund-toggle]').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const details = btn.parentElement.querySelector('.fund-details');
+                        if (!details) return;
+                        const open = !details.classList.contains('open');
+                        details.classList.toggle('open', open);
+                        btn.querySelector('.chev').classList.toggle('open', open);
+                        const id = String(btn.dataset.fundToggle);
+                        if (open) expandedFunds.add(id); else expandedFunds.delete(id);
+                        localStorage.setItem('totalFundExpanded', JSON.stringify([...expandedFunds]));
+                    });
+                });
+
                 // هر کادر نرخ دستی صندوق، بعد از رندر مجدد مقدار قبلی خود را حفظ می‌کند
                 accordionContent.querySelectorAll('.fund-rate-input').forEach(input => {
                     input.value = manualRateCache[input.dataset.tabId] || '';
@@ -834,6 +898,9 @@
                 });
             }
 
+            const expandedFunds = new Set(
+                (JSON.parse(localStorage.getItem('totalFundExpanded') || '[]') || []).map(String)
+            );
             const manualRateCache = {};
             let focusTabId = null;
             let rateDebounce = null;
