@@ -418,20 +418,19 @@
             background: rgba(0, 200, 83, 0.1);
         }
 
-        .tick-row.ticked-row td:not(.tick-time-cell):not(.tick-gap-cell) {
+        .tick-row.ticked-row td {
             text-decoration: line-through;
             text-decoration-thickness: 2px;
             opacity: 0.55;
         }
 
-        .tick-time-cell,
-        .tick-gap-cell {
-            font-size: 12px;
-            color: var(--text-secondary);
-            white-space: nowrap;
+        .tick-row.ticked-row .period-cell {
+            text-decoration: none;
+            opacity: 1;
         }
 
-        .tick-row.ticked-row .tick-gap-cell {
+        .tick-row.ticked-row .period-cell::after {
+            content: " ✓";
             color: var(--primary);
             font-weight: bold;
         }
@@ -1065,8 +1064,8 @@
             <div id="pane1" class="pane">
                 <div class="table-wrapper">
                     <table id="dataTable">
-                        <thead><tr><th>دوره</th><th>سرمایه اولیه</th><th>سود دوره</th><th>سرمایه نهایی</th><th>⏱ زمان تیک</th><th>⏱ فاصله تا تیک قبلی</th></tr></thead>
-                        <tbody id="tableBody"><tr><td colspan="6">هنوز محاسبه‌ای نشده</td></tr></tbody>
+                        <thead><tr><th>دوره</th><th>سرمایه اولیه</th><th>سود دوره</th><th>سرمایه نهایی</th></tr></thead>
+                        <tbody id="tableBody"><tr><td colspan="4">هنوز محاسبه‌ای نشده</td></tr></tbody>
                     </table>
                 </div>
                 <div class="tick-hint">👆 برای تیک زدن، روی هر ردیف <strong>دو ضربه</strong> بزنید — دو ضربهٔ دوباره، تیک را برمی‌دارد.</div>
@@ -1094,6 +1093,7 @@
             <div class="bubble-modal-title">⚙️ تنظیمات حباب</div>
             <input type="text" id="bubbleNameInput" class="bubble-modal-input" placeholder="نام حباب را وارد کنید">
             <div class="bubble-modal-actions">
+                <button id="openBubbleTicksBtn" class="bubble-modal-btn btn-rename-save" style="background:#ff9800;">📌 جدول تیک این تپ</button>
                 <button id="saveBubbleNameBtn" class="bubble-modal-btn btn-rename-save">✏️ ذخیره نام جدید</button>
                 <button id="deleteBubbleBtn" class="bubble-modal-btn btn-bubble-delete">🗑️ حذف این حباب</button>
                 <button id="cancelBubbleModalBtn" class="bubble-modal-btn btn-modal-cancel">انصراف</button>
@@ -1105,7 +1105,7 @@
     <div id="tickTableOverlay" class="tick-overlay">
         <div class="tick-card">
             <div class="tick-card-head">
-                <div class="tick-card-title">📌 جدول تیک زدن — زمان‌های ثبت‌شده</div>
+                <div class="tick-card-title" id="tickCardTitle">📌 جدول تیک زدن</div>
                 <button id="closeTickTableBtn" class="tick-close" title="بستن">✕</button>
             </div>
             <div class="tick-card-body" id="tickCardBody"></div>
@@ -1147,7 +1147,7 @@
             let simpleTooltip = null;
 
             // ========== جدول تیک زدن و اندازه‌گیری زمان ==========
-            const TICKS_STORAGE_KEY = 'calc_ticks_v1';
+            const TICKS_STORAGE_KEY = 'calc_ticks_bubble_v1';
             const tickSummary = document.getElementById('tickSummary');
             const openTickTableBtn = document.getElementById('openTickTableBtn');
             const tickTableOverlay = document.getElementById('tickTableOverlay');
@@ -1157,17 +1157,14 @@
             const copyTickReportBtn = document.getElementById('copyTickReportBtn');
             const resetTicksBtn = document.getElementById('resetTicksBtn');
             const undoLastTickBtn = document.getElementById('undoLastTickBtn');
+            const tickCardTitle = document.getElementById('tickCardTitle');
 
             let periodData = {};
             let ticksStore = {};
             let liveTickTimer = null;
 
             function tickKey() {
-                const init = parseFloat(fixNumbers(inpInv.value).replace(/,/g, ''));
-                const rate = parseFloat(fixNumbers(inpRate.value).replace(/,/g, ''));
-                const cycles = parseInt(fixNumbers(inpCycle.value).replace(/,/g, ''));
-                if (isNaN(init) || isNaN(rate) || isNaN(cycles) || cycles <= 0) return null;
-                return init + '|' + rate + '|' + cycles;
+                return activeBubbleId ? ('b' + activeBubbleId) : null;
             }
 
             function loadTicksStore() {
@@ -1232,7 +1229,12 @@
                 }).format(new Date());
             }
 
+            let lastToggleAt = 0;
+
             function toggleTick(period, isChecked) {
+                const now = Date.now();
+                if (now - lastToggleAt < 300) return;
+                lastToggleAt = now;
                 const ticks = currentTicks();
                 if (isChecked) {
                     const prev = tickedList().slice(-1)[0];
@@ -1252,25 +1254,8 @@
             function refreshTicksUI() {
                 const ticks = currentTicks();
                 tableBody.querySelectorAll('tr.tick-row').forEach(row => {
-                    const info = ticks[parseInt(row.dataset.period)];
-                    const timeCell = row.querySelector('.tick-time-cell');
-                    const gapCell = row.querySelector('.tick-gap-cell');
-                    row.classList.toggle('ticked-row', !!info);
-                    if (timeCell) timeCell.textContent = info ? info.dt : '—';
-                    if (gapCell) gapCell.textContent = '—';
+                    row.classList.toggle('ticked-row', !!ticks[parseInt(row.dataset.period)]);
                 });
-
-                const list = tickedList();
-                if (list.length) {
-                    list.forEach((item, idx) => {
-                        const row = tableBody.querySelector('tr.tick-row[data-period="' + item.period + '"]');
-                        if (!row) return;
-                        const gapCell = row.querySelector('.tick-gap-cell');
-                        if (!gapCell) return;
-                        if (idx === 0) gapCell.textContent = '▶ شروع';
-                        else gapCell.textContent = formatGapShort(item.ts - list[idx - 1].ts);
-                    });
-                }
 
                 renderTickSummary();
                 if (tickTableOverlay.classList.contains('show')) renderTickTable();
@@ -1278,20 +1263,18 @@
 
             function renderTickSummary() {
                 if (!tickSummary) return;
-                const list = tickedList();
+                const st = tickStats();
+                const list = st.list;
                 if (!list.length) {
-                    tickSummary.innerHTML = '<div class="tick-stat">✅ هنوز تیکی نزدی — در ستون «تیک» هر دوره‌ای که سودش را گرفتی علامت بزن تا زمانش ثبت شود.</div>';
+                    tickSummary.innerHTML = '<div class="tick-stat">👆 دو ضربه روی هر ردیف = تیک زدن؛ جزئیات زمان در «جدول تیک زدن».</div>';
                     stopLiveTickTimer();
                     return;
                 }
-                const last = list[list.length - 1];
-                const lastGap = list.length > 1 ? last.ts - list[list.length - 2].ts : null;
-                const totalGap = list.length > 1 ? last.ts - list[0].ts : null;
                 tickSummary.innerHTML =
-                    '<div class="tick-stat">✅ تعداد تیک: <strong>' + list.length + '</strong></div>' +
-                    (lastGap !== null ? '<div class="tick-stat">⏱ فاصله دو تیک آخر: <strong>' + formatGapLong(lastGap) + '</strong></div>' : '') +
-                    '<div class="tick-stat">📏 اولین تا آخرین تیک: <strong>' + (totalGap !== null ? formatGapLong(totalGap) : '—') + '</strong></div>' +
-                    '<div class="tick-stat" id="liveTickStat">🕒 از آخرین تیک (دوره ' + last.period + ') تا الان: <strong>' + formatGapShort(Date.now() - last.ts) + '</strong></div>';
+                    '<div class="tick-stat">✅ ' + list.length + ' تیک' +
+                    (st.total !== null ? ' · فاصله دو تیک آخر: <strong>' + formatGapLong(list[list.length - 1].ts - list[list.length - 2].ts) + '</strong>' : '') +
+                    '</div>' +
+                    '<div class="tick-stat" id="liveTickStat">🕒 از آخرین تیک (دوره ' + list[list.length - 1].period + ') تا الان: <strong>' + formatGapShort(Date.now() - list[list.length - 1].ts) + '</strong></div>';
                 startLiveTickTimer();
             }
 
@@ -1333,6 +1316,8 @@
 
             function renderTickTable() {
                 if (!tickCardBody) return;
+                const bubble = bubbles.find(b => b.id === activeBubbleId);
+                if (tickCardTitle) tickCardTitle.textContent = '📌 جدول تیک زدن — ' + (bubble ? bubble.name : 'محاسبه جاری');
                 const st = tickStats();
                 const list = st.list;
                 if (!list.length) {
@@ -1627,6 +1612,7 @@
             const saveBubbleNameBtn = document.getElementById('saveBubbleNameBtn');
             const deleteBubbleBtn = document.getElementById('deleteBubbleBtn');
             const cancelBubbleModalBtn = document.getElementById('cancelBubbleModalBtn');
+            const openBubbleTicksBtn = document.getElementById('openBubbleTicksBtn');
 
             function saveCurrentBubbleState() {
                 if (!activeBubbleId) return;
@@ -1697,7 +1683,7 @@
                     calculate(true);
                 } else {
                     resultArea.innerHTML = `<p class="empty-msg">اعداد را وارد کنید و دکمه محاسبه را بزنید.</p>`;
-                    tableBody.innerHTML = `<tr><td colspan="6">هنوز محاسبه‌ای نشده</td></tr>`;
+                    tableBody.innerHTML = `<tr><td colspan="4">هنوز محاسبه‌ای نشده</td></tr>`;
                 }
             }
 
@@ -1716,7 +1702,8 @@
                 bubbles.forEach(bubble => {
                     const tabEl = document.createElement('div');
                     tabEl.className = `bubble-tab ${bubble.id === activeBubbleId ? 'active' : ''}`;
-                    tabEl.innerText = bubble.name;
+                    const tickCount = ((ticksStore['b' + bubble.id] && Object.keys(ticksStore['b' + bubble.id]).length) || 0);
+                    tabEl.innerText = tickCount ? (bubble.name + ' · ' + tickCount + '✓') : bubble.name;
 
                     let lastTap = 0;
                     let tapTimer = null;
@@ -1742,7 +1729,30 @@
                         lastTap = now;
                     }
 
+                    let holdTimer = null;
+                    let held = false;
+
+                    function startHold() {
+                        held = false;
+                        holdTimer = setTimeout(() => {
+                            held = true;
+                            if (tapTimer) clearTimeout(tapTimer);
+                            openBubbleModal(bubble.id);
+                        }, 600);
+                    }
+
+                    function cancelHold() {
+                        if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+                    }
+
+                    tabEl.addEventListener('pointerdown', startHold);
+                    tabEl.addEventListener('pointerup', cancelHold);
+                    tabEl.addEventListener('pointerleave', cancelHold);
+                    tabEl.addEventListener('pointercancel', cancelHold);
+                    tabEl.addEventListener('contextmenu', (e) => e.preventDefault());
+
                     tabEl.addEventListener('click', (e) => {
+                        if (held) { held = false; return; }
                         handleTap(e);
                     });
 
@@ -1762,6 +1772,22 @@
             function closeBubbleModal() {
                 bubbleModalOverlay.classList.remove('show');
                 editingBubbleId = null;
+            }
+
+            if (openBubbleTicksBtn) {
+                openBubbleTicksBtn.onclick = () => {
+                    const targetId = editingBubbleId;
+                    closeBubbleModal();
+                    if (targetId && targetId !== activeBubbleId) {
+                        saveCurrentBubbleState();
+                        activeBubbleId = targetId;
+                        applyActiveBubbleData();
+                        renderBubbleTabs();
+                        saveCurrentBubbleState();
+                    }
+                    renderTickTable();
+                    tickTableOverlay.classList.add('show');
+                };
             }
 
             if (addBubbleBtn) {
@@ -1978,7 +2004,7 @@
                     if (!updateOnly) alert("لطفاً مقادیر معتبر وارد کنید.");
                     if (!updateOnly) {
                         resultArea.innerHTML = `<p class="empty-msg">مقادیر ورودی نامعتبر است.</p>`;
-                        tableBody.innerHTML = `<tr><td colspan="6">لطفاً اعداد معتبر وارد کنید</td></tr>`;
+                        tableBody.innerHTML = `<tr><td colspan="4">لطفاً اعداد معتبر وارد کنید</td></tr>`;
                     }
                     return;
                 }
@@ -2022,9 +2048,9 @@
                     const prev = cur;
                     cur += profit;
                     periodData[i] = { start: prev, profit: profit, end: cur };
-                    rows += `<tr class="tick-row" data-period="${i}" title="دو ضربه برای تیک زدن"><td class="period-cell" data-period="${i}">${i}</td><td>${fmt(prev)}</td><td>${fmt(profit)}</td><td>${fmt(cur)}</td><td class="tick-time-cell">—</td><td class="tick-gap-cell">—</td></tr>`;
+                    rows += `<tr class="tick-row" data-period="${i}" title="دو ضربه = تیک زدن"><td class="period-cell" data-period="${i}">${i}</td><td>${fmt(prev)}</td><td>${fmt(profit)}</td><td>${fmt(cur)}</td></tr>`;
                 }
-                if (cycles > limit) rows += `<tr><td colspan="6" style="color:orange;">تعداد دوره بیشتر از ${limit} است. فقط ${limit} دوره اول نمایش داده شده.</td></tr>`;
+                if (cycles > limit) rows += `<tr><td colspan="4" style="color:orange;">تعداد دوره بیشتر از ${limit} است. فقط ${limit} دوره اول نمایش داده شده.</td></tr>`;
                 tableBody.innerHTML = rows;
 
                 attachPeriodTooltips();
