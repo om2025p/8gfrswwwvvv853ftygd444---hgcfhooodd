@@ -372,6 +372,18 @@
     </div>
 
     <script>
+        // توصیف افق زمانی: سال + معادل ماه (و برای کمتر از یک ماه، روز)
+        function describeHorizon(years) {
+            const y = Number(years);
+            if (!isFinite(y) || y < 0) return years + ' سال';
+            const trim = (v, d) => String(Number(v.toFixed(d)));
+            const months = y * 12;
+            if (months >= 1) {
+                return y.toFixed(3) + ' سال — یعنی ' + trim(months, 2) + ' ماه';
+            }
+            return y.toFixed(3) + ' سال — یعنی ' + trim(y * 365, 0) + ' روز';
+        }
+
         // تابع فرمول سود مرکب منطبق بر calc2.html (به همراه فیلترهای اختیاری کنترل کاربر)
         function runCompoundingCalculation(data, targetYears, options) {
             const opts = Object.assign({
@@ -726,7 +738,7 @@
                 if (principalValDiv) principalValDiv.innerText = formatLargeNumber(sumPrincipal);
                 const horizonNote = document.getElementById('horizon-note');
                 if (horizonNote) {
-                    horizonNote.textContent = 'همهٔ صندوق‌ها با افق ' + targetYears + ' سال محاسبه می‌شوند (اصل + سود = مبلغ نهایی).';
+                    horizonNote.textContent = 'همهٔ صندوق‌ها با افق ' + describeHorizon(targetYears) + ' محاسبه می‌شوند (اصل + سود = مبلغ نهایی).';
                 }
                 accordionContent.innerHTML = fundHtml;
 
