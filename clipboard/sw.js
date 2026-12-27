@@ -1,6 +1,6 @@
 // سرویس‌ورکر اختصاصی و سبک اپ کلیپ‌بورد (دامنه: /clipboard/)
 // قبلاً صفحه نسخهٔ روت را ثبت می‌کرد که ۲۱ مگابایت پیش‌کش می‌کرد.
-const CACHE_NAME = 'clipboard-app-v2';
+const CACHE_NAME = 'clipboard-app-v3';
 const ASSETS = [
   './',
   './index.html',
