@@ -543,6 +543,65 @@
             color: var(--success-color, #22c55e);
         }
 
+        /* کادر طلایی گروه پین‌شده‌ها + کادر سبز کارت‌های داخلش */
+        .pinned-group {
+            border: 1.5px solid rgba(250, 204, 21, 0.55);
+            border-radius: 16px;
+            padding: 6px 8px 10px;
+            margin-bottom: 14px;
+            background: linear-gradient(180deg, rgba(250, 204, 21, 0.09), rgba(250, 204, 21, 0.02) 60%, transparent);
+            box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.12), 0 10px 24px -18px rgba(250, 204, 21, 0.75);
+        }
+
+        .pinned-group-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            width: 100%;
+            padding: 6px 6px 8px;
+            background: transparent;
+            border: none;
+            color: #fbbf24;
+            font-family: inherit;
+            font-size: 0.84rem;
+            font-weight: 800;
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .pinned-chevron {
+            display: inline-block;
+            transition: transform 0.25s ease;
+            font-size: 0.95rem;
+        }
+
+        .pinned-group.is-collapsed .pinned-chevron { transform: rotate(-90deg); }
+
+        .pinned-count {
+            margin-inline-start: auto;
+            padding: 1px 9px;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            background: rgba(250, 204, 21, 0.16);
+            border: 1px solid rgba(250, 204, 21, 0.42);
+            color: #fcd34d;
+        }
+
+        .pinned-group-body { display: grid; gap: 10px; }
+        .pinned-group.is-collapsed .pinned-group-body { display: none; }
+
+        .pinned-group .item-card {
+            border: 1.5px solid rgba(34, 197, 94, 0.55);
+            box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.12), 0 8px 20px -18px rgba(34, 197, 94, 0.9);
+        }
+
+        .group-title {
+            margin: 2px 4px 8px;
+            font-size: 0.78rem;
+            font-weight: 800;
+            color: var(--text-secondary);
+        }
+
         .action-btn.ai-btn {
             background: rgba(168, 85, 247, 0.15);
             border-color: rgba(168, 85, 247, 0.35);
@@ -1352,14 +1411,13 @@
                 return;
             }
 
-            let html = '';
-            filtered.forEach(item => {
+            const cardHtml = (item) => {
                 const folderObj = state.folders.find(f => f.id === item.folderId) || { icon: '📁', name: 'عمومی' };
                 const pinnedClass = item.isPinned ? 'pinned' : '';
                 const isEditing = state.editingId === item.id;
                 const draftCount = (item.drafts || []).length;
 
-                html += `
+                return `
                     <div class="item-card ${pinnedClass} ${isEditing ? 'editing' : ''}" id="card_${item.id}">
                         <div class="item-header">
                             <div class="item-badges">
@@ -1397,7 +1455,33 @@
                         `}
                     </div>
                 `;
-            });
+            };
+
+            // گروه تاشو برای پین‌شده‌ها (فقط در نمای «همه» و بدون جستجو)
+            const groupPinned = !state.searchQuery && state.activeFilter === 'all';
+            const pinnedItems = filtered.filter(i => i.isPinned);
+            const otherItems = filtered.filter(i => !i.isPinned);
+            let html = '';
+
+            if (groupPinned && pinnedItems.length) {
+                const collapsed = isPinnedCollapsed();
+                html += `
+                    <section class="pinned-group ${collapsed ? 'is-collapsed' : ''}" id="pinnedGroup">
+                        <button class="pinned-group-header" onclick="togglePinnedGroup()" aria-expanded="${!collapsed}">
+                            <span class="pinned-chevron">⌄</span>
+                            <span>📌 پین‌شده‌ها</span>
+                            <span class="pinned-count">${pinnedItems.length}</span>
+                        </button>
+                        <div class="pinned-group-body">${pinnedItems.map(cardHtml).join('')}</div>
+                    </section>
+                `;
+            }
+
+            const flatItems = groupPinned ? otherItems : filtered;
+            if (flatItems.length && groupPinned && pinnedItems.length) {
+                html += `<div class="group-title">📜 بقیهٔ متون (${flatItems.length})</div>`;
+            }
+            html += flatItems.map(cardHtml).join('');
 
             container.innerHTML = html;
 
@@ -1408,6 +1492,24 @@
             });
 
             if (state.editingId) bindInlineEditors(container, state.editingId);
+        }
+
+        /* ---------------- گروه تاشو پین‌شده‌ها ---------------- */
+        const PINNED_COLLAPSE_KEY = 'clipboard_pinned_collapsed';
+
+        function isPinnedCollapsed() {
+            return localStorage.getItem(PINNED_COLLAPSE_KEY) === '1';
+        }
+
+        function togglePinnedGroup() {
+            const group = document.getElementById('pinnedGroup');
+            const nowCollapsed = !isPinnedCollapsed();
+            localStorage.setItem(PINNED_COLLAPSE_KEY, nowCollapsed ? '1' : '0');
+            if (group) {
+                group.classList.toggle('is-collapsed', nowCollapsed);
+                const header = group.querySelector('.pinned-group-header');
+                if (header) header.setAttribute('aria-expanded', String(!nowCollapsed));
+            }
         }
 
         /* ---------------- ویرایش درجا + ذخیرهٔ خودکار + پیش‌نویس‌ها ---------------- */
