@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
-<script src="../storage-guard.js"></script>
+<script src="../storage-guard.js" defer></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="theme-color" content="#0f172a">
@@ -466,12 +466,145 @@
             white-space: pre-wrap;
             word-break: break-word;
             user-select: text;
+            display: -webkit-box;
+            -webkit-line-clamp: 10;
+            -webkit-box-orient: vertical;
+            max-height: calc(1.5em * 10);
+            overflow: hidden;
+        }
+
+        .item-content.expanded {
+            display: block;
+            -webkit-line-clamp: unset;
+            max-height: none;
+            overflow: visible;
+        }
+
+        .text-toggle {
+            align-self: flex-start;
+            background: none;
+            border: none;
+            color: var(--primary-color);
+            font-family: inherit;
+            font-size: 0.8rem;
+            font-weight: 700;
+            padding: 2px 0;
+            cursor: pointer;
+            display: none;
+        }
+
+        .item-card.editing {
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+        }
+
+        .inline-title {
+            width: 100%;
+            box-sizing: border-box;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            color: var(--text-primary);
+            font-family: inherit;
+            font-size: 0.85rem;
+            font-weight: 700;
+            padding: 8px 10px;
+        }
+
+        .inline-textarea {
+            width: 100%;
+            box-sizing: border-box;
+            min-height: 120px;
+            max-height: 45vh;
+            resize: vertical;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            color: var(--text-primary);
+            font-family: inherit;
+            font-size: 0.92rem;
+            line-height: 1.6;
+            padding: 10px;
+        }
+
+        .inline-title:focus,
+        .inline-textarea:focus {
+            outline: none;
+            border-color: var(--primary-color);
+        }
+
+        .inline-status {
+            font-size: 0.72rem;
+            color: var(--text-muted);
+            min-height: 14px;
+        }
+
+        .inline-status.saved {
+            color: var(--success-color, #22c55e);
+        }
+
+        .action-btn.edit-active {
+            background: var(--primary-color);
+            border-color: var(--primary-color);
+            color: #0f172a;
+            font-weight: 800;
+            box-shadow: 0 0 12px rgba(56, 189, 248, 0.5);
+        }
+
+        .draft-list {
+            display: none;
+            flex-direction: column;
+            gap: 6px;
+            border-top: 1px dashed var(--border-color);
+            padding-top: 8px;
+            max-height: 220px;
+            overflow-y: auto;
+        }
+
+        .draft-list.open {
+            display: flex;
+        }
+
+        .draft-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: var(--radius-sm);
+            padding: 6px 8px;
+            font-size: 0.75rem;
+        }
+
+        .draft-row .draft-time {
+            color: var(--text-muted);
+            white-space: nowrap;
+            font-family: monospace;
+        }
+
+        .draft-row .draft-preview {
+            flex: 1 1 auto;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            color: var(--text-secondary);
+        }
+
+        .draft-row button {
+            background: none;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            color: var(--primary-color);
+            font-family: inherit;
+            font-size: 0.72rem;
+            padding: 3px 7px;
+            cursor: pointer;
         }
 
         .item-actions {
             display: flex;
             align-items: center;
             justify-content: flex-end;
+            flex-wrap: wrap;
             gap: 6px;
             border-top: 1px solid rgba(255, 255, 255, 0.05);
             padding-top: 8px;
@@ -958,7 +1091,8 @@
             items: [],
             folders: [],
             activeFilter: 'all', // 'all', 'pinned', or folderId
-            searchQuery: ''
+            searchQuery: '',
+            editingId: null
         };
 
         // Initialize App
@@ -975,6 +1109,7 @@
             try {
                 const savedItems = localStorage.getItem('clipboard_app_items_v1');
                 state.items = savedItems ? JSON.parse(savedItems) : [];
+                state.items.forEach(i => { if (!Array.isArray(i.drafts)) i.drafts = []; });
 
                 const savedFolders = localStorage.getItem('clipboard_app_folders_v1');
                 state.folders = savedFolders ? JSON.parse(savedFolders) : DEFAULT_FOLDERS;
@@ -991,6 +1126,22 @@
                 localStorage.setItem('clipboard_app_folders_v1', JSON.stringify(state.folders));
             } catch (e) {
                 console.error("Storage save error:", e);
+                // فضا پر شد: قدیمی‌ترین پیش‌نویس‌ها را کم کن و دوباره تلاش کن
+                let trimmed = false;
+                state.items.forEach(i => {
+                    if (Array.isArray(i.drafts) && i.drafts.length > 20) {
+                        i.drafts.splice(0, Math.ceil(i.drafts.length * 0.4));
+                        trimmed = true;
+                    }
+                });
+                try {
+                    localStorage.setItem('clipboard_app_items_v1', JSON.stringify(state.items));
+                    localStorage.setItem('clipboard_app_folders_v1', JSON.stringify(state.folders));
+                    if (trimmed) showToast('فضای ذخیره پر شد — قدیمی‌ترین پیش‌نویس‌ها پاک شدند.');
+                } catch (e2) {
+                    console.error("Storage save retry failed:", e2);
+                    showToast('فضای ذخیره پر است! چند متن قدیمی را حذف کن.');
+                }
             }
         }
 
@@ -1138,6 +1289,7 @@
 
         // Render Items List
         function renderItems() {
+            if (state.editingId) commitInlineEdit(state.editingId);
             const container = document.getElementById('itemsContainer');
             let filtered = [...state.items];
 
@@ -1161,6 +1313,10 @@
                 return b.createdAt - a.createdAt;
             });
 
+            if (state.editingId && !filtered.some(i => i.id === state.editingId)) {
+                state.editingId = null;
+            }
+
             if (filtered.length === 0) {
                 container.innerHTML = `
                     <div class="empty-state">
@@ -1176,9 +1332,11 @@
             filtered.forEach(item => {
                 const folderObj = state.folders.find(f => f.id === item.folderId) || { icon: '📁', name: 'عمومی' };
                 const pinnedClass = item.isPinned ? 'pinned' : '';
+                const isEditing = state.editingId === item.id;
+                const draftCount = (item.drafts || []).length;
 
                 html += `
-                    <div class="item-card ${pinnedClass}" id="card_${item.id}">
+                    <div class="item-card ${pinnedClass} ${isEditing ? 'editing' : ''}" id="card_${item.id}">
                         <div class="item-header">
                             <div class="item-badges">
                                 <span class="badge badge-folder">${folderObj.icon} ${folderObj.name}</span>
@@ -1186,30 +1344,222 @@
                             </div>
                             <span class="item-date">${item.jalaliDate}</span>
                         </div>
-                        ${item.title ? `<div class="item-title">🏷️ ${escapeHTML(item.title)}</div>` : ''}
-                        <div class="item-content">${escapeHTML(item.text)}</div>
-                        <div class="item-actions">
-                            <button class="action-btn copy-btn" onclick="copyTextToClipboard('${item.id}')">
-                                📋 کپی
-                            </button>
-                            <button class="action-btn" onclick="togglePinItem('${item.id}')">
-                                ${item.isPinned ? '📍 آن‌پین' : '📌 پین'}
-                            </button>
-                            <button class="action-btn" onclick="openEditItemModal('${item.id}')">
-                                ✏️ ویرایش
-                            </button>
-                            <button class="action-btn" onclick="shareItem('${item.id}')">
-                                📲 اشتراک
-                            </button>
-                            <button class="action-btn danger-btn" onclick="deleteItem('${item.id}')">
-                                🗑️ حذف
-                            </button>
-                        </div>
+                        ${isEditing ? `
+                            <input class="inline-title" data-title-for="${item.id}" value="${escapeHTML(item.title || '')}" placeholder="عنوان (اختیاری)…">
+                            <textarea class="inline-textarea" data-text-for="${item.id}" spellcheck="false">${escapeHTML(item.text)}</textarea>
+                            <div class="inline-status" id="status_${item.id}">💾 ذخیرهٔ خودکار روشن است — Esc برای پایان</div>
+                            <div class="item-actions">
+                                <button class="action-btn copy-btn" onclick="copyTextToClipboard('${item.id}')">📋 کپی</button>
+                                <button class="action-btn" onclick="toggleDrafts('${item.id}')">🕘 پیش‌نویس‌ها (<span id="dcount_${item.id}">${draftCount}</span>)</button>
+                                <button class="action-btn" onclick="openEditItemModal('${item.id}')">⚙️ جزئیات</button>
+                                <button class="action-btn edit-active" onclick="finishInlineEdit()">✏️ پایان ویرایش</button>
+                                <button class="action-btn danger-btn" onclick="deleteItem('${item.id}')">🗑️ حذف</button>
+                            </div>
+                            <div class="draft-list" id="drafts_${item.id}"></div>
+                        ` : `
+                            ${item.title ? `<div class="item-title">🏷️ ${escapeHTML(item.title)}</div>` : ''}
+                            <div class="item-content" data-content-id="${item.id}">${escapeHTML(item.text)}</div>
+                            <button class="text-toggle" data-toggle-text="${item.id}" onclick="toggleTextExpand('${item.id}')">⌄ نمایش کامل</button>
+                            <div class="item-actions">
+                                <button class="action-btn copy-btn" onclick="copyTextToClipboard('${item.id}')">📋 کپی</button>
+                                <button class="action-btn" onclick="togglePinItem('${item.id}')">${item.isPinned ? '📍 آن‌پین' : '📌 پین'}</button>
+                                <button class="action-btn" onclick="startInlineEdit('${item.id}')">✏️ ویرایش</button>
+                                <button class="action-btn" onclick="shareItem('${item.id}')">📲 اشتراک</button>
+                                <button class="action-btn danger-btn" onclick="deleteItem('${item.id}')">🗑️ حذف</button>
+                            </div>
+                        `}
                     </div>
                 `;
             });
 
             container.innerHTML = html;
+
+            // خطِ بلند: دکمهٔ «نمایش کامل» فقط وقتی لازم است
+            container.querySelectorAll('[data-content-id]').forEach(el => {
+                const btn = container.querySelector(`[data-toggle-text="${el.dataset.contentId}"]`);
+                if (btn && el.scrollHeight > el.clientHeight + 4) btn.style.display = 'inline-flex';
+            });
+
+            if (state.editingId) bindInlineEditors(container, state.editingId);
+        }
+
+        /* ---------------- ویرایش درجا + ذخیرهٔ خودکار + پیش‌نویس‌ها ---------------- */
+        const DRAFT_MIN_GAP_MS = 4000;
+        const MAX_DRAFTS = 500;
+        let inlineSaveTimer = null;
+
+        function autoGrow(el) {
+            el.style.height = 'auto';
+            el.style.height = Math.min(el.scrollHeight + 2, Math.round(window.innerHeight * 0.45)) + 'px';
+        }
+
+        function bindInlineEditors(container, id) {
+            const ta = container.querySelector(`[data-text-for="${id}"]`);
+            const ti = container.querySelector(`[data-title-for="${id}"]`);
+            if (!ta) return;
+            autoGrow(ta);
+            if (!ta.dataset.focused) {
+                ta.dataset.focused = '1';
+                ta.focus();
+                ta.setSelectionRange(ta.value.length, ta.value.length);
+            }
+            ta.addEventListener('input', () => {
+                autoGrow(ta);
+                scheduleInlineSave(id);
+            });
+            ta.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') { e.preventDefault(); finishInlineEdit(); }
+                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); finishInlineEdit(); }
+            });
+            if (ti) {
+                ti.addEventListener('input', () => scheduleInlineSave(id));
+                ti.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') { e.preventDefault(); finishInlineEdit(); }
+                    if (e.key === 'Escape') { e.preventDefault(); finishInlineEdit(); }
+                });
+            }
+        }
+
+        function startInlineEdit(id) {
+            if (state.editingId && state.editingId !== id) commitInlineEdit(state.editingId);
+            state.editingId = id;
+            renderItems();
+        }
+
+        function finishInlineEdit() {
+            const id = state.editingId;
+            if (inlineSaveTimer) { clearTimeout(inlineSaveTimer); inlineSaveTimer = null; }
+            if (id) commitInlineEdit(id);
+            state.editingId = null;
+            renderItems();
+            if (id) showToast('ذخیره شد ✅');
+        }
+
+        function scheduleInlineSave(id) {
+            if (inlineSaveTimer) clearTimeout(inlineSaveTimer);
+            const status = document.getElementById('status_' + id);
+            if (status) {
+                status.classList.remove('saved');
+                status.textContent = '⏳ در حال ذخیره…';
+            }
+            inlineSaveTimer = setTimeout(() => commitInlineEdit(id), 700);
+        }
+
+        function commitInlineEdit(id) {
+            const item = state.items.find(i => i.id === id);
+            const ta = document.querySelector(`[data-text-for="${id}"]`);
+            if (!item || !ta) return false;
+            const ti = document.querySelector(`[data-title-for="${id}"]`);
+            const newText = ta.value;
+            const newTitle = ti ? ti.value.trim() : (item.title || '');
+            if (newText === (item.text || '') && newTitle === (item.title || '')) {
+                const st = document.getElementById('status_' + id);
+                if (st) { st.textContent = '✅ چیزی برای ذخیره نیست'; }
+                return false;
+            }
+            pushDraft(item);
+            item.text = newText;
+            item.title = newTitle;
+            item.updatedAt = Date.now();
+            item.jalaliDate = getJalaliDateTimeString();
+            saveToStorage();
+            const st = document.getElementById('status_' + id);
+            if (st) {
+                st.classList.add('saved');
+                st.textContent = '✅ ذخیره شد — ' + new Date().toLocaleTimeString('fa-IR');
+            }
+            const dc = document.getElementById('dcount_' + id);
+            if (dc) dc.textContent = (item.drafts || []).length;
+            return true;
+        }
+
+        function pushDraft(item) {
+            if (!Array.isArray(item.drafts)) item.drafts = [];
+            const text = item.text || '';
+            const title = item.title || '';
+            const last = item.drafts[item.drafts.length - 1];
+            const now = Date.now();
+            // نسخهٔ تکراری ثبت نمی‌شود
+            if (last && last.text === text && (last.title || '') === title) return;
+            // در تایپ پیوسته هر ۴ ثانیه یک اسنپ‌شات کافی است؛ نسخه‌های قدیمی هرگز بازنویسی نمی‌شوند
+            if (last && now - last.ts < DRAFT_MIN_GAP_MS) return;
+            item.drafts.push({ ts: now, text: text, title: title });
+            if (item.drafts.length > MAX_DRAFTS) item.drafts.splice(0, item.drafts.length - MAX_DRAFTS);
+        }
+
+        function formatDraftTime(ts) {
+            try {
+                return new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+                    month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false
+                }).format(new Date(ts));
+            } catch (e) {
+                return new Date(ts).toLocaleString();
+            }
+        }
+
+        function toggleDrafts(id) {
+            const box = document.getElementById('drafts_' + id);
+            if (!box) return;
+            if (box.classList.contains('open')) {
+                box.classList.remove('open');
+                return;
+            }
+            renderDraftList(id);
+            box.classList.add('open');
+        }
+
+        function renderDraftList(id) {
+            const box = document.getElementById('drafts_' + id);
+            const item = state.items.find(i => i.id === id);
+            if (!box || !item) return;
+            const drafts = item.drafts || [];
+            if (!drafts.length) {
+                box.innerHTML = '<div class="draft-row"><span class="draft-preview">هنوز پیش‌نویسی ثبت نشده — با اولین تغییر، نسخهٔ قبلی اینجا می‌ماند.</span></div>';
+                return;
+            }
+            let html = '';
+            for (let i = drafts.length - 1; i >= 0; i--) {
+                const d = drafts[i];
+                const preview = (d.text || '').replace(/\s+/g, ' ').slice(0, 70) || '(خالی)';
+                html += `<div class="draft-row">
+                    <span class="draft-time">${formatDraftTime(d.ts)}</span>
+                    <span class="draft-preview">${escapeHTML(preview)}</span>
+                    <button onclick="restoreDraft('${id}', ${i})">↩️ بازگردانی</button>
+                    <button onclick="deleteDraft('${id}', ${i})">🗑</button>
+                </div>`;
+            }
+            box.innerHTML = html;
+        }
+
+        function restoreDraft(id, index) {
+            const item = state.items.find(i => i.id === id);
+            const draft = item && item.drafts ? item.drafts[index] : null;
+            if (!draft) return;
+            const ta = document.querySelector(`[data-text-for="${id}"]`);
+            const ti = document.querySelector(`[data-title-for="${id}"]`);
+            if (ta) { ta.value = draft.text || ''; autoGrow(ta); }
+            if (ti) ti.value = draft.title || '';
+            commitInlineEdit(id);
+            renderDraftList(id);
+            showToast('پیش‌نویس بازگردانی شد ↩️');
+        }
+
+        function deleteDraft(id, index) {
+            const item = state.items.find(i => i.id === id);
+            if (!item || !item.drafts || !item.drafts[index]) return;
+            item.drafts.splice(index, 1);
+            saveToStorage();
+            renderDraftList(id);
+            const dc = document.getElementById('dcount_' + id);
+            if (dc) dc.textContent = item.drafts.length;
+        }
+
+        function toggleTextExpand(id) {
+            const el = document.querySelector(`[data-content-id="${id}"]`);
+            const btn = document.querySelector(`[data-toggle-text="${id}"]`);
+            if (!el) return;
+            const expanded = el.classList.toggle('expanded');
+            if (btn) btn.textContent = expanded ? '⌃ کمتر' : '⌄ نمایش کامل';
         }
 
         // Copy Text using strictly copy button
@@ -1296,6 +1646,7 @@
 
             const item = state.items.find(i => i.id === itemId);
             if (item) {
+                pushDraft(item);
                 item.title = document.getElementById('editTitleInput').value.trim();
                 item.text = text;
                 item.folderId = document.getElementById('editFolderSelect').value;
@@ -1514,13 +1865,13 @@
         // Register Service Worker for offline PWA
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('../sw.js')
+                navigator.serviceWorker.register('./sw.js')
                     .then(reg => console.log('Clipboard SW registered!'))
                     .catch(err => console.error('SW failed:', err));
             });
         }
     </script>
-<script src="../refresh-button.js"></script>
-<script src="../usage-tracker.js" data-app="clipboard"></script>
+<script src="../refresh-button.js" defer></script>
+<script src="../usage-tracker.js" data-app="clipboard" defer></script>
 </body>
 </html>

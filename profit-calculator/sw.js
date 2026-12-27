@@ -1,8 +1,4 @@
-const CACHE_NAME = 'profit-calculator-v184';
-const CACHE_NAME = 'profit-calculator-v174';
-=======
-const CACHE_NAME = 'profit-calculator-v175';
->>>>>>> 3843eee (feat(calc2): بازهٔ تاریخ خورشیدی در یادداشت افق صفحهٔ مجموع (v175))
+const CACHE_NAME = 'profit-calculator-v185';
 const ASSETS = [
   'index.html',
   'calc1.html',
@@ -19,9 +15,10 @@ const ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(ASSETS);
-    })
+    caches.open(CACHE_NAME).then(async (cache) => {
+      // خطای یک فایل نباید کل نصب را خراب کند (قبلاً addAll بود)
+      await Promise.allSettled(ASSETS.map((a) => cache.add(a)));
+    }).then(() => self.skipWaiting())
   );
 });
 
@@ -35,10 +32,22 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// کش‌اول + آپدیت پس‌زمینه: باز شدن آنی، محتوا هم تازه می‌ماند
 self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
   event.respondWith(
-    caches.match(event.request).then((response) => {
-      return response || fetch(event.request);
-    })
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.match(event.request).then((cached) => {
+        const network = fetch(event.request)
+          .then((res) => {
+            if (res && res.status === 200) cache.put(event.request, res.clone());
+            return res;
+          })
+          .catch(() => cached);
+        return cached || network;
+      })
+    )
   );
 });
