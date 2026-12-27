@@ -464,6 +464,74 @@
     </div>
 
     <script>
+        // تبدیل میلادی به خورشیدی
+        const JALALI_MONTHS = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
+
+        function toJalali(date) {
+            const gm = date.getMonth() + 1;
+            const gd = date.getDate();
+            let gy = date.getFullYear();
+            const gDaysInMonth = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+            let jy = gy <= 1600 ? 0 : 979;
+            gy -= gy <= 1600 ? 621 : 1600;
+            const gy2 = gm > 2 ? gy + 1 : gy;
+            let days = (365 * gy) + Math.floor((gy2 + 3) / 4) - Math.floor((gy2 + 99) / 100) +
+                Math.floor((gy2 + 399) / 400) - 80 + gd + gDaysInMonth[gm - 1];
+            jy += 33 * Math.floor(days / 12053);
+            days %= 12053;
+            jy += 4 * Math.floor(days / 1461);
+            days %= 1461;
+            if (days > 365) {
+                jy += Math.floor((days - 1) / 365);
+                days = (days - 1) % 365;
+            }
+            const jm = days < 186 ? 1 + Math.floor(days / 31) : 7 + Math.floor((days - 186) / 30);
+            const jd = 1 + (days < 186 ? days % 31 : (days - 186) % 30);
+            return { jy, jm, jd };
+        }
+
+        function formatJalali(j) {
+            return j.jd + ' ' + JALALI_MONTHS[j.jm - 1] + ' ' + j.jy;
+        }
+
+        function isJalaliLeapYear(jy) {
+            return [1, 5, 9, 13, 17, 22, 26, 30].indexOf(jy % 33) !== -1;
+        }
+
+        function jalaliMonthLength(jy, jm) {
+            if (jm <= 6) return 31;
+            if (jm <= 11) return 30;
+            return isJalaliLeapYear(jy) ? 30 : 29;
+        }
+
+        // ماه‌ها در تقویم خورشیدی جمع می‌شوند تا «۶ دی + ۳ ماه» بشود «۶ فروردین»
+        function addJalaliMonths(j, months) {
+            const wholeMonths = Math.trunc(months);
+            const extraDays = Math.round((months - wholeMonths) * 30);
+            const total = j.jy * 12 + (j.jm - 1) + wholeMonths;
+            let jy = Math.floor(total / 12);
+            let jm = (total % 12 + 12) % 12 + 1;
+            let jd = Math.min(j.jd, jalaliMonthLength(jy, jm));
+            jd += extraDays;
+            while (jd > jalaliMonthLength(jy, jm)) {
+                jd -= jalaliMonthLength(jy, jm);
+                jm++;
+                if (jm > 12) {
+                    jm = 1;
+                    jy++;
+                }
+            }
+            return { jy, jm, jd };
+        }
+
+        // بازهٔ خورشیدی افق: «از 6 دی 1405 تا 6 فروردین 1406»
+        function describeDateRange(years) {
+            const months = Math.round(Number(years) * 1200) / 100;
+            const today = toJalali(new Date());
+            if (months < 1) return 'از ' + formatJalali(today);
+            return 'از ' + formatJalali(today) + ' تا ' + formatJalali(addJalaliMonths(today, months));
+        }
+
         // توصیف افق زمانی: «1 سال و 3 ماه» (زیر یک ماه: روز)
         function describeHorizon(years) {
             const trim = (v, d) => String(Number(v.toFixed(d)));
@@ -864,7 +932,7 @@
                 const horizonNote = document.getElementById('horizon-note');
                 if (horizonNote) {
                     horizonNote.textContent = 'همهٔ صندوق‌ها با افق ' + describeHorizon(targetYears) +
-                        ' (' + Number(targetYears).toFixed(3) + ' سال) محاسبه می‌شوند.';
+                        ' (' + Number(targetYears).toFixed(3) + ' سال) محاسبه می‌شوند — ' + describeDateRange(targetYears) + '.';
                 }
                 accordionContent.innerHTML = fundHtml;
 

@@ -1,4 +1,8 @@
+const CACHE_NAME = 'emarat-portal-v175';
 const CACHE_NAME = 'emarat-portal-v174';
+=======
+const CACHE_NAME = 'emarat-portal-v175';
+>>>>>>> 3843eee (feat(calc2): بازهٔ تاریخ خورشیدی در یادداشت افق صفحهٔ مجموع (v175))
 const ASSETS = [
   './tree-samples/m1.html',
   './tree-samples/m2.html',

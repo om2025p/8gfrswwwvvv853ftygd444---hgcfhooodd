@@ -1,4 +1,8 @@
+const CACHE_NAME = 'profit-calculator-v175';
 const CACHE_NAME = 'profit-calculator-v174';
+=======
+const CACHE_NAME = 'profit-calculator-v175';
+>>>>>>> 3843eee (feat(calc2): بازهٔ تاریخ خورشیدی در یادداشت افق صفحهٔ مجموع (v175))
 const ASSETS = [
   'index.html',
   'calc1.html',
