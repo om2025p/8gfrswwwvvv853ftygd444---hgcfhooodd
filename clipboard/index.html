@@ -543,6 +543,18 @@
             color: var(--success-color, #22c55e);
         }
 
+        .action-btn.ai-btn {
+            background: rgba(168, 85, 247, 0.15);
+            border-color: rgba(168, 85, 247, 0.35);
+            color: #c084fc;
+            font-weight: 700;
+        }
+
+        .action-btn.ai-btn:disabled {
+            opacity: 0.75;
+            cursor: progress;
+        }
+
         .action-btn.edit-active {
             background: var(--primary-color);
             border-color: var(--primary-color);
@@ -1043,6 +1055,17 @@
                 <p style="font-size:0.88rem; color:var(--text-secondary); line-height:1.5;">
                     تمامی متون شما به‌صورت امن و ۱۰۰٪ آفلاین در حافظه داخلی مرورگر ذخیره می‌شوند. برای اطمینان می‌توانید از تمام متون خود فایل بکاپ JSON دانلود یا بازیابی کنید.
                 </p>
+                <div style="border-top:1px solid var(--border-color); padding-top:12px; display:flex; flex-direction:column; gap:8px;">
+                    <div style="font-size:0.85rem; font-weight:700;">✨ هوش مصنوعی (ساده‌سازی و اصلاح املا)</div>
+                    <div style="font-size:0.72rem; color:var(--text-muted); line-height:1.5;">
+                        کلید Gemini؛ همان کلیدی که در بقیهٔ اپ‌ها استفاده می‌کنی. فقط در همین گوشی ذخیره می‌شود و در مخزن نوشته نمی‌شود.
+                    </div>
+                    <input type="password" id="aiKeyInput" class="modal-input" placeholder="AIzaSy..." style="direction:ltr; text-align:left;">
+                    <div style="display:flex; gap:8px;">
+                        <button class="btn-primary" style="flex:1;" onclick="saveAiKey()">💾 ذخیرهٔ کلید</button>
+                        <button class="btn-secondary" onclick="testAiKey()">🧪 تست</button>
+                    </div>
+                </div>
                 <button class="btn-primary" style="display:flex; align-items:center; justify-content:center; gap:8px;" onclick="exportBackupData()">
                     💾 دانلود بکاپ کامل (JSON)
                 </button>
@@ -1341,6 +1364,7 @@
                             <div class="item-badges">
                                 <span class="badge badge-folder">${folderObj.icon} ${folderObj.name}</span>
                                 ${item.isPinned ? `<span class="badge badge-pin">📌 پین‌شده</span>` : ''}
+                                ${item.sourceId ? `<span class="badge" style="background:rgba(168,85,247,0.18); color:#c084fc; border:1px solid rgba(168,85,247,0.35);">✨ نسخهٔ ساده‌شده</span>` : ''}
                             </div>
                             <span class="item-date">${item.jalaliDate}</span>
                         </div>
@@ -1363,7 +1387,9 @@
                             <div class="item-actions">
                                 <button class="action-btn copy-btn" onclick="copyTextToClipboard('${item.id}')">📋 کپی</button>
                                 <button class="action-btn" onclick="togglePinItem('${item.id}')">${item.isPinned ? '📍 آن‌پین' : '📌 پین'}</button>
+                                <button class="action-btn ai-btn" id="ai_btn_${item.id}" onclick="simplifyItem('${item.id}')">✨ ساده‌سازی</button>
                                 <button class="action-btn" onclick="startInlineEdit('${item.id}')">✏️ ویرایش</button>
+                                ${item.sourceId ? `<button class="action-btn" onclick="applyAiVersion('${item.id}')">✅ جایگزین اصلی کن</button>` : ''}
                                 <button class="action-btn" onclick="shareItem('${item.id}')">📲 اشتراک</button>
                                 <button class="action-btn danger-btn" onclick="deleteItem('${item.id}')">🗑️ حذف</button>
                             </div>
@@ -1552,6 +1578,142 @@
             renderDraftList(id);
             const dc = document.getElementById('dcount_' + id);
             if (dc) dc.textContent = item.drafts.length;
+        }
+
+        /* ---------------- هوش مصنوعی: اصلاح املا و ساده‌سازی ---------------- */
+        // کلید مشترک با بقیهٔ اپ‌های پورتال
+        const AI_KEY_STORAGE = 'custom_gemini_api_key';
+        const AI_MODEL = 'gemini-flash-latest';
+
+        function getAiKey() {
+            return (localStorage.getItem(AI_KEY_STORAGE) || localStorage.getItem('gemini_api_key') || '').trim();
+        }
+
+        function saveAiKey() {
+            const input = document.getElementById('aiKeyInput');
+            const key = (input && input.value || '').trim();
+            if (!key) { showToast('کلید خالی است!'); return; }
+            localStorage.setItem(AI_KEY_STORAGE, key);
+            showToast('کلید هوش مصنوعی ذخیره شد ✅');
+        }
+
+        async function testAiKey() {
+            const input = document.getElementById('aiKeyInput');
+            const key = (input && input.value || '').trim() || getAiKey();
+            if (!key) { showToast('اول کلید را وارد کن.'); return; }
+            showToast('⏳ در حال تست کلید…');
+            try {
+                const out = await askGemini('فقط بنویس: سلام', key);
+                showToast(out ? 'کلید سالم است ✅' : 'پاسخ خالی بود ⚠️');
+            } catch (e) {
+                console.error(e);
+                showToast('کلید کار نکرد ❌');
+            }
+        }
+
+        function buildSimplifyPrompt(text) {
+            return [
+                'تو یک ویراستار حرفه‌ای فارسی هستی. متن زیر را ویرایش کن.',
+                'قواعد اجباری:',
+                '۱) غلط‌های املایی، نگارشی و فاصله‌گذاری را اصلاح کن.',
+                '۲) جمله‌ها را ساده، روان و کوتاه کن تا معنی راحت فهمیده شود؛ اما خلاصه‌سازی نکن.',
+                '۳) تمام اطلاعات، ترتیب مطالب و معنی باید کامل حفظ شود. چیزی اضافه یا حذف نکن.',
+                '۴) اعداد، شماره کارت/حساب، تاریخ، ساعت، لینک، ایمیل، کد رهگیری و اسم‌ها را عیناً و بدون هیچ تغییری نگه دار.',
+                '۵) لحن و ضمیر متن (من/شما) را عوض نکن.',
+                '۶) از بولت، ستاره، عنوان‌بندی مارک‌داون یا ``` استفاده نکن؛ فقط خودِ متن نهایی.',
+                '۷) هیچ مقدمه، توضیح یا جمله‌ای از خودت اضافه نکن.',
+                '',
+                'متن:',
+                text
+            ].join('\n');
+        }
+
+        async function askGemini(prompt, keyOverride) {
+            const key = keyOverride || getAiKey();
+            if (!key) throw new Error('no-key');
+            const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${AI_MODEL}:generateContent?key=${encodeURIComponent(key)}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: prompt }] }],
+                    generationConfig: { temperature: 0.25, maxOutputTokens: 4096 }
+                })
+            });
+            if (!res.ok) throw new Error('Gemini HTTP ' + res.status);
+            const data = await res.json();
+            const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+            return parts.map(p => p.text || '').join('').replace(/^```[a-zA-Z]*\s*/, '').replace(/```\s*$/, '').trim();
+        }
+
+        async function simplifyItem(itemId) {
+            const item = state.items.find(i => i.id === itemId);
+            if (!item) return;
+            if (!item.text || !item.text.trim()) { showToast('این متن خالی است.'); return; }
+            if (!getAiKey()) {
+                showToast('کلید هوش مصنوعی تنظیم نشده — از ⚙️ تنظیمات اضافه کن.');
+                openSettingsModal();
+                prefillAiKeyInput();
+                return;
+            }
+
+            const btn = document.getElementById('ai_btn_' + itemId);
+            if (btn) { btn.disabled = true; btn.textContent = '⏳ در حال پردازش…'; }
+
+            try {
+                const simplified = await askGemini(buildSimplifyPrompt(item.text));
+                if (!simplified) throw new Error('empty');
+
+                if (item.text.trim() === simplified.replace(/\s+/g, ' ').trim()) {
+                    showToast('متنی برای اصلاح پیدا نشد 🙂');
+                    return;
+                }
+
+                const aiItem = {
+                    id: 'ai_' + Date.now().toString(36),
+                    title: '✨ ساده‌شده — ' + (item.title || item.text.slice(0, 24).replace(/\s+/g, ' ')),
+                    text: simplified,
+                    folderId: item.folderId,
+                    isPinned: false,
+                    createdAt: Date.now(),
+                    jalaliDate: getJalaliDateTimeString(),
+                    drafts: [],
+                    sourceId: item.id
+                };
+                state.items.push(aiItem);
+                saveToStorage();
+                renderFolderChips();
+                renderItems();
+                updateAppHeader();
+                showToast('نسخهٔ ساده‌شده ساخته شد ✨ (اصل متن دست‌نخورده است)');
+            } catch (e) {
+                console.error('AI simplify failed:', e);
+                showToast('❌ خطا در ارتباط با هوش مصنوعی — کلید یا اینترنت را چک کن.');
+            } finally {
+                const b = document.getElementById('ai_btn_' + itemId);
+                if (b) { b.disabled = false; b.textContent = '✨ ساده‌سازی'; }
+            }
+        }
+
+        function applyAiVersion(aiItemId) {
+            const aiItem = state.items.find(i => i.id === aiItemId);
+            const source = aiItem && state.items.find(i => i.id === aiItem.sourceId);
+            if (!aiItem || !source) { showToast('متن اصلی پیدا نشد.'); return; }
+            if (!confirm('متن اصلی با نسخهٔ ساده‌شده جایگزین شود؟ نسخهٔ قبلی در پیش‌نویس‌ها می‌ماند.')) return;
+            pushDraft(source);
+            source.text = aiItem.text;
+            source.jalaliDate = getJalaliDateTimeString();
+            source.updatedAt = Date.now();
+            state.items = state.items.filter(i => i.id !== aiItemId);
+            saveToStorage();
+            renderFolderChips();
+            renderItems();
+            updateAppHeader();
+            showToast('متن اصلی به‌روزرسانی شد ✅ (نسخهٔ قبلی در پیش‌نویس‌ها)');
+        }
+
+        function prefillAiKeyInput() {
+            const input = document.getElementById('aiKeyInput');
+            if (input) input.value = getAiKey();
         }
 
         function toggleTextExpand(id) {
@@ -1757,6 +1919,7 @@
 
         // Settings Modal
         function openSettingsModal() {
+            prefillAiKeyInput();
             document.getElementById('settingsModalOverlay').classList.add('active');
         }
 
