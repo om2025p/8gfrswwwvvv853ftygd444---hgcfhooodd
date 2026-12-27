@@ -406,9 +406,9 @@
 
             let r_annual_rate_decimal = r_annual_rate_percent.div(100);
 
-            let freqVal = 12;
+            let freqVal = 365;
             if (data.compoundFrequency !== 'custom') {
-                freqVal = parseInt(data.compoundFrequency) || 12;
+                freqVal = parseInt(data.compoundFrequency) || 365;
             } else {
                 freqVal = parseInt(data.customFrequency) || 12;
                 if (freqVal <= 0) freqVal = 12;
@@ -429,6 +429,8 @@
             let profit_earned_over_initial_P = A_final_amount.minus(P_initial_principal);
 
             // واریزهای ماهیانه
+            let total_deposits_made = new Decimal(0); // اصل پول واریزی‌ها (سود نیست)
+
             let total_months_of_investment = t_years.times(12);
             for (let k = 1; k <= total_months_of_investment.toNumber(); k++) {
                 let current_year_of_deposit = new Decimal(k).div(12).ceil();
@@ -452,6 +454,7 @@
 
                 A_final_amount = A_final_amount.plus(fv_of_this_monthly_deposit);
                 profit_earned_over_initial_P = profit_earned_over_initial_P.plus(fv_of_this_monthly_deposit);
+                total_deposits_made = total_deposits_made.plus(actual_monthly_deposit_this_period);
             }
 
             // واریزهای دو ماه یکبار
@@ -470,14 +473,18 @@
 
                 A_final_amount = A_final_amount.plus(fv_of_this_bimonthly_deposit);
                 profit_earned_over_initial_P = profit_earned_over_initial_P.plus(fv_of_this_bimonthly_deposit);
+                total_deposits_made = total_deposits_made.plus(Db_bimonthly_deposit);
             }
 
-            let total_periodic_deposits_made = Dm_initial_monthly_deposit.times(0); // محاسبه در بالا به صورت مستقیم انجام شد
-            let net_total_profit = A_final_amount.minus(P_initial_principal); // تقریب کلی برای صفحه مجموع
+            // سود خالص: اصل اولیه و اصل واریزی‌ها از مبلغ نهایی کسر می‌شوند
+            // (سودِ خود واریزی‌ها کامل حفظ می‌شود، فقط اصل پول دوباره «سود» شمرده نمی‌شود)
+            let net_profit = A_final_amount.minus(P_initial_principal).minus(total_deposits_made);
 
             return {
                 finalAmount: A_final_amount,
-                profitEarned: profit_earned_over_initial_P
+                profitEarned: net_profit,
+                deposits: total_deposits_made,
+                principal: P_initial_principal.plus(total_deposits_made)
             };
         }
 
@@ -507,7 +514,7 @@
                         <p>بزرگوار، شما در حال حاضر فقط <strong>${markedTabs.length}</strong> تب را علامت‌گذاری کرده‌اید.</p>
                         <p>ضرب‌المثل قدیمی چینی میگه: «تمام تخم‌مرغ‌ها رو در یک سبد نذار!» حداقل باید <strong>۲ تب فعال</strong> را نشانه‌گذاری کنی تا جادوی مجموع کل برات فعال بشه! 🥚🧺</p>
                     </div>
-                    <button class="btn-back" onclick="window.close()">🔙 بازگشت به ماشین‌حساب</button>
+                    <button class="btn-back" data-go-back="1">🔙 بازگشت به ماشین‌حساب</button>
                 `;
                 return;
             }
@@ -520,6 +527,9 @@
 
                 <label>📅 مدت زمان مجموع (سال):</label>
                 <input type="number" id="target-years" value="${savedYears}" min="0">
+                <div id="horizon-note" style="font-size:12px;color:rgba(255,255,255,0.6);margin:6px 0 0;">
+                    همهٔ صندوق‌ها با افق ${savedYears} سال محاسبه می‌شوند.
+                </div>
 
                 <div class="control-box">
                     <button id="control-toggle-btn" class="control-toggle-btn">
@@ -549,8 +559,12 @@
                         <div class="result-title">🏆 مجموع کل سرمایه نهایی:</div>
                         <div class="result-value" id="total-amount-val">-- تومان</div>
                     </div>
+                    <div class="result-item">
+                        <div class="result-title">💰 مجموع اصل + واریزی‌های شما:</div>
+                        <div class="result-value" id="total-principal-val">-- تومان</div>
+                    </div>
                     <div class="result-item profit">
-                        <div class="result-title">💵 مجموع کل سود مرکب کسب‌شده:</div>
+                        <div class="result-title">📈 مجموع سود خالص (بدون واریزی‌ها):</div>
                         <div class="result-value" id="total-profit-val">-- تومان</div>
                     </div>
                 </div>
@@ -565,7 +579,7 @@
                     </div>
                 </div>
 
-                <button class="btn-back" onclick="window.close()">🔙 بستن صفحه گزارش</button>
+                <button class="btn-back" data-go-back="1">🔙 بازگشت به ماشین‌حساب</button>
             `;
 
             const yearsInput = document.getElementById('target-years');
@@ -670,12 +684,14 @@
 
                 let sumAmount = new Decimal(0);
                 let sumProfit = new Decimal(0);
+                let sumPrincipal = new Decimal(0);
                 let fundHtml = '';
 
                 markedTabs.forEach(tab => {
                     const res = runCompoundingCalculation(tab.data, targetYears, buildOptions(tab.id));
                     sumAmount = sumAmount.plus(res.finalAmount);
                     sumProfit = sumProfit.plus(res.profitEarned);
+                    sumPrincipal = sumPrincipal.plus(res.principal);
 
                     const fundTitle = getFundName(tab.id, tab.data);
                     const formattedFinal = formatLargeNumber(res.finalAmount);
@@ -692,7 +708,11 @@
                                 <span class="fund-value">${formattedFinal}</span>
                             </div>
                             <div class="fund-row">
-                                <span class="fund-label">سود مرکب کسب‌شده:</span>
+                                <span class="fund-label">اصل + واریزی‌های شما:</span>
+                                <span class="fund-value">${formatLargeNumber(res.principal)}</span>
+                            </div>
+                            <div class="fund-row">
+                                <span class="fund-label">سود خالص (بدون واریزی‌ها):</span>
                                 <span class="fund-value profit">${formattedProfit}</span>
                             </div>
                             <input type="number" class="fund-rate-input" data-tab-id="${tab.id}" step="0.0001" placeholder="📊 نرخ دستی روزانه این صندوق (٪) — خالی = سراسری">
@@ -702,6 +722,12 @@
 
                 amountValDiv.innerText = formatLargeNumber(sumAmount);
                 profitValDiv.innerText = formatLargeNumber(sumProfit);
+                const principalValDiv = document.getElementById('total-principal-val');
+                if (principalValDiv) principalValDiv.innerText = formatLargeNumber(sumPrincipal);
+                const horizonNote = document.getElementById('horizon-note');
+                if (horizonNote) {
+                    horizonNote.textContent = 'همهٔ صندوق‌ها با افق ' + targetYears + ' سال محاسبه می‌شوند (اصل + سود = مبلغ نهایی).';
+                }
                 accordionContent.innerHTML = fundHtml;
 
                 // هر کادر نرخ دستی صندوق، بعد از رندر مجدد مقدار قبلی خود را حفظ می‌کند
@@ -748,6 +774,14 @@
             yearsInput.addEventListener('input', rerender);
             performSum();
         }
+
+        // بازگشت: اگر مرورگر اجازهٔ بستن نداد، به ماشین‌حساب برمی‌گردیم
+        document.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-go-back]');
+            if (!btn) return;
+            try { window.close(); } catch (err) {}
+            setTimeout(() => { if (!window.closed) window.location.href = 'calc2.html'; }, 200);
+        });
 
         window.onload = calculateAndRender;
     </script>
