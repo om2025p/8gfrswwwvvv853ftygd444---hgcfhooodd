@@ -454,6 +454,217 @@
             font-feature-settings: "tnum";
         }
 
+        /* ---------- تب‌های مدال ---------- */
+        .tick-tabs {
+            display: flex;
+            gap: 6px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 4px;
+            margin-bottom: 14px;
+        }
+
+        .tick-tab {
+            flex: 1 1 0;
+            border: 0;
+            background: transparent;
+            color: var(--text-secondary);
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: bold;
+            padding: 9px 10px;
+            border-radius: 9px;
+            cursor: pointer;
+        }
+
+        .tick-tab.active {
+            background: var(--primary);
+            color: #000;
+        }
+
+        /* ---------- تقویم تیک‌ها ---------- */
+        .cal-wrap {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .cal-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .cal-title {
+            font-size: 16px;
+            font-weight: bold;
+            color: var(--text);
+        }
+
+        .cal-nav {
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            color: var(--text);
+            font-family: inherit;
+            font-size: 20px;
+            line-height: 1;
+            cursor: pointer;
+        }
+
+        .cal-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 5px;
+        }
+
+        .cal-dow {
+            text-align: center;
+            font-size: 11px;
+            color: var(--text-secondary);
+            padding: 4px 0;
+        }
+
+        .cal-blank {
+            min-height: 44px;
+        }
+
+        .cal-day {
+            position: relative;
+            min-height: 44px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 10px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            color: var(--text);
+            font-size: 13.5px;
+            font-variant-numeric: tabular-nums;
+            cursor: pointer;
+        }
+
+        .cal-day.today {
+            border-color: var(--primary);
+        }
+
+        .cal-day.has-tick {
+            background: rgba(0, 200, 83, 0.16);
+            border-color: rgba(0, 200, 83, 0.55);
+            color: var(--text);
+            font-weight: bold;
+        }
+
+        .cal-day.selected {
+            background: var(--primary);
+            border-color: var(--primary);
+            color: #000;
+            font-weight: bold;
+        }
+
+        .cal-count {
+            position: absolute;
+            top: 3px;
+            left: 4px;
+            min-width: 15px;
+            height: 15px;
+            border-radius: 999px;
+            background: var(--primary);
+            color: #000;
+            font-size: 9.5px;
+            font-weight: bold;
+            line-height: 15px;
+            text-align: center;
+            padding: 0 3px;
+        }
+
+        .cal-day.selected .cal-count {
+            background: #000;
+            color: var(--primary);
+        }
+
+        .cal-legend {
+            display: flex;
+            gap: 14px;
+            flex-wrap: wrap;
+            font-size: 11px;
+            color: var(--text-secondary);
+        }
+
+        .cal-legend .lg {
+            display: inline-block;
+            width: 11px;
+            height: 11px;
+            border-radius: 4px;
+            margin-left: 4px;
+        }
+
+        .cal-legend .lg-tick {
+            background: rgba(0, 200, 83, 0.5);
+        }
+
+        .cal-legend .lg-today {
+            border: 1.5px solid var(--primary);
+        }
+
+        .cal-day-head {
+            font-size: 13px;
+            font-weight: bold;
+            color: var(--text);
+            border-top: 1px solid var(--border);
+            padding-top: 12px;
+        }
+
+        .cal-items {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .cal-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 10px 12px;
+        }
+
+        .cal-item-main {
+            flex: 1 1 auto;
+        }
+
+        .cal-item-t {
+            font-size: 13px;
+            font-weight: bold;
+            color: var(--text);
+        }
+
+        .cal-item-s {
+            font-size: 11.5px;
+            color: var(--text-secondary);
+            margin-top: 2px;
+        }
+
+        .cal-empty {
+            font-size: 12.5px;
+            color: var(--text-secondary);
+            background: var(--surface);
+            border: 1px dashed var(--border);
+            border-radius: 10px;
+            padding: 14px;
+            text-align: center;
+        }
+
+        .cal-item .tl-edit {
+            margin-right: 0;
+        }
+
         /* ---------- تایم‌لاین تیک‌ها (مدل ۴) ---------- */
         .tl {
             padding: 4px 2px 0;
@@ -1794,20 +2005,74 @@
                 return { list, gaps, total, avg, fastest, slowest };
             }
 
+            let tickView = 'timeline';
+            let calCursor = null;
+            let calSelectedDay = null;
+
+            function dayKey(ts) {
+                const j = toJalali(new Date(ts));
+                return j.jy + '-' + j.jm + '-' + j.jd;
+            }
+
+            function groupTicksByDay() {
+                const st = tickStats();
+                const map = {};
+                st.list.forEach((item, idx) => {
+                    const k = dayKey(item.ts);
+                    const gap = idx === 0 ? null : item.ts - st.list[idx - 1].ts;
+                    if (!map[k]) map[k] = [];
+                    map[k].push({ period: item.period, ts: item.ts, dt: item.dt, gap: gap });
+                });
+                return { map: map, list: st.list };
+            }
+
             function renderTickTable() {
                 if (!tickCardBody) return;
                 const bubble = bubbles.find(b => b.id === activeBubbleId);
                 if (tickCardTitle) tickCardTitle.textContent = '📌 زمان‌های ' + (bubble ? bubble.name : 'محاسبه جاری');
-                const st = tickStats();
-                const list = st.list;
+
+                const list = tickedList();
+                let html = '<div class="tick-tabs">' +
+                    '<button class="tick-tab' + (tickView === 'timeline' ? ' active' : '') + '" data-view="timeline">⏱ زمان‌ها</button>' +
+                    '<button class="tick-tab' + (tickView === 'calendar' ? ' active' : '') + '" data-view="calendar">📅 تقویم</button>' +
+                    '</div>';
+
                 if (!list.length) {
-                    tickCardBody.innerHTML = '<div class="tick-empty">📭 هنوز تیکی ثبت نشده.<br>روی هر ردیف جدول <strong>دو ضربه</strong> بزنید تا زمانش اینجا ثبت شود.</div>';
+                    html += '<div class="tick-empty">📭 هنوز تیکی ثبت نشده.<br>روی هر ردیف جدول <strong>دو ضربه</strong> بزنید تا زمانش اینجا ثبت شود.</div>';
+                    tickCardBody.innerHTML = html;
+                    bindTickTabs();
                     return;
                 }
+
+                html += tickView === 'calendar' ? calendarViewHTML() : timelineViewHTML(list);
+                tickCardBody.innerHTML = html;
+                bindTickTabs();
+
+                if (tickView === 'calendar') {
+                    bindCalendar();
+                } else {
+                    tickCardBody.querySelectorAll('.tl-edit').forEach(btn => {
+                        btn.onclick = () => openTickTimeEditor(parseInt(btn.dataset.period));
+                    });
+                }
+            }
+
+            function bindTickTabs() {
+                tickCardBody.querySelectorAll('.tick-tab').forEach(btn => {
+                    btn.onclick = () => {
+                        const next = btn.dataset.view;
+                        if (next === tickView) return;
+                        tickView = next;
+                        renderTickTable();
+                    };
+                });
+            }
+
+            function timelineViewHTML(list) {
                 const unit = isToman ? 'تومان' : '$';
                 const rateP = ratePercentValue();
-
                 let html = '<div class="tl">';
+
                 list.forEach((item, idx) => {
                     const d = periodData[item.period] || {};
                     const gap = idx === 0 ? null : item.ts - list[idx - 1].ts;
@@ -1828,13 +2093,14 @@
                         (gap !== null ? '<div class="tl-gap mono">⏱ ' + formatGapLong(gap) + '</div>' : '') +
                         '</div>';
                 });
+
                 html += '<div class="tl-item now">' +
                     '<div class="dot"></div>' +
                     '<div class="tl-t">حالا</div>' +
                     '<div class="tl-s" id="tlNow">از آخرین تیک: ' + formatGapShort(Date.now() - list[list.length - 1].ts) + '</div>' +
-                    '</div>';
-                html += '</div>';
+                    '</div></div>';
 
+                const st = tickStats();
                 if (st.total !== null) {
                     const nextAt = new Date(list[list.length - 1].ts + st.avg);
                     html += '<div class="tl-chips">' +
@@ -1845,7 +2111,114 @@
                         '<span class="tl-chip">تیک بعدی ≈ <b>' + jalaliStamp(nextAt.getTime()).split(' · ')[1] + '</b></span>' +
                         '</div>';
                 }
-                tickCardBody.innerHTML = html;
+                return html;
+            }
+
+            function calendarViewHTML() {
+                const grouped = groupTicksByDay();
+                const map = grouped.map;
+                const list = grouped.list;
+
+                if (!calCursor) calCursor = toJalali(new Date(list[list.length - 1].ts));
+                if (!calSelectedDay) calSelectedDay = dayKey(list[list.length - 1].ts);
+
+                const jy = calCursor.jy, jm = calCursor.jm;
+                let html = '<div class="cal-wrap">';
+                html += '<div class="cal-head">' +
+                    '<button class="cal-nav" data-nav="-1">‹</button>' +
+                    '<div class="cal-title">' + JAL_MONTHS[jm - 1] + ' ' + jy + '</div>' +
+                    '<button class="cal-nav" data-nav="1">›</button>' +
+                    '</div>';
+                html += '<div class="cal-grid">';
+                ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'].forEach(dn => {
+                    html += '<div class="cal-dow">' + dn + '</div>';
+                });
+
+                const offset = (jalaliToDate(jy, jm, 1).getDay() + 1) % 7;
+                for (let i = 0; i < offset; i++) html += '<div class="cal-blank"></div>';
+
+                const today = toJalali(new Date());
+                const days = jalMonthDays(jy, jm);
+                for (let d = 1; d <= days; d++) {
+                    const k = jy + '-' + jm + '-' + d;
+                    const items = map[k] || [];
+                    const isToday = today.jy === jy && today.jm === jm && today.jd === d;
+                    const cls = 'cal-day' +
+                        (items.length ? ' has-tick' : '') +
+                        (calSelectedDay === k ? ' selected' : '') +
+                        (isToday ? ' today' : '');
+                    html += '<div class="' + cls + '" data-day="' + k + '">' +
+                        '<span class="cal-num">' + d + '</span>' +
+                        (items.length ? '<span class="cal-count">' + items.length + '</span>' : '') +
+                        '</div>';
+                }
+                html += '</div>';
+
+                html += '<div class="cal-legend">' +
+                    '<span><i class="lg lg-tick"></i> روز دارای تیک</span>' +
+                    '<span><i class="lg lg-today"></i> امروز</span>' +
+                    '</div>';
+
+                const selItems = map[calSelectedDay] || [];
+                const parts = calSelectedDay.split('-');
+                html += '<div class="cal-day-head">' + (selItems.length
+                    ? '📅 ' + parts[2] + ' ' + JAL_MONTHS[parseInt(parts[1]) - 1] + ' ' + parts[0] + ' · ' + selItems.length + ' تیک'
+                    : '📅 ' + parts[2] + ' ' + JAL_MONTHS[parseInt(parts[1]) - 1] + ' ' + parts[0] + ' · بدون تیک') +
+                    '</div>';
+
+                if (selItems.length) {
+                    html += '<div class="cal-items">';
+                    selItems.forEach(it => {
+                        html += '<div class="cal-item">' +
+                            '<div class="cal-item-main">' +
+                            '<div class="cal-item-t">دوره ' + it.period + '</div>' +
+                            '<div class="cal-item-s mono">' + (it.dt.split(' · ')[1] || it.dt) +
+                            (it.gap !== null ? ' · ⏱ ' + formatGapShort(it.gap) : '') + '</div>' +
+                            '</div>' +
+                            '<button class="tl-edit" data-period="' + it.period + '">📅 ویرایش</button>' +
+                            '</div>';
+                    });
+                    html += '</div>';
+                } else {
+                    html += '<div class="cal-empty">این روز تیکی ندارد.</div>';
+                }
+
+                const monthKeys = [];
+                Object.keys(map).forEach(k => {
+                    const mk = k.split('-').slice(0, 2).join('-');
+                    if (monthKeys.indexOf(mk) === -1) monthKeys.push(mk);
+                });
+                const monthNames = monthKeys.map(mk => {
+                    const p = mk.split('-');
+                    return JAL_MONTHS[parseInt(p[1]) - 1] + ' ' + p[0];
+                }).join('، ');
+
+                html += '<div class="tl-chips">' +
+                    '<span class="tl-chip">روزهای دارای تیک: <b>' + Object.keys(map).length + '</b></span>' +
+                    '<span class="tl-chip">کل تیک‌ها: <b>' + list.length + '</b></span>' +
+                    '<span class="tl-chip">ماه‌ها: <b>' + monthNames + '</b></span>' +
+                    '</div>';
+                html += '</div>';
+                return html;
+            }
+
+            function bindCalendar() {
+                tickCardBody.querySelectorAll('.cal-nav').forEach(btn => {
+                    btn.onclick = () => {
+                        let jm = calCursor.jm + parseInt(btn.dataset.nav), jy = calCursor.jy;
+                        if (jm < 1) { jm = 12; jy--; }
+                        if (jm > 12) { jm = 1; jy++; }
+                        calCursor = { jy: jy, jm: jm, jd: 1 };
+                        renderTickTable();
+                    };
+                });
+
+                tickCardBody.querySelectorAll('.cal-day').forEach(el => {
+                    el.onclick = () => {
+                        calSelectedDay = el.dataset.day;
+                        renderTickTable();
+                    };
+                });
 
                 tickCardBody.querySelectorAll('.tl-edit').forEach(btn => {
                     btn.onclick = () => openTickTimeEditor(parseInt(btn.dataset.period));
