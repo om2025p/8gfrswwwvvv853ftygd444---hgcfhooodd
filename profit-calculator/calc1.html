@@ -1578,6 +1578,92 @@
             color: #fff;
         }
 
+        .btn-bubble-delete.armed {
+            background: #b71c1c;
+            animation: armedPulse 0.7s ease-in-out infinite alternate;
+        }
+
+        @keyframes armedPulse {
+            from { transform: scale(1); }
+            to { transform: scale(1.035); }
+        }
+
+        /* ---------- نوار انصراف با شمارش معکوس ---------- */
+        .undo-bar {
+            position: fixed;
+            left: 50%;
+            transform: translateX(-50%);
+            bottom: calc(92px + env(safe-area-inset-bottom));
+            width: min(520px, calc(100% - 24px));
+            display: none;
+            align-items: center;
+            gap: 10px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 10px 12px 12px;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3);
+            z-index: 2147483000;
+        }
+
+        .undo-bar.show {
+            display: flex;
+        }
+
+        .undo-bar-text {
+            flex: 1 1 auto;
+            font-size: 12.5px;
+            font-weight: bold;
+            color: var(--text);
+            line-height: 1.6;
+        }
+
+        .undo-count {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 24px;
+            height: 24px;
+            margin-right: 8px;
+            border-radius: 999px;
+            background: rgba(255, 152, 0, 0.18);
+            color: #ff9800;
+            font-size: 12px;
+            font-weight: bold;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .undo-btn {
+            flex: 0 0 auto;
+            background: var(--primary);
+            color: #000;
+            border: 0;
+            border-radius: 999px;
+            padding: 9px 15px;
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .undo-progress {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            height: 3px;
+            background: rgba(128, 128, 128, 0.22);
+            border-radius: 0 0 13px 13px;
+            overflow: hidden;
+        }
+
+        .undo-progress i {
+            display: block;
+            height: 100%;
+            width: 100%;
+            background: var(--primary);
+        }
+
         .btn-modal-cancel {
             background: rgba(128, 128, 128, 0.2);
             color: var(--text);
@@ -1711,6 +1797,11 @@
         </div>
     </div>
 
+<div id="undoBar" class="undo-bar">
+    <div class="undo-bar-text"><span id="undoBarText"></span><span class="undo-count" id="undoBarCount">5</span></div>
+    <button id="undoBarBtn" class="undo-btn">↩ انصراف</button>
+    <div class="undo-progress"><i id="undoBarFill"></i></div>
+</div>
     <script>
         (function () {
             let isToman = false;
@@ -2468,6 +2559,53 @@
                 if (!rep) { showToast('هنوز تیکی ثبت نشده!', false); return; }
                 copyToClipboard(rep);
             };
+            // ===== نوار انصراف با شمارش معکوس =====
+            const undoBarEl = document.getElementById('undoBar');
+            const undoBarTextEl = document.getElementById('undoBarText');
+            const undoBarCountEl = document.getElementById('undoBarCount');
+            const undoBarFillEl = document.getElementById('undoBarFill');
+            const undoBarBtnEl = document.getElementById('undoBarBtn');
+            let undoPending = null;
+
+            function hideUndoBar(commit) {
+                if (!undoPending) return;
+                const p = undoPending;
+                undoPending = null;
+                clearInterval(p.ticker);
+                clearTimeout(p.timeout);
+                undoBarEl.classList.remove('show');
+                undoBarBtnEl.onclick = null;
+                if (commit && p.onCommit) p.onCommit();
+            }
+
+            function showUndoBar(text, ms, onUndo, onCommit) {
+                hideUndoBar(true);
+                const started = Date.now();
+                const state = { onCommit: onCommit };
+                undoPending = state;
+                state.ticker = setInterval(() => {
+                    const left = Math.max(0, ms - (Date.now() - started));
+                    undoBarCountEl.textContent = Math.ceil(left / 1000);
+                    undoBarFillEl.style.width = (left / ms * 100) + '%';
+                }, 100);
+                state.timeout = setTimeout(() => {
+                    if (undoPending === state) hideUndoBar(true);
+                }, ms);
+                undoBarTextEl.textContent = text;
+                undoBarCountEl.textContent = Math.ceil(ms / 1000);
+                undoBarFillEl.style.width = '100%';
+                undoBarEl.classList.add('show');
+                undoBarBtnEl.onclick = () => {
+                    if (undoPending !== state) return;
+                    undoPending = null;
+                    clearInterval(state.ticker);
+                    clearTimeout(state.timeout);
+                    undoBarEl.classList.remove('show');
+                    undoBarBtnEl.onclick = null;
+                    if (onUndo) onUndo();
+                };
+            }
+
             undoLastTickBtn.onclick = () => {
                 const list = tickedList();
                 if (!list.length) { showToast('تیکی برای لغو نیست', false); return; }
@@ -2479,11 +2617,22 @@
                 showToast('⤺ تیک دوره ' + last.period + ' لغو شد', true);
             };
             resetTicksBtn.onclick = () => {
-                if (!Object.keys(currentTicks()).length) { showToast('تیکی برای پاک کردن نیست', false); return; }
+                const ticks = currentTicks();
+                if (!Object.keys(ticks).length) { showToast('تیکی برای پاک کردن نیست', false); return; }
                 if (!confirm('همه تیک‌های این محاسبه پاک شود؟')) return;
-                persistTicks({});
+                const key = tickKey();
+                const snapshot = JSON.parse(JSON.stringify(ticks));
+                delete ticksStore[key];
+                try { localStorage.setItem(TICKS_STORAGE_KEY, JSON.stringify(ticksStore)); } catch (e) {}
                 refreshTicksUI();
-                showToast('🔄 همه تیک‌ها پاک شد', true);
+                showUndoBar('🔄 همه تیک‌های این تپ پاک شد', 5000, () => {
+                    ticksStore[key] = snapshot;
+                    try { localStorage.setItem(TICKS_STORAGE_KEY, JSON.stringify(ticksStore)); } catch (e) {}
+                    refreshTicksUI();
+                    showToast('↩ تیک‌ها برگشتند', true);
+                }, () => {
+                    showToast('🔄 همه تیک‌ها پاک شد', true);
+                });
             };
 
             loadTicksStore();
@@ -2907,26 +3056,86 @@
             }
 
             if (deleteBubbleBtn) {
-                deleteBubbleBtn.onclick = () => {
-                    if (!editingBubbleId) return;
-                    if (bubbles.length <= 1) {
-                        showToast("⚠️ حداقل یک حباب باید باقی بماند!", false);
-                        return;
+                let bubbleDeleteArmed = false;
+                let bubbleDeleteArmTimer = null;
+
+                function resetBubbleDeleteArm() {
+                    bubbleDeleteArmed = false;
+                    clearTimeout(bubbleDeleteArmTimer);
+                    if (deleteBubbleBtn) {
+                        deleteBubbleBtn.textContent = '🗑️ حذف این حباب';
+                        deleteBubbleBtn.classList.remove('armed');
                     }
-                    const deletedName = bubbles.find(b => b.id === editingBubbleId)?.name || "";
-                    bubbles = bubbles.filter(b => b.id !== editingBubbleId);
-                    if (activeBubbleId === editingBubbleId) {
+                }
+
+                function removeBubbleWithUndo(bubble, tickCount) {
+                    const index = bubbles.indexOf(bubble);
+                    const ticksKey = 'b' + bubble.id;
+                    const savedTicks = ticksStore[ticksKey] || null;
+                    const wasActive = activeBubbleId === bubble.id;
+
+                    bubbles = bubbles.filter(b => b.id !== bubble.id);
+                    if (wasActive) {
                         activeBubbleId = bubbles[0].id;
                         applyActiveBubbleData();
                     }
                     saveCurrentBubbleState();
                     renderBubbleTabs();
                     closeBubbleModal();
-                    showToast(`🗑️ حباب «${deletedName}» حذف شد`, true);
+
+                    showUndoBar('🗑️ حباب «' + bubble.name + '»' + (tickCount ? ' و ' + tickCount + ' تیکش' : '') + ' حذف شد', 5000, () => {
+                        bubbles.splice(index, 0, bubble);
+                        if (savedTicks) ticksStore[ticksKey] = savedTicks;
+                        if (wasActive) {
+                            activeBubbleId = bubble.id;
+                            applyActiveBubbleData();
+                        }
+                        saveCurrentBubbleState();
+                        renderBubbleTabs();
+                        refreshTicksUI();
+                        showToast('↩ حباب «' + bubble.name + '» برگشت', true);
+                    }, () => {
+                        if (ticksStore[ticksKey]) {
+                            delete ticksStore[ticksKey];
+                            try { localStorage.setItem(TICKS_STORAGE_KEY, JSON.stringify(ticksStore)); } catch (e) {}
+                        }
+                        saveCurrentBubbleState();
+                        refreshTicksUI();
+                        showToast('🗑️ حباب «' + bubble.name + '» برای همیشه حذف شد', true);
+                    });
+                }
+
+                deleteBubbleBtn.onclick = () => {
+                    if (!editingBubbleId) return;
+                    if (bubbles.length <= 1) {
+                        showToast("⚠️ حداقل یک حباب باید باقی بماند!", false);
+                        resetBubbleDeleteArm();
+                        return;
+                    }
+                    const bubble = bubbles.find(b => b.id === editingBubbleId);
+                    if (!bubble) return;
+                    const tickCount = Object.keys(ticksStore['b' + bubble.id] || {}).length;
+
+                    if (!bubbleDeleteArmed) {
+                        bubbleDeleteArmed = true;
+                        deleteBubbleBtn.textContent = '⚠️ مطمئنی؟ حذف (۱ از ۲)';
+                        deleteBubbleBtn.classList.add('armed');
+                        bubbleDeleteArmTimer = setTimeout(resetBubbleDeleteArm, 3000);
+                        return;
+                    }
+
+                    resetBubbleDeleteArm();
+                    const msg = 'آخرین تأیید:\nحباب «' + bubble.name + '»' +
+                        (tickCount ? ' و ' + tickCount + ' تیک ثبت‌شده‌اش' : '') + ' حذف شود؟';
+                    if (!confirm(msg)) return;
+                    removeBubbleWithUndo(bubble, tickCount);
                 };
             }
 
-            if (cancelBubbleModalBtn) cancelBubbleModalBtn.onclick = closeBubbleModal;
+            if (cancelBubbleModalBtn) cancelBubbleModalBtn.onclick = () => {
+                resetBubbleDeleteArm();
+                closeBubbleModal();
+            };
             if (bubbleModalOverlay) {
                 bubbleModalOverlay.onclick = (e) => {
                     if (e.target === bubbleModalOverlay) closeBubbleModal();
