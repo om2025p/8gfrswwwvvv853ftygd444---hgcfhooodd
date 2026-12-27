@@ -391,20 +391,34 @@
         }
 
         /* ===== جدول تیک زدن (اندازه‌گیری زمان) ===== */
-        .table-wrapper input[type="checkbox"] {
-            width: 22px;
-            height: 22px;
-            padding: 0;
-            margin: 0;
-            accent-color: var(--primary);
+        .table-wrapper table {
+            touch-action: manipulation;
+        }
+
+        tr.tick-row {
             cursor: pointer;
+            user-select: none;
+            -webkit-user-select: none;
+            transition: background 0.15s;
+        }
+
+        tr.tick-row:active,
+        tr.tick-row.tap-armed {
+            background: rgba(0, 200, 83, 0.16);
+        }
+
+        .tick-hint {
+            text-align: center;
+            color: var(--text-secondary);
+            font-size: 12px;
+            margin-top: 10px;
         }
 
         .tick-row.ticked-row {
             background: rgba(0, 200, 83, 0.1);
         }
 
-        .tick-row.ticked-row td:not(.tick-cell):not(.tick-time-cell):not(.tick-gap-cell) {
+        .tick-row.ticked-row td:not(.tick-time-cell):not(.tick-gap-cell) {
             text-decoration: line-through;
             text-decoration-thickness: 2px;
             opacity: 0.55;
@@ -482,8 +496,8 @@
             color: var(--text);
             border-radius: 16px;
             width: 100%;
-            max-width: 560px;
-            max-height: 85vh;
+            max-width: 780px;
+            max-height: 88vh;
             display: flex;
             flex-direction: column;
             box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
@@ -518,7 +532,7 @@
         .tick-table {
             width: 100%;
             border-collapse: collapse;
-            font-size: 13px;
+            font-size: 12px;
         }
 
         .tick-table th,
@@ -552,6 +566,11 @@
 
         .tick-copy-btn {
             background: var(--primary);
+            color: #000;
+        }
+
+        .tick-undo-btn {
+            background: #ff9800;
             color: #000;
         }
 
@@ -1046,10 +1065,11 @@
             <div id="pane1" class="pane">
                 <div class="table-wrapper">
                     <table id="dataTable">
-                        <thead><tr><th>دوره</th><th>سرمایه اولیه</th><th>سود دوره</th><th>سرمایه نهایی</th><th>✅ تیک</th><th>⏱ زمان تیک</th><th>⏱ فاصله تا تیک قبلی</th></tr></thead>
-                        <tbody id="tableBody"><tr><td colspan="7">هنوز محاسبه‌ای نشده</td></tr></tbody>
+                        <thead><tr><th>دوره</th><th>سرمایه اولیه</th><th>سود دوره</th><th>سرمایه نهایی</th><th>⏱ زمان تیک</th><th>⏱ فاصله تا تیک قبلی</th></tr></thead>
+                        <tbody id="tableBody"><tr><td colspan="6">هنوز محاسبه‌ای نشده</td></tr></tbody>
                     </table>
                 </div>
+                <div class="tick-hint">👆 برای تیک زدن، روی هر ردیف <strong>دو ضربه</strong> بزنید — دو ضربهٔ دوباره، تیک را برمی‌دارد.</div>
                 <div id="tickSummary" class="tick-summary"></div>
                 <div class="tick-buttons">
                     <button id="openTickTableBtn" class="tick-open-btn">📌 جدول تیک زدن</button>
@@ -1091,6 +1111,7 @@
             <div class="tick-card-body" id="tickCardBody"></div>
             <div class="tick-card-foot">
                 <button id="copyTickReportBtn" class="tick-foot-btn tick-copy-btn">📋 کپی گزارش زمان</button>
+                <button id="undoLastTickBtn" class="tick-foot-btn tick-undo-btn">⤺ لغو آخرین تیک</button>
                 <button id="resetTicksBtn" class="tick-foot-btn tick-reset-btn">🔄 پاک کردن همه تیک‌ها</button>
                 <button id="closeTickFootBtn" class="tick-foot-btn tick-close-foot-btn">بستن</button>
             </div>
@@ -1135,8 +1156,9 @@
             const closeTickFootBtn = document.getElementById('closeTickFootBtn');
             const copyTickReportBtn = document.getElementById('copyTickReportBtn');
             const resetTicksBtn = document.getElementById('resetTicksBtn');
+            const undoLastTickBtn = document.getElementById('undoLastTickBtn');
 
-            let periodEndMap = {};
+            let periodData = {};
             let ticksStore = {};
             let liveTickTimer = null;
 
@@ -1231,10 +1253,8 @@
                 const ticks = currentTicks();
                 tableBody.querySelectorAll('tr.tick-row').forEach(row => {
                     const info = ticks[parseInt(row.dataset.period)];
-                    const cb = row.querySelector('.tick-checkbox');
                     const timeCell = row.querySelector('.tick-time-cell');
                     const gapCell = row.querySelector('.tick-gap-cell');
-                    if (cb) cb.checked = !!info;
                     row.classList.toggle('ticked-row', !!info);
                     if (timeCell) timeCell.textContent = info ? info.dt : '—';
                     if (gapCell) gapCell.textContent = '—';
@@ -1290,61 +1310,114 @@
                 if (liveTickTimer) { clearInterval(liveTickTimer); liveTickTimer = null; }
             }
 
+            function ratePercentValue() {
+                const r = parseFloat(fixNumbers(inpRate.value).replace(/,/g, ''));
+                return isNaN(r) ? null : r;
+            }
+
+            function tickStats() {
+                const list = tickedList();
+                const gaps = [];
+                for (let i = 1; i < list.length; i++) {
+                    gaps.push({ ms: list[i].ts - list[i - 1].ts, from: list[i - 1].period, to: list[i].period });
+                }
+                const total = list.length > 1 ? list[list.length - 1].ts - list[0].ts : null;
+                const avg = gaps.length ? total / gaps.length : null;
+                let fastest = null, slowest = null;
+                gaps.forEach(g => {
+                    if (!fastest || g.ms < fastest.ms) fastest = g;
+                    if (!slowest || g.ms > slowest.ms) slowest = g;
+                });
+                return { list, gaps, total, avg, fastest, slowest };
+            }
+
             function renderTickTable() {
                 if (!tickCardBody) return;
-                const list = tickedList();
+                const st = tickStats();
+                const list = st.list;
                 if (!list.length) {
-                    tickCardBody.innerHTML = '<div class="tick-empty">📭 هنوز هیچ تیکی ثبت نشده.<br>برو به تب «جدول سود دوره‌ها» و در ستون ✅ هر دوره‌ای که سودش را دریافت کردی تیک بزن.</div>';
+                    tickCardBody.innerHTML = '<div class="tick-empty">📭 هنوز هیچ تیکی ثبت نشده.<br>برو به تب «جدول سود دوره‌ها» و روی هر ردیفی که سودش را گرفتی <strong>دو ضربه</strong> بزن.</div>';
                     return;
                 }
                 const unit = isToman ? 'تومان' : '$';
+                const rateP = ratePercentValue();
                 let rows = '';
                 list.forEach((item, idx) => {
-                    const endVal = periodEndMap[item.period];
+                    const d = periodData[item.period] || {};
+                    const gap = idx === 0 ? null : item.ts - list[idx - 1].ts;
+                    const cum = item.ts - list[0].ts;
                     rows += '<tr>' +
                         '<td>' + (idx + 1) + '</td>' +
-                        '<td>' + item.period + '</td>' +
-                        '<td>' + (endVal !== undefined ? formatNumberForDisplay(endVal) + ' ' + unit : '—') + '</td>' +
+                        '<td><strong>' + item.period + '</strong></td>' +
+                        '<td>' + (d.end !== undefined ? formatNumberForDisplay(d.end) + ' ' + unit : '—') + '</td>' +
+                        '<td>' + (d.profit !== undefined ? formatNumberForDisplay(d.profit) + ' ' + unit : '—') + '</td>' +
+                        '<td>' + (rateP === null ? '—' : (rateP * item.period).toLocaleString('en-US', { maximumFractionDigits: 2 }) + '%') + '</td>' +
                         '<td>' + item.dt + '</td>' +
-                        '<td>' + (idx === 0 ? '▶ شروع' : formatGapLong(item.ts - list[idx - 1].ts)) + '</td>' +
+                        '<td>' + (gap !== null ? formatGapShort(gap) : '▶ شروع') + '</td>' +
+                        '<td>' + (idx === 0 ? '—' : formatGapShort(cum)) + '</td>' +
                         '</tr>';
                 });
-                const totalGap = list[list.length - 1].ts - list[0].ts;
+
+                let chips = '<div class="tick-stat">✅ تعداد تیک: <strong>' + list.length + '</strong></div>';
+                if (st.total !== null) {
+                    chips += '<div class="tick-stat">⏱ مجموع زمان: <strong>' + formatGapLong(st.total) + '</strong></div>';
+                    chips += '<div class="tick-stat">📊 میانگین فاصله: <strong>' + formatGapLong(st.avg) + '</strong></div>';
+                    chips += '<div class="tick-stat">🚀 سریع‌ترین: <strong>' + formatGapShort(st.fastest.ms) + '</strong> (دوره ' + st.fastest.from + '→' + st.fastest.to + ')</div>';
+                    chips += '<div class="tick-stat">🐢 کندترین: <strong>' + formatGapShort(st.slowest.ms) + '</strong> (دوره ' + st.slowest.from + '→' + st.slowest.to + ')</div>';
+                    const nextAt = new Date(list[list.length - 1].ts + st.avg);
+                    chips += '<div class="tick-stat">⏳ تخمین تیک بعدی با همین ریتم: <strong>' +
+                        new Intl.DateTimeFormat('fa-IR', { hour: '2-digit', minute: '2-digit' }).format(nextAt) + '</strong></div>';
+                }
+
                 tickCardBody.innerHTML =
                     '<table class="tick-table">' +
-                    '<thead><tr><th>#</th><th>دوره</th><th>سرمایه آن دوره</th><th>زمان تیک</th><th>فاصله از تیک قبلی</th></tr></thead>' +
+                    '<thead><tr><th>#</th><th>دوره</th><th>سرمایه دوره</th><th>سود دوره</th><th>سود ساده تا این دوره</th><th>زمان تیک</th><th>فاصله از قبلی</th><th>زمان تجمعی</th></tr></thead>' +
                     '<tbody>' + rows + '</tbody></table>' +
-                    '<div class="tick-summary" style="margin-top:12px;">' +
-                    '<div class="tick-stat">تعداد تیک: <strong>' + list.length + '</strong></div>' +
-                    '<div class="tick-stat">مجموع زمان (اولین تا آخرین تیک): <strong>' + (list.length > 1 ? formatGapLong(totalGap) : '—') + '</strong></div>' +
-                    (list.length > 1 ? '<div class="tick-stat">میانگین فاصله: <strong>' + formatGapLong(totalGap / (list.length - 1)) + '</strong></div>' : '') +
-                    '</div>';
+                    '<div class="tick-summary" style="margin-top:12px;">' + chips + '</div>';
             }
 
             function buildTickReport() {
-                const list = tickedList();
+                const st = tickStats();
+                const list = st.list;
                 if (!list.length) return null;
                 const unit = isToman ? 'تومان' : '$';
+                const rateP = ratePercentValue();
                 let txt = '📌 گزارش زمان تیک‌ها\n─────────────────\n';
                 list.forEach((item, idx) => {
-                    const endVal = periodEndMap[item.period];
+                    const d = periodData[item.period] || {};
                     txt += (idx + 1) + ') دوره ' + item.period +
-                        (endVal !== undefined ? ' | سرمایه: ' + formatNumberForDisplay(endVal) + ' ' + unit : '') +
+                        (d.end !== undefined ? ' | سرمایه: ' + formatNumberForDisplay(d.end) + ' ' + unit : '') +
+                        (rateP === null ? '' : ' | سود ساده تا اینجا: ' + (rateP * item.period).toLocaleString('en-US', { maximumFractionDigits: 2 }) + '%') +
                         ' | زمان: ' + item.dt +
-                        (idx === 0 ? ' | ▶ شروع' : ' | فاصله: ' + formatGapLong(item.ts - list[idx - 1].ts)) + '\n';
+                        (idx === 0 ? ' | ▶ شروع' : ' | فاصله: ' + formatGapLong(item.ts - list[idx - 1].ts) + ' | تجمعی: ' + formatGapLong(item.ts - list[0].ts)) + '\n';
                 });
-                const totalGap = list[list.length - 1].ts - list[0].ts;
-                if (list.length > 1) {
-                    txt += '─────────────────\n⏱ مجموع زمان: ' + formatGapLong(totalGap) +
-                        '\n📊 میانگین فاصله: ' + formatGapLong(totalGap / (list.length - 1));
+                if (st.total !== null) {
+                    txt += '─────────────────\n⏱ مجموع زمان: ' + formatGapLong(st.total) +
+                        '\n📊 میانگین فاصله: ' + formatGapLong(st.avg) +
+                        '\n🚀 سریع‌ترین: ' + formatGapLong(st.fastest.ms) +
+                        '\n🐢 کندترین: ' + formatGapLong(st.slowest.ms);
                 }
                 return txt;
             }
 
-            tableBody.addEventListener('change', (e) => {
-                const cb = e.target && e.target.closest ? e.target.closest('.tick-checkbox') : null;
-                if (!cb) return;
-                toggleTick(parseInt(cb.dataset.period), cb.checked);
+            // دو ضربه روی ردیف = تیک زدن / برداشتن تیک
+            const DOUBLE_TAP_MS = 420;
+            let lastTap = { period: null, at: 0 };
+
+            tableBody.addEventListener('click', (e) => {
+                const row = e.target && e.target.closest ? e.target.closest('tr.tick-row') : null;
+                if (!row) return;
+                const period = parseInt(row.dataset.period);
+                const now = Date.now();
+                if (lastTap.period === period && (now - lastTap.at) < DOUBLE_TAP_MS) {
+                    lastTap = { period: null, at: 0 };
+                    row.classList.remove('tap-armed');
+                    toggleTick(period, !currentTicks()[period]);
+                    return;
+                }
+                lastTap = { period: period, at: now };
+                row.classList.add('tap-armed');
+                setTimeout(() => row.classList.remove('tap-armed'), DOUBLE_TAP_MS);
             });
 
             openTickTableBtn.onclick = () => {
@@ -1360,6 +1433,16 @@
                 const rep = buildTickReport();
                 if (!rep) { showToast('هنوز تیکی ثبت نشده!', false); return; }
                 copyToClipboard(rep);
+            };
+            undoLastTickBtn.onclick = () => {
+                const list = tickedList();
+                if (!list.length) { showToast('تیکی برای لغو نیست', false); return; }
+                const last = list[list.length - 1];
+                const ticks = currentTicks();
+                delete ticks[last.period];
+                persistTicks(ticks);
+                refreshTicksUI();
+                showToast('⤺ تیک دوره ' + last.period + ' لغو شد', true);
             };
             resetTicksBtn.onclick = () => {
                 if (!Object.keys(currentTicks()).length) { showToast('تیکی برای پاک کردن نیست', false); return; }
@@ -1614,7 +1697,7 @@
                     calculate(true);
                 } else {
                     resultArea.innerHTML = `<p class="empty-msg">اعداد را وارد کنید و دکمه محاسبه را بزنید.</p>`;
-                    tableBody.innerHTML = `<tr><td colspan="7">هنوز محاسبه‌ای نشده</td></tr>`;
+                    tableBody.innerHTML = `<tr><td colspan="6">هنوز محاسبه‌ای نشده</td></tr>`;
                 }
             }
 
@@ -1895,7 +1978,7 @@
                     if (!updateOnly) alert("لطفاً مقادیر معتبر وارد کنید.");
                     if (!updateOnly) {
                         resultArea.innerHTML = `<p class="empty-msg">مقادیر ورودی نامعتبر است.</p>`;
-                        tableBody.innerHTML = `<tr><td colspan="7">لطفاً اعداد معتبر وارد کنید</td></tr>`;
+                        tableBody.innerHTML = `<tr><td colspan="6">لطفاً اعداد معتبر وارد کنید</td></tr>`;
                     }
                     return;
                 }
@@ -1933,15 +2016,15 @@
                 let rows = "";
                 let cur = init;
                 const limit = Math.min(cycles, 2000);
-                periodEndMap = {};
+                periodData = {};
                 for (let i = 1; i <= limit; i++) {
                     const profit = cur * rate;
                     const prev = cur;
                     cur += profit;
-                    periodEndMap[i] = cur;
-                    rows += `<tr class="tick-row" data-period="${i}"><td class="period-cell" data-period="${i}">${i}</td><td>${fmt(prev)}</td><td>${fmt(profit)}</td><td>${fmt(cur)}</td><td class="tick-cell"><input type="checkbox" class="tick-checkbox" data-period="${i}" aria-label="تیک دوره ${i}"></td><td class="tick-time-cell">—</td><td class="tick-gap-cell">—</td></tr>`;
+                    periodData[i] = { start: prev, profit: profit, end: cur };
+                    rows += `<tr class="tick-row" data-period="${i}" title="دو ضربه برای تیک زدن"><td class="period-cell" data-period="${i}">${i}</td><td>${fmt(prev)}</td><td>${fmt(profit)}</td><td>${fmt(cur)}</td><td class="tick-time-cell">—</td><td class="tick-gap-cell">—</td></tr>`;
                 }
-                if (cycles > limit) rows += `<tr><td colspan="7" style="color:orange;">تعداد دوره بیشتر از ${limit} است. فقط ${limit} دوره اول نمایش داده شده.</td></tr>`;
+                if (cycles > limit) rows += `<tr><td colspan="6" style="color:orange;">تعداد دوره بیشتر از ${limit} است. فقط ${limit} دوره اول نمایش داده شده.</td></tr>`;
                 tableBody.innerHTML = rows;
 
                 attachPeriodTooltips();
