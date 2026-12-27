@@ -669,6 +669,51 @@
             margin-right: 0;
         }
 
+        .cal-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            margin-top: 6px;
+        }
+
+        .cal-chip {
+            font-size: 11px;
+            font-weight: bold;
+            padding: 3px 8px;
+            border-radius: 999px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            color: var(--text-secondary);
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+        }
+
+        .cal-chip.money {
+            color: var(--text);
+            border-color: rgba(0, 200, 83, 0.45);
+            background: rgba(0, 200, 83, 0.10);
+        }
+
+        .cal-chip.up {
+            color: #00833f;
+            border-color: rgba(0, 200, 83, 0.45);
+            background: rgba(0, 200, 83, 0.16);
+        }
+
+        [data-theme="dark"] .cal-chip.up {
+            color: #00e676;
+        }
+
+        .cal-chip.cum {
+            color: #a35a00;
+            border-color: rgba(255, 152, 0, 0.45);
+            background: rgba(255, 152, 0, 0.12);
+        }
+
+        [data-theme="dark"] .cal-chip.cum {
+            color: #ffb74d;
+        }
+
         /* ---------- تایم‌لاین تیک‌ها (مدل ۴) ---------- */
         .tl {
             padding: 4px 2px 0;
@@ -2294,12 +2339,32 @@
 
                 if (selItems.length) {
                     html += '<div class="cal-items">';
+                    const unit = isToman ? 'تومان' : '$';
+                    const base = (periodData[1] && periodData[1].start !== undefined) ? periodData[1].start : null;
                     selItems.forEach(it => {
+                        const d = periodData[it.period] || {};
+                        let chips = '';
+                        if (d.start !== undefined && d.end !== undefined) {
+                            chips += '<span class="cal-chip money">💰 ' + formatNumberForDisplay(d.start) +
+                                ' → ' + formatNumberForDisplay(d.end) + ' ' + unit + '</span>';
+                            if (d.profit !== undefined) {
+                                chips += '<span class="cal-chip">سود ' + formatNumberForDisplay(d.profit) + ' ' + unit + '</span>';
+                            }
+                            if (d.start) {
+                                const g = (d.end / d.start - 1) * 100;
+                                chips += '<span class="cal-chip up">+' + g.toLocaleString('en-US', { maximumFractionDigits: 2 }) + '%</span>';
+                            }
+                            if (base) {
+                                const cum = (d.end / base - 1) * 100;
+                                chips += '<span class="cal-chip cum">از شروع +' + cum.toLocaleString('en-US', { maximumFractionDigits: 2 }) + '%</span>';
+                            }
+                        }
                         html += '<div class="cal-item">' +
                             '<div class="cal-item-main">' +
                             '<div class="cal-item-t">دوره ' + it.period + '</div>' +
                             '<div class="cal-item-s mono">' + (it.dt.split(' · ')[1] || it.dt) +
                             (it.gap !== null ? ' · ⏱ ' + formatGapShort(it.gap) : '') + '</div>' +
+                            (chips ? '<div class="cal-chips">' + chips + '</div>' : '') +
                             '</div>' +
                             '<button class="tl-edit" data-period="' + it.period + '">📅 ویرایش</button>' +
                             '</div>';
