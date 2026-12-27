@@ -1724,13 +1724,15 @@
                 const tableBtnEl = document.getElementById('openTickTableBtn');
                 const summaryEl = document.getElementById('tickSummary');
                 if (modeBtnEl) {
-                    modeBtnEl.textContent = on ? '✅ تیک: روشن' : '⚪ تیک: خاموش';
+                    modeBtnEl.textContent = '✅ تیک: روشن';
                     modeBtnEl.classList.toggle('tick-on', on);
+                    modeBtnEl.style.display = on ? '' : 'none';
                 }
                 if (tableBtnEl) tableBtnEl.style.display = on ? '' : 'none';
                 if (summaryEl) summaryEl.style.display = on ? '' : 'none';
                 const hint = document.querySelector('.tick-hint');
                 if (hint) hint.style.display = on ? '' : 'none';
+                if (tickSummary) tickSummary.style.display = on ? '' : 'none';
                 refreshTicksUI();
             }
 
@@ -2005,13 +2007,7 @@
             tableBody.addEventListener('click', (e) => {
                 const row = e.target && e.target.closest ? e.target.closest('tr.tick-row') : null;
                 if (!row) return;
-                if (!tickModeOn()) {
-                    if (Date.now() - (window.__tickModeHintAt || 0) > 4000) {
-                        window.__tickModeHintAt = Date.now();
-                        showToast('⚪ حالت تیک این تپ خاموش است — با دکمهٔ «تیک: خاموش» روشنش کنید', false);
-                    }
-                    return;
-                }
+                if (!tickModeOn()) return;
                 const period = parseInt(row.dataset.period);
                 const now = Date.now();
                 if (lastTap.period === period && (now - lastTap.at) < DOUBLE_TAP_MS) {
@@ -2421,6 +2417,7 @@
                 bubbleNameInput.value = bubble.name;
                 const modeInput = document.getElementById('bubbleTickModeInput');
                 if (modeInput) modeInput.checked = !!bubble.tickMode;
+                if (openBubbleTicksBtn) openBubbleTicksBtn.style.display = bubble.tickMode ? '' : 'none';
                 bubbleModalOverlay.classList.add('show');
                 setTimeout(() => bubbleNameInput.select(), 100);
             }
@@ -2437,6 +2434,7 @@
                     if (!b) return;
                     b.tickMode = bubbleModeInput.checked;
                     localStorage.setItem('calc1_bubbles_v1', JSON.stringify(bubbles));
+                    if (openBubbleTicksBtn) openBubbleTicksBtn.style.display = b.tickMode ? '' : 'none';
                     if (editingBubbleId === activeBubbleId) applyTickModeUI();
                     renderBubbleTabs();
                 };
