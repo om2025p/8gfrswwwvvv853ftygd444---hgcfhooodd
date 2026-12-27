@@ -1,4 +1,4 @@
-const CACHE_NAME = 'emarat-portal-v166';
+const CACHE_NAME = 'emarat-portal-v165';
 const ASSETS = [
   './tree-samples/m1.html',
   './tree-samples/m2.html',
