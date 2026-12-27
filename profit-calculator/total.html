@@ -100,6 +100,51 @@
             border-color: #00c853;
         }
 
+        .horizon-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .horizon-row input {
+            margin: 0;
+            flex: 1 1 0;
+            min-width: 0;
+        }
+
+        .horizon-row .unit {
+            flex: 0 0 auto;
+            font-size: 0.85rem;
+            color: rgba(255, 255, 255, 0.65);
+        }
+
+        .breakdown-toggle {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            width: 100%;
+            padding: 9px 13px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            background: rgba(255, 255, 255, 0.04);
+            color: rgba(255, 255, 255, 0.85);
+            font-family: inherit;
+            font-size: 0.85rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .breakdown-toggle:hover { border-color: #00c853; }
+
+        #breakdown-panel {
+            display: none;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        #breakdown-panel.open { display: flex; }
+
         .result-box {
             margin-top: 25px;
             border-top: 1px dashed rgba(255, 255, 255, 0.2);
@@ -372,16 +417,19 @@
     </div>
 
     <script>
-        // توصیف افق زمانی: سال + معادل ماه (و برای کمتر از یک ماه، روز)
+        // توصیف افق زمانی: «1 سال و 3 ماه» (زیر یک ماه: روز)
         function describeHorizon(years) {
-            const y = Number(years);
-            if (!isFinite(y) || y < 0) return years + ' سال';
             const trim = (v, d) => String(Number(v.toFixed(d)));
-            const months = y * 12;
-            if (months >= 1) {
-                return y.toFixed(3) + ' سال — یعنی ' + trim(months, 2) + ' ماه';
+            const y = Number(years);
+            if (!isFinite(y) || y <= 0) return '0 ماه';
+            const months = Math.round(y * 1200) / 100;
+            if (months >= 12) {
+                const wholeYears = Math.floor(months / 12);
+                const restMonths = Math.round((months - wholeYears * 12) * 100) / 100;
+                return restMonths > 0 ? wholeYears + ' سال و ' + trim(restMonths, 2) + ' ماه' : wholeYears + ' سال';
             }
-            return y.toFixed(3) + ' سال — یعنی ' + trim(y * 365, 0) + ' روز';
+            if (months >= 1) return trim(months, 2) + ' ماه';
+            return trim(y * 365, 0) + ' روز';
         }
 
         // تابع فرمول سود مرکب منطبق بر calc2.html (به همراه فیلترهای اختیاری کنترل کاربر)
@@ -532,15 +580,23 @@
             }
 
             // بازیابی سال مجموع از localStorage (فقط این مورد برای راحتی حفظ می‌شود)
-            let savedYears = localStorage.getItem('totalSumYears') || '5';
+            let savedYears = parseFloat(localStorage.getItem('totalSumYears') || '5');
+            if (!isFinite(savedYears) || savedYears < 0) savedYears = 5;
+            const savedYearsInt = Math.floor(savedYears);
+            const savedMonths = Math.round((savedYears - savedYearsInt) * 1200) / 100;
 
             container.innerHTML = `
                 <h2>📊 مجموع کل سرمایه‌گذاری‌ها (${markedTabs.length} تب)</h2>
 
-                <label>📅 مدت زمان مجموع (سال):</label>
-                <input type="number" id="target-years" value="${savedYears}" min="0">
+                <label>📅 مدت زمان مجموع:</label>
+                <div class="horizon-row">
+                    <input type="number" id="target-years" value="${savedYearsInt}" min="0" step="1" inputmode="numeric">
+                    <span class="unit">سال</span>
+                    <input type="number" id="target-months" value="${savedMonths || ''}" min="0" step="any" inputmode="decimal" placeholder="0">
+                    <span class="unit">ماه</span>
+                </div>
                 <div id="horizon-note" style="font-size:12px;color:rgba(255,255,255,0.6);margin:6px 0 0;">
-                    همهٔ صندوق‌ها با افق ${savedYears} سال محاسبه می‌شوند.
+                    همهٔ صندوق‌ها با افق ${savedYearsInt} سال محاسبه می‌شوند.
                 </div>
 
                 <div class="control-box">
@@ -571,13 +627,19 @@
                         <div class="result-title">🏆 مجموع کل سرمایه نهایی:</div>
                         <div class="result-value" id="total-amount-val">-- تومان</div>
                     </div>
-                    <div class="result-item">
-                        <div class="result-title">💰 مجموع اصل + واریزی‌های شما:</div>
-                        <div class="result-value" id="total-principal-val">-- تومان</div>
-                    </div>
-                    <div class="result-item profit">
-                        <div class="result-title">📈 مجموع سود خالص (بدون واریزی‌ها):</div>
-                        <div class="result-value" id="total-profit-val">-- تومان</div>
+                    <button type="button" id="breakdown-toggle-btn" class="breakdown-toggle">
+                        <span>💰 اصل و سود</span>
+                        <span id="breakdown-arrow">▼</span>
+                    </button>
+                    <div id="breakdown-panel">
+                        <div class="result-item">
+                            <div class="result-title">💰 مجموع اصل + واریزی‌های شما:</div>
+                            <div class="result-value" id="total-principal-val">-- تومان</div>
+                        </div>
+                        <div class="result-item profit">
+                            <div class="result-title">📈 مجموع سود خالص (بدون واریزی‌ها):</div>
+                            <div class="result-value" id="total-profit-val">-- تومان</div>
+                        </div>
                     </div>
                 </div>
 
@@ -595,6 +657,7 @@
             `;
 
             const yearsInput = document.getElementById('target-years');
+            const monthsInput = document.getElementById('target-months');
             const amountValDiv = document.getElementById('total-amount-val');
             const profitValDiv = document.getElementById('total-profit-val');
             const toggleAccordionBtn = document.getElementById('toggle-accordion-btn');
@@ -613,6 +676,21 @@
                 accordionContent.style.display = isHidden ? 'flex' : 'none';
                 accordionArrow.innerText = isHidden ? '▲' : '▼';
             });
+
+            // باز/بسته کردن کارت‌های «اصل و سود»
+            const breakdownBtn = document.getElementById('breakdown-toggle-btn');
+            const breakdownPanel = document.getElementById('breakdown-panel');
+            const breakdownArrow = document.getElementById('breakdown-arrow');
+            const applyBreakdown = (open) => {
+                if (!breakdownPanel) return;
+                breakdownPanel.classList.toggle('open', open);
+                if (breakdownArrow) breakdownArrow.textContent = open ? '▲' : '▼';
+                localStorage.setItem('totalBreakdownOpen', open ? '1' : '0');
+            };
+            if (breakdownBtn) {
+                breakdownBtn.addEventListener('click', () => applyBreakdown(!breakdownPanel.classList.contains('open')));
+                applyBreakdown(localStorage.getItem('totalBreakdownOpen') === '1');
+            }
 
             // تابع باز/بسته کردن منوی کشویی کنترل‌ها
             const controlToggleBtn = document.getElementById('control-toggle-btn');
@@ -688,10 +766,7 @@
             }
 
             function performSum() {
-                let targetYears = parseFloat(yearsInput.value);
-                if (isNaN(targetYears) || targetYears < 0) {
-                    targetYears = 0;
-                }
+                let targetYears = readHorizonYears();
                 localStorage.setItem('totalSumYears', targetYears);
 
                 let sumAmount = new Decimal(0);
@@ -738,7 +813,8 @@
                 if (principalValDiv) principalValDiv.innerText = formatLargeNumber(sumPrincipal);
                 const horizonNote = document.getElementById('horizon-note');
                 if (horizonNote) {
-                    horizonNote.textContent = 'همهٔ صندوق‌ها با افق ' + describeHorizon(targetYears) + ' محاسبه می‌شوند (اصل + سود = مبلغ نهایی).';
+                    horizonNote.textContent = 'همهٔ صندوق‌ها با افق ' + describeHorizon(targetYears) +
+                        ' (' + Number(targetYears).toFixed(3) + ' سال) محاسبه می‌شوند.';
                 }
                 accordionContent.innerHTML = fundHtml;
 
@@ -783,7 +859,28 @@
                 globalRateDebounce = setTimeout(rerender, 250);
             });
 
+            function readHorizonYears() {
+                const y = Math.max(0, parseFloat(yearsInput.value) || 0);
+                const m = Math.max(0, parseFloat(monthsInput.value) || 0);
+                return y + m / 12;
+            }
+
+            function normalizeHorizonInputs() {
+                const totalMonths = Math.round(readHorizonYears() * 1200) / 100;
+                const wholeYears = Math.floor(totalMonths / 12);
+                const restMonths = Math.round((totalMonths - wholeYears * 12) * 100) / 100;
+                yearsInput.value = String(wholeYears);
+                monthsInput.value = restMonths ? String(restMonths) : '';
+            }
+
             yearsInput.addEventListener('input', rerender);
+            monthsInput.addEventListener('input', rerender);
+            [yearsInput, monthsInput].forEach((inp) => {
+                inp.addEventListener('change', () => {
+                    normalizeHorizonInputs();
+                    rerender();
+                });
+            });
             performSum();
         }
 
