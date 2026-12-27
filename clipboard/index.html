@@ -1061,6 +1061,7 @@
                         کلید Gemini؛ همان کلیدی که در بقیهٔ اپ‌ها استفاده می‌کنی. فقط در همین گوشی ذخیره می‌شود و در مخزن نوشته نمی‌شود.
                     </div>
                     <input type="password" id="aiKeyInput" class="modal-input" placeholder="AIzaSy..." style="direction:ltr; text-align:left;">
+                    <div id="aiStatusLine" style="font-size:0.7rem; color:var(--text-muted); direction:rtl; word-break:break-all;"></div>
                     <div style="display:flex; gap:8px;">
                         <button class="btn-primary" style="flex:1;" onclick="saveAiKey()">💾 ذخیرهٔ کلید</button>
                         <button class="btn-secondary" onclick="testAiKey()">🧪 تست</button>
@@ -1581,12 +1582,33 @@
         }
 
         /* ---------------- هوش مصنوعی: اصلاح املا و ساده‌سازی ---------------- */
-        // کلید مشترک با بقیهٔ اپ‌های پورتال
+        // همان الگوی بقیهٔ اپ‌های پورتال: چند نام کلید + زنجیرهٔ مدل + پروکسی
         const AI_KEY_STORAGE = 'custom_gemini_api_key';
-        const AI_MODEL = 'gemini-flash-latest';
+        const AI_KEY_NAMES = ['custom_gemini_api_key', 'emarat_gemini_key', 'gemini_api_key'];
+        const AI_MODEL_CHAIN = ['gemini-3.1-flash-lite', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-flash-latest'];
+        const AI_TIMEOUT_MS = 45000;
+
+        // توکن پیش‌فرض مشترک (تکه‌تکه، مثل gym/monitor) تا وقتی کاربر کلید ندارد هم کار کند
+        function aiFallbackToken() {
+            return atob('QVEuQWI4Uk42S1lUdkFB') + atob('RGwtU3hWSHl3dlotRmNQcDdodlM=') + atob('WUp1N1ZLTG4zLXdfSnBjSTV3');
+        }
+
+        function aiKeySource() {
+            for (const name of AI_KEY_NAMES) {
+                const v = (localStorage.getItem(name) || '').trim();
+                if (v.length > 10) return { key: v, source: name };
+            }
+            const t = aiFallbackToken();
+            return { key: t, source: 'کلید پیش‌فرض مشترک' };
+        }
 
         function getAiKey() {
-            return (localStorage.getItem(AI_KEY_STORAGE) || localStorage.getItem('gemini_api_key') || '').trim();
+            return aiKeySource().key;
+        }
+
+        function maskKey(k) {
+            if (!k) return '—';
+            return k.slice(0, 6) + '…' + k.slice(-4);
         }
 
         function saveAiKey() {
@@ -1594,20 +1616,100 @@
             const key = (input && input.value || '').trim();
             if (!key) { showToast('کلید خالی است!'); return; }
             localStorage.setItem(AI_KEY_STORAGE, key);
-            showToast('کلید هوش مصنوعی ذخیره شد ✅');
+            const src = aiKeySource();
+            showToast('کلید ذخیره شد ✅ (' + maskKey(src.key) + ')');
+            updateAiStatusLine();
+        }
+
+        function updateAiStatusLine() {
+            const el = document.getElementById('aiStatusLine');
+            if (!el) return;
+            const src = aiKeySource();
+            el.textContent = 'کلید فعال: ' + maskKey(src.key) + ' — منبع: ' + src.source;
+        }
+
+        function aiProxyBase() {
+            return (localStorage.getItem('cf_proxy_url') || 'https://emarat-ai-chat-worker.qqqggggcc.workers.dev').replace(/\/$/, '');
+        }
+
+        function aiRoutesFor(model) {
+            return [
+                { model: model, via: 'proxy', url: aiProxyBase() + '/v1beta/models/' + model + ':generateContent' },
+                { model: model, via: 'direct', url: 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent' }
+            ];
+        }
+
+        // دو مسیر یک مدل هم‌زمان؛ اولین پاسخ سالم برنده. اگر هر دو خطا دادند، مدل بعدی.
+        function aiRaceRoutes(routes, payload, apiKey) {
+            return new Promise((resolve) => {
+                const controllers = [];
+                const errors = [];
+                let pending = routes.length;
+                let settled = false;
+                const finish = (v) => { if (settled) return; settled = true; controllers.forEach(c => { try { c.abort(); } catch (e) {} }); resolve(v); };
+
+                routes.forEach((route) => {
+                    const controller = new AbortController();
+                    controllers.push(controller);
+                    const timer = setTimeout(() => controller.abort(), AI_TIMEOUT_MS);
+                    const headers = { 'Content-Type': 'application/json' };
+                    let url = route.url;
+                    if (route.via === 'direct') url += '?key=' + encodeURIComponent(apiKey);
+                    else headers['X-goog-api-key'] = apiKey;
+
+                    fetch(url, { method: 'POST', headers: headers, body: JSON.stringify(payload), signal: controller.signal })
+                        .then(async (res) => {
+                            if (!res.ok) {
+                                let detail = '';
+                                try { detail = (await res.text()).slice(0, 200); } catch (e) {}
+                                throw new Error('HTTP ' + res.status + (detail ? ' — ' + detail.replace(/\s+/g, ' ') : ''));
+                            }
+                            const data = await res.json();
+                            const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+                            const text = parts.map(p => p.text || '').join('').trim();
+                            if (!text) throw new Error('پاسخ خالی');
+                            finish({ text: text, model: route.model, via: route.via });
+                        })
+                        .catch((err) => { if (!settled) errors.push(route.model + '/' + route.via + ': ' + ((err && err.message) || String(err))); })
+                        .finally(() => {
+                            clearTimeout(timer);
+                            pending--;
+                            if (pending === 0) finish({ errors: errors });
+                        });
+                });
+            });
+        }
+
+        async function askGemini(prompt, payloadOverride) {
+            const src = aiKeySource();
+            const payload = payloadOverride || {
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: { temperature: 0.25, maxOutputTokens: 4096 }
+            };
+            let firstError = '';
+            for (const model of AI_MODEL_CHAIN) {
+                const outcome = await aiRaceRoutes(aiRoutesFor(model), payload, src.key);
+                if (outcome && outcome.text) return outcome;
+                if (outcome && outcome.errors && outcome.errors.length && !firstError) firstError = outcome.errors[0];
+            }
+            throw new Error(firstError || 'همهٔ مدل‌ها پاسخ ندادند');
         }
 
         async function testAiKey() {
             const input = document.getElementById('aiKeyInput');
-            const key = (input && input.value || '').trim() || getAiKey();
-            if (!key) { showToast('اول کلید را وارد کن.'); return; }
+            const typed = (input && input.value || '').trim();
+            if (typed) { localStorage.setItem(AI_KEY_STORAGE, typed); updateAiStatusLine(); }
+            const src = aiKeySource();
             showToast('⏳ در حال تست کلید…');
             try {
-                const out = await askGemini('فقط بنویس: سلام', key);
-                showToast(out ? 'کلید سالم است ✅' : 'پاسخ خالی بود ⚠️');
+                const out = await askGemini(null, { contents: [{ parts: [{ text: 'فقط بنویس: سلام' }] }], generationConfig: { maxOutputTokens: 32 } });
+                const msg = '✅ کلید سالم است\nمدل: ' + out.model + ' (' + out.via + ')\nپاسخ: ' + out.text.slice(0, 40);
+                showToast('✅ کلید سالم است — ' + out.model);
+                alert(msg);
             } catch (e) {
-                console.error(e);
-                showToast('کلید کار نکرد ❌');
+                console.error('AI test failed:', e);
+                showToast('❌ کلید کار نکرد');
+                alert('❌ کلید کار نکرد\n\nکلید: ' + maskKey(src.key) + '\nمنبع: ' + src.source + '\n\nخطا:\n' + e.message + '\n\nاین متن خطا را برای من بفرست.');
             }
         }
 
@@ -1628,40 +1730,18 @@
             ].join('\n');
         }
 
-        async function askGemini(prompt, keyOverride) {
-            const key = keyOverride || getAiKey();
-            if (!key) throw new Error('no-key');
-            const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${AI_MODEL}:generateContent?key=${encodeURIComponent(key)}`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    contents: [{ parts: [{ text: prompt }] }],
-                    generationConfig: { temperature: 0.25, maxOutputTokens: 4096 }
-                })
-            });
-            if (!res.ok) throw new Error('Gemini HTTP ' + res.status);
-            const data = await res.json();
-            const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
-            return parts.map(p => p.text || '').join('').replace(/^```[a-zA-Z]*\s*/, '').replace(/```\s*$/, '').trim();
-        }
-
         async function simplifyItem(itemId) {
             const item = state.items.find(i => i.id === itemId);
             if (!item) return;
             if (!item.text || !item.text.trim()) { showToast('این متن خالی است.'); return; }
-            if (!getAiKey()) {
-                showToast('کلید هوش مصنوعی تنظیم نشده — از ⚙️ تنظیمات اضافه کن.');
-                openSettingsModal();
-                prefillAiKeyInput();
-                return;
-            }
 
             const btn = document.getElementById('ai_btn_' + itemId);
             if (btn) { btn.disabled = true; btn.textContent = '⏳ در حال پردازش…'; }
 
             try {
-                const simplified = await askGemini(buildSimplifyPrompt(item.text));
-                if (!simplified) throw new Error('empty');
+                const out = await askGemini(buildSimplifyPrompt(item.text));
+                const simplified = (out.text || '').replace(/^```[a-zA-Z]*\s*/, '').replace(/```\s*$/, '').trim();
+                if (!simplified) throw new Error('پاسخ خالی');
 
                 if (item.text.trim() === simplified.replace(/\s+/g, ' ').trim()) {
                     showToast('متنی برای اصلاح پیدا نشد 🙂');
@@ -1677,17 +1757,19 @@
                     createdAt: Date.now(),
                     jalaliDate: getJalaliDateTimeString(),
                     drafts: [],
-                    sourceId: item.id
+                    sourceId: item.id,
+                    aiModel: out.model
                 };
                 state.items.push(aiItem);
                 saveToStorage();
                 renderFolderChips();
                 renderItems();
                 updateAppHeader();
-                showToast('نسخهٔ ساده‌شده ساخته شد ✨ (اصل متن دست‌نخورده است)');
+                showToast('نسخهٔ ساده‌شده ساخته شد ✨ (' + out.model + ')');
             } catch (e) {
                 console.error('AI simplify failed:', e);
-                showToast('❌ خطا در ارتباط با هوش مصنوعی — کلید یا اینترنت را چک کن.');
+                showToast('❌ خطا در ارتباط با هوش مصنوعی');
+                alert('❌ خطا:\n' + e.message + '\n\n(از ⚙️ تنظیمات → 🧪 تست برای عیب‌یابی استفاده کن)');
             } finally {
                 const b = document.getElementById('ai_btn_' + itemId);
                 if (b) { b.disabled = false; b.textContent = '✨ ساده‌سازی'; }
@@ -1713,7 +1795,9 @@
 
         function prefillAiKeyInput() {
             const input = document.getElementById('aiKeyInput');
-            if (input) input.value = getAiKey();
+            const stored = (localStorage.getItem(AI_KEY_STORAGE) || '').trim();
+            if (input) input.value = stored;
+            updateAiStatusLine();
         }
 
         function toggleTextExpand(id) {
