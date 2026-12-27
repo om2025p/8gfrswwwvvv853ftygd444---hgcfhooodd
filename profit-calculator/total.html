@@ -1395,6 +1395,16 @@
                 const parts = raw.split('.');
                 return parts.length > 1 ? parts[0] + '.' + parts.slice(1).join('').slice(0, 4) : raw;
             };
+            const goalNumber = (v) => {
+                const raw = (v === undefined || v === null ? '' : String(v)).replace(/,/g, '').trim();
+                const n = parseFloat(raw);
+                return isNaN(n) ? 0 : n;
+            };
+            const goalRateText = (n) => {
+                if (!isFinite(n)) return '—';
+                const digits = Math.abs(n) >= 100 ? 0 : 2;
+                return String(Number(n.toFixed(digits)));
+            };
             const goalFormatAmount = (digits) => (digits === '' ? '' : digits.replace(/\B(?=(\d{3})+(?!\d))/g, ','));
             const escapeGoalText = (v) => String(v === undefined || v === null ? '' : v)
                 .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -1480,7 +1490,7 @@
                 if (daily !== null) {
                     annualPercent = daily * 365;
                 } else {
-                    const base = parseFloat(goalClean(tab.data.rate) || 0) || 0;
+                    const base = goalNumber(tab.data.rate);
                     annualPercent = tab.data.rateType === 'daily' ? base * 365 : base;
                 }
                 const freq = tab.data.compoundFrequency === 'custom'
@@ -1497,7 +1507,7 @@
                 let simpleSum = 0;
                 markedTabs.forEach((tab) => {
                     const annual = tabEffectiveAnnualRate(tab);
-                    const weight = Number(goalClean(tab.data.initialAmount)) || 0;
+                    const weight = goalNumber(tab.data.initialAmount);
                     weighted += annual * weight;
                     weightSum += weight;
                     simpleSum += annual;
@@ -1637,7 +1647,7 @@
 
                 if (goalRateInfo) {
                     const auto = autoGoalRate();
-                    const autoText = auto.tabs ? Number(auto.rate).toFixed(2) + '٪' : '—';
+                    const autoText = auto.tabs ? goalRateText(auto.rate) + '٪' : '—';
                     if (rateInfo.manual) {
                         goalRateInfo.textContent = 'نرخ دستی شما • نرخ تب‌ها: ' + autoText;
                     } else {
@@ -1646,7 +1656,11 @@
                             : 'هیچ تبی تیک نخورده — نرخ را دستی وارد کنید.';
                     }
                 }
-                if (goalRateInput) goalRateInput.placeholder = rateInfo.manual ? '' : (autoGoalRate().tabs ? Number(rateInfo.rate).toFixed(2) : 'خودکار');
+                if (goalRateInput) goalRateInput.placeholder = rateInfo.manual ? '' : (autoGoalRate().tabs ? goalRateText(rateInfo.rate) : 'خودکار');
+                const rateSane = isFinite(rateInfo.rate) && rateInfo.rate <= 1000;
+                if (goalRateInfo && !rateSane) {
+                    goalRateInfo.textContent = '⚠️ نرخ محاسبه‌شده غیرعادی است (' + goalRateText(rateInfo.rate) + '٪) — نرخ سالانه را دستی وارد کنید.';
+                }
 
                 if (!target) {
                     if (goalPill) goalPill.textContent = '—';
