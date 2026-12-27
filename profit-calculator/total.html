@@ -1298,11 +1298,6 @@
                 const n = parseFloat(raw);
                 return isNaN(n) ? 0 : n;
             };
-            const goalRateText = (n) => {
-                if (!isFinite(n)) return '—';
-                const digits = Math.abs(n) >= 100 ? 0 : 2;
-                return String(Number(n.toFixed(digits)));
-            };
             const goalFormatAmount = (digits) => (digits === '' ? '' : digits.replace(/\B(?=(\d{3})+(?!\d))/g, ','));
             const escapeGoalText = (v) => String(v === undefined || v === null ? '' : v)
                 .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -1379,65 +1374,6 @@
                 return (Number.isInteger(years) ? years : years.toFixed(1)) + ' سال دیگر';
             }
 
-            function tabEffectiveAnnualRate(tab) {
-                const manualDaily = getManualRate(tab.id);
-                const globalRaw = globalRateInput.value.trim();
-                const globalDaily = globalRaw === '' || isNaN(parseFloat(globalRaw)) ? null : parseFloat(globalRaw);
-                const daily = manualDaily !== null ? manualDaily : globalDaily;
-                let annualPercent;
-                if (daily !== null) {
-                    annualPercent = daily * 365;
-                } else {
-                    const base = goalNumber(tab.data.rate);
-                    annualPercent = tab.data.rateType === 'daily' ? base * 365 : base;
-                }
-                const freq = tab.data.compoundFrequency === 'custom'
-                    ? (parseInt(tab.data.customFrequency, 10) || 12)
-                    : (parseInt(tab.data.compoundFrequency, 10) || 365);
-                const effective = (Math.pow(1 + (annualPercent / 100) / freq, freq) - 1) * 100;
-                return isFinite(effective) ? effective : 0;
-            }
-
-            function autoGoalRate() {
-                if (!markedTabs.length) return { rate: 0, tabs: 0, weighted: false };
-                let weighted = 0;
-                let weightSum = 0;
-                let simpleSum = 0;
-                markedTabs.forEach((tab) => {
-                    const annual = tabEffectiveAnnualRate(tab);
-                    const weight = goalNumber(tab.data.initialAmount);
-                    weighted += annual * weight;
-                    weightSum += weight;
-                    simpleSum += annual;
-                });
-                const rate = weightSum > 0 ? weighted / weightSum : simpleSum / markedTabs.length;
-                return { rate: rate, tabs: markedTabs.length, weighted: weightSum > 0 };
-            }
-
-            function computeGoalSums(capital, annualRatePercent, years) {
-                const res = runCompoundingCalculation({
-                    initialAmount: String(capital),
-                    rate: String(annualRatePercent),
-                    rateType: 'annual',
-                    compoundFrequency: '1',
-                    customFrequency: '',
-                    monthlyDeposit: '',
-                    annualIncreaseMonthlyDeposit: '',
-                    biMonthlyDeposit: ''
-                }, years, {
-                    includeInitial: true,
-                    includeMonthly: false,
-                    includeAnnualIncrease: false,
-                    includeBimonthly: false,
-                    includeProfit: true,
-                    manualDailyRate: null
-                });
-                return {
-                    finalAmount: res.finalAmount,
-                    netProfit: res.finalAmount.minus(res.principal)
-                };
-            }
-
             function loadGoals() {
                 try {
                     const list = JSON.parse(localStorage.getItem('goals') || '[]');
@@ -1455,15 +1391,11 @@
                 const span = goalSpanFor(goal);
                 const capital = new Decimal(goalClean(goal.capital) || goalClean(goalCapitalInput.value) || 0);
                 const amount = new Decimal(goalClean(goal.amount) || 0);
-                if (!span) return { ok: false, finalText: '--', short: 'تاریخ گذشته' };
-                if (!capital.greaterThan(0)) return { ok: false, finalText: '--', short: 'بدون مبلغ فعلی' };
-                const sums = computeGoalSums(capital.toNumber(), autoGoalRate().rate, span.years);
-                const finalText = formatLargeNumber(sums.finalAmount);
-                if (!amount.greaterThan(0)) return { ok: false, finalText, short: 'بدون هدف' };
-                if (!amount.greaterThan(sums.finalAmount)) {
-                    return { ok: true, finalText, short: '✅ بیشتر از هدف' };
-                }
-                return { ok: false, finalText, short: '⛔ ' + formatLargeNumber(amount.minus(sums.finalAmount)) + ' کم' };
+                if (!span) return { ok: false, short: 'تاریخ گذشته' };
+                if (!capital.greaterThan(0)) return { ok: false, short: 'بدون پول امروز' };
+                if (!amount.greaterThan(0)) return { ok: false, short: 'بدون هدف' };
+                if (capital.toNumber() >= amount.toNumber()) return { ok: true, short: '✅ بیشتر از هدف' };
+                return { ok: false, short: '⛔ ' + formatLargeNumber(amount.minus(capital)) + ' کم' };
             }
 
             let pendingGoalDeleteTimer = null;
@@ -1517,8 +1449,7 @@
                     renderGoalList();
                     return;
                 }
-                const span = goalSpanFor(target);
-                if (!span) {
+                if (!goalSpanFor(target)) {
                     goalVerdictEl.innerHTML = '<div class="goal-status warn">تاریخ هدف باید بعد از امروز (' +
                         formatJalali(toJalali(new Date())) + ') باشد.</div>';
                     renderGoalList();
@@ -1534,21 +1465,15 @@
                     return;
                 }
 
-                const auto = autoGoalRate();
-                if (!isFinite(auto.rate) || auto.rate > 1000) {
-                    goalVerdictEl.innerHTML = '<div class="goal-status warn">⚠️ نرخ تب‌ها غیرعادی است (' +
-                        goalRateText(auto.rate) + '٪) — در تب‌ها نوع نرخ (روزانه/سالانه) را چک کنید.</div>';
-                    renderGoalList();
-                    return;
-                }
-
-                const sums = computeGoalSums(capital, auto.rate, span.years);
-                if (!goalAmount.greaterThan(sums.finalAmount)) {
-                    goalVerdictEl.innerHTML = '<div class="goal-status ok">✅ بیشتر از هدف می‌شود — ' +
-                        formatLargeNumber(sums.finalAmount.minus(goalAmount)) + ' بالاتر.</div>';
+                const capitalDecimal = new Decimal(capital);
+                if (capitalDecimal.toNumber() === goalAmount.toNumber()) {
+                    goalVerdictEl.innerHTML = '<div class="goal-status ok">✅ پول امروز دقیقاً برابر هدف است.</div>';
+                } else if (capitalDecimal.toNumber() > goalAmount.toNumber()) {
+                    goalVerdictEl.innerHTML = '<div class="goal-status ok">✅ پول امروز بیشتر از هدف است — ' +
+                        formatLargeNumber(capitalDecimal.minus(goalAmount)) + ' بیشتر.</div>';
                 } else {
-                    goalVerdictEl.innerHTML = '<div class="goal-status miss">⛔ کمتر از هدف می‌شود — ' +
-                        formatLargeNumber(goalAmount.minus(sums.finalAmount)) + ' کم.</div>';
+                    goalVerdictEl.innerHTML = '<div class="goal-status miss">⛔ پول امروز کمتر از هدف است — ' +
+                        formatLargeNumber(goalAmount.minus(capitalDecimal)) + ' کم.</div>';
                 }
                 renderGoalList();
             }
