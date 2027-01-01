@@ -652,6 +652,14 @@
             animation: pulse 2s infinite;
         }
 
+        .rest-submit-info {
+            font-size: 0.8rem;
+            font-weight: bold;
+            color: var(--success-color);
+            margin-top: 10px;
+            line-height: 1.7;
+        }
+
         .btn-ai-analysis {
             display: inline-flex;
             align-items: center;
@@ -1196,6 +1204,7 @@
     <div id="restTimer" class="rest-timer">
         <span class="icon">⏳</span> <span id="timerLabel">زمان استراحت تا تمرین بعدی:</span>
         <span id="countdown" class="timer-countdown">۰۰:۰۰:۰۰</span>
+        <div id="restSubmitInfo" class="rest-submit-info"></div>
         <button id="restTimerAiBtn" class="btn-ai-analysis" onclick="openAiCoachModal()">
             🤖 تحلیل نهایی تمرین توسط استاد
         </button>
@@ -1797,6 +1806,7 @@
             const type = typeEl ? typeEl.value : 'heavy';
             const draft = {
                 type: type,
+                savedAt: Date.now(),
                 sessionState: sessionState || {},
                 ratings: ratings || {},
                 nutrition: {
@@ -2742,36 +2752,80 @@
         return toPersianDigits(new Date().toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
     }
 
+    // استراحت باید دقیقاً ۴۸ ساعت از لحظهٔ ثبت تمرین باشد، نه از ۱۲ شبِ روز بعد.
+    const REST_PERIOD_MS = 48 * 60 * 60 * 1000;
+
+    // زمان ثبت تمرین: finishedAt برای رکوردهای جدید، id برای رکوردهای قدیمی.
+    function getRecordTime(record) {
+        if (!record) return null;
+        const candidates = [record.finishedAt, record.id];
+        for (const candidate of candidates) {
+            const value = typeof candidate === 'number' ? candidate : parseInt(candidate, 10);
+            if (Number.isFinite(value) && value > 0) return value;
+        }
+        return null;
+    }
+
     function getRestEndTime(lastWorkoutTime) {
-        const d = new Date(lastWorkoutTime);
-        const midnightStart = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, 0, 0, 0).getTime();
-        const restPeriod = 48 * 60 * 60 * 1000;
+        const startTime = typeof lastWorkoutTime === 'number' ? lastWorkoutTime : parseInt(lastWorkoutTime, 10);
+        if (!Number.isFinite(startTime) || startTime <= 0) {
+            return { restStartTime: 0, restEndTime: 0 };
+        }
         return {
-            midnightStart: midnightStart,
-            restEndTime: midnightStart + restPeriod
+            restStartTime: startTime,
+            restEndTime: startTime + REST_PERIOD_MS
         };
+    }
+
+    // پیش‌نویسی که قبل از ثبت آخرین تمرین ذخیره شده، بازماندهٔ همان جلسه است و نباید مانع شروع تمرین جدید شود.
+    function readFreshDraft(lastWorkoutTime) {
+        const draftStr = localStorage.getItem(STORAGE_KEYS.DRAFT);
+        if (!draftStr) return null;
+        try {
+            const draft = JSON.parse(draftStr);
+            if (!draft || !draft.sessionState) return null;
+            const savedAt = Number(draft.savedAt) || 0;
+            if (lastWorkoutTime && savedAt && savedAt < lastWorkoutTime) {
+                localStorage.removeItem(STORAGE_KEYS.DRAFT);
+                return null;
+            }
+            return draft;
+        } catch (e) {
+            localStorage.removeItem(STORAGE_KEYS.DRAFT);
+            return null;
+        }
     }
 
     function checkRestStatus() {
         const history = JSON.parse(localStorage.getItem(STORAGE_KEYS.HISTORY) || '[]');
-        if (history.length === 0) return true;
-
-        const lastWorkout = history[0];
-        const now = Date.now();
-        const { midnightStart, restEndTime } = getRestEndTime(lastWorkout.id);
-
-        const hasDraft = localStorage.getItem(STORAGE_KEYS.DRAFT);
-
-        if (now < restEndTime) {
-            showTimer(midnightStart, restEndTime);
-            return false;
-        } else {
+        if (history.length === 0) {
             hideTimer();
-            if (!hasDraft) {
-                applyProgression(lastWorkout);
-            }
             return true;
         }
+
+        const lastWorkout = history[0];
+        const lastWorkoutTime = getRecordTime(lastWorkout);
+        const now = Date.now();
+        const { restEndTime } = getRestEndTime(lastWorkoutTime);
+
+        if (now < restEndTime) {
+            showTimer(restEndTime, lastWorkout);
+            return false;
+        }
+
+        hideTimer();
+        if (!readFreshDraft(lastWorkoutTime)) {
+            applyProgression(lastWorkout);
+        }
+        return true;
+    }
+
+    // اگر صفحه باز مانده باشد یا مرورگر تایمرها را کند کرده باشد، وضعیت قفل را دوباره بررسی کن.
+    function refreshRestStateIfExpired() {
+        const history = JSON.parse(localStorage.getItem(STORAGE_KEYS.HISTORY) || '[]');
+        if (history.length === 0) return;
+        const { restEndTime } = getRestEndTime(getRecordTime(history[0]));
+        if (Date.now() >= restEndTime) checkRestStatus();
     }
 
     function applyProgression(lastWorkout) {
@@ -2798,20 +2852,28 @@
         }
     }
 
-    function showTimer(midnightStart, restEndTime) {
+    function showTimer(restEndTime, lastWorkout) {
         const timerDiv = document.getElementById('restTimer');
         const mainForm = document.getElementById('mainForm');
         const timerLabel = document.getElementById('timerLabel');
+        const submitInfo = document.getElementById('restSubmitInfo');
+
+        if (submitInfo) {
+            if (lastWorkout) {
+                const typeLabel = lastWorkout.type || '';
+                submitInfo.innerHTML = `✅ تمرین ${typeLabel} شما ثبت شد — 📅 ${lastWorkout.date || ''} ⏰ ${lastWorkout.time || ''}<br>استراحت ۴۸ ساعته از همین لحظه حساب می‌شود.`;
+            } else {
+                submitInfo.innerText = '';
+            }
+        }
+
         timerDiv.classList.add('active');
         mainForm.classList.add('blocked');
         clearInterval(restInterval);
 
         const tick = () => {
             const now = Date.now();
-            if (now < midnightStart) {
-                if (timerLabel) timerLabel.innerText = 'زمان استراحت (شروع شمارش معکوس ۴۸ ساعته از ۱۲ شب):';
-                updateTimerDisplay(48 * 60 * 60 * 1000);
-            } else if (now < restEndTime) {
+            if (now < restEndTime) {
                 if (timerLabel) timerLabel.innerText = 'زمان استراحت تا تمرین بعدی:';
                 updateTimerDisplay(restEndTime - now);
             } else {
@@ -2868,8 +2930,10 @@
             duration = Math.round((endTime - startTime) / 1000); // به ثانیه
         }
 
+        const submittedAt = Date.now();
         const record = {
-            id: Date.now(),
+            id: submittedAt,
+            finishedAt: submittedAt,
             date: getPersianDate(),
             time: getPersianTime(),
             durationSeconds: duration,
@@ -4031,9 +4095,9 @@ let filePath = localStorage.getItem(FILEPATH_KEY);
 
         const lastWorkout = history[0];
         const now = Date.now();
-        const { restEndTime } = getRestEndTime(lastWorkout.id);
+        const { restEndTime } = getRestEndTime(getRecordTime(lastWorkout));
 
-        // اگر ۴۸ ساعت از ۱۲ شب روز تمرین گذشته باشد و قبلاً برای این تمرین خاص اعلان نداده باشیم
+        // اگر ۴۸ ساعت از لحظهٔ ثبت تمرین گذشته باشد و قبلاً برای این تمرین خاص اعلان نداده باشیم
         const lastNotifiedId = localStorage.getItem('last_notified_workout_id');
 
         if (now >= restEndTime && lastNotifiedId !== lastWorkout.id.toString()) {
@@ -4992,6 +5056,9 @@ let filePath = localStorage.getItem(FILEPATH_KEY);
 
         renderHistory();
         checkRestStatus();
+        // بازگشت به تب یا صفحهٔ روشن‌مانده: قفل ۴۸ ساعته بدون رفرش برداشته می‌شود.
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) checkRestStatus(); });
+        if (!window.restWatchdog) window.restWatchdog = setInterval(refreshRestStateIfExpired, 30000);
         renderExerciseManager();
         document.getElementById('noteModal').addEventListener('click', (e) => { if (e.target === document.getElementById('noteModal')) closeNoteModal(); });
     };
