@@ -676,6 +676,23 @@
             display: block;
         }
 
+        .draft-resume-badge {
+            display: none;
+            background: #e3f2fd;
+            color: #1565c0;
+            border: 1px dashed #1565c0;
+            padding: 8px 14px;
+            border-radius: var(--border-radius);
+            margin-bottom: 12px;
+            font-size: 0.82rem;
+            font-weight: bold;
+            text-align: center;
+        }
+
+        .draft-resume-badge.active {
+            display: block;
+        }
+
         .btn-ai-analysis {
             display: inline-flex;
             align-items: center;
@@ -1228,6 +1245,7 @@
 
     <div id="tab-workout" class="tab-content active">
         <div id="restDoneBanner" class="rest-done-banner">✅ استراحت ۴۸ ساعته تمام شد — نوبت تمرین جدید است. فرم برای ثبت جلسهٔ تازه باز شده.</div>
+        <div id="draftResumeBadge" class="draft-resume-badge">📝 ادامهٔ جلسهٔ ذخیره‌شده — تیک‌ها و مقادیر قبلی حفظ شده‌اند.</div>
         <div id="mainForm">
             <details id="sec-type" class="card" open>
                 <summary>⚙️ تنظیمات تمرین</summary>
@@ -1842,10 +1860,26 @@
 
     function loadDraft() {
         const draftStr = localStorage.getItem(STORAGE_KEYS.DRAFT);
-        if (!draftStr) return false;
+        if (!draftStr) {
+            setDraftBadge(false);
+            return false;
+        }
         try {
             const draft = JSON.parse(draftStr);
-            if (!draft || !draft.sessionState) return false;
+            if (!draft || !draft.sessionState) {
+                setDraftBadge(false);
+                return false;
+            }
+
+            // پیش‌نویسی که قبل از آخرین ثبت تمرین ساخته شده، بازماندهٔ جلسهٔ قبل است
+            // و نباید تیک‌هایش روی جلسهٔ تازه بنشیند.
+            const history = JSON.parse(localStorage.getItem(STORAGE_KEYS.HISTORY) || '[]');
+            const lastWorkoutTime = history.length ? getRecordTime(history[0]) : null;
+            if (lastWorkoutTime && Number(draft.savedAt) <= lastWorkoutTime) {
+                localStorage.removeItem(STORAGE_KEYS.DRAFT);
+                setDraftBadge(false);
+                return false;
+            }
 
             document.getElementById('workoutType').value = draft.type || 'heavy';
             sessionState = draft.sessionState;
@@ -1861,10 +1895,31 @@
             if (notesEditor) notesEditor.setContent(draft.notes || '');
 
             initRatings();
+            setDraftBadge(hasDraftProgress(sessionState));
             return true;
         } catch (e) {
             console.error("Error loading draft:", e);
+            setDraftBadge(false);
             return false;
+        }
+    }
+
+    function hasDraftProgress(state) {
+        if (!state) return false;
+        if (state.warmup && state.warmup.done) return true;
+        return Object.keys(state).some(key => {
+            const item = state[key];
+            return item && Array.isArray(item.sets) && item.sets.some(s => s && s.done);
+        });
+    }
+
+    function setDraftBadge(show) {
+        const badge = document.getElementById('draftResumeBadge');
+        if (!badge) return;
+        if (show) {
+            badge.classList.add('active');
+        } else {
+            badge.classList.remove('active');
         }
     }
 
@@ -1905,6 +1960,7 @@
         listDiv.innerHTML = '';
 
         if (!isLoadingDraft) {
+            setDraftBadge(false);
             sessionState = { warmup: { done: false, name: "نرمش قبل از تمرین انجام شد ؟", time: null, rawTime: null, note: "" } };
             document.getElementById('nut-eggs').value = 0;
             document.getElementById('nut-soy').value = 0;
