@@ -1,4 +1,4 @@
-const CACHE_NAME = 'workout-app-v1';
+const CACHE_NAME = 'workout-app-v2';
 const ASSETS = [
   'index.html',
   'manifest.json',
@@ -11,11 +11,17 @@ const ASSETS = [
 ];
 
 // نصب سرویس ورکر و کش کردن فایل‌ها
+// cache: 'reload' تا نسخهٔ تازه از شبکه گرفته شود و کش قدیمی HTTP دوباره پر نشود
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(ASSETS);
-    })
+      return Promise.all(
+        ASSETS.map((url) => fetch(new Request(url, { cache: 'reload' })).then((res) => {
+          if (res && res.ok) return cache.put(url, res);
+          throw new Error('precache failed: ' + url);
+        }))
+      );
+    }).then(() => self.skipWaiting())
   );
 });
 
@@ -26,7 +32,7 @@ self.addEventListener('activate', (event) => {
       return Promise.all(
         keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
       );
-    })
+    }).then(() => self.clients.claim())
   );
 });
 
