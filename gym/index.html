@@ -660,6 +660,22 @@
             line-height: 1.7;
         }
 
+        .rest-done-banner {
+            display: none;
+            background: var(--success-color);
+            color: #fff;
+            padding: 12px 16px;
+            border-radius: var(--border-radius);
+            margin-bottom: 15px;
+            font-size: 0.9rem;
+            font-weight: bold;
+            text-align: center;
+        }
+
+        .rest-done-banner.active {
+            display: block;
+        }
+
         .btn-ai-analysis {
             display: inline-flex;
             align-items: center;
@@ -1211,6 +1227,7 @@
     </div>
 
     <div id="tab-workout" class="tab-content active">
+        <div id="restDoneBanner" class="rest-done-banner">✅ استراحت ۴۸ ساعته تمام شد — نوبت تمرین جدید است. فرم برای ثبت جلسهٔ تازه باز شده.</div>
         <div id="mainForm">
             <details id="sec-type" class="card" open>
                 <summary>⚙️ تنظیمات تمرین</summary>
@@ -2752,7 +2769,7 @@
         return toPersianDigits(new Date().toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
     }
 
-    // استراحت باید دقیقاً ۴۸ ساعت از لحظهٔ ثبت تمرین باشد، نه از ۱۲ شبِ روز بعد.
+    // استراحت ۴۸ ساعته از ۱۲ شبِ بعد از ثبت تمرین شمرده می‌شود (تصمیم کاربر).
     const REST_PERIOD_MS = 48 * 60 * 60 * 1000;
 
     // زمان ثبت تمرین: finishedAt برای رکوردهای جدید، id برای رکوردهای قدیمی.
@@ -2766,14 +2783,17 @@
         return null;
     }
 
+    // شروع استراحت = ۱۲ شبِ بعد از ثبت تمرین، پایان = همان لحظه + ۴۸ ساعت.
     function getRestEndTime(lastWorkoutTime) {
         const startTime = typeof lastWorkoutTime === 'number' ? lastWorkoutTime : parseInt(lastWorkoutTime, 10);
         if (!Number.isFinite(startTime) || startTime <= 0) {
             return { restStartTime: 0, restEndTime: 0 };
         }
+        const submitted = new Date(startTime);
+        const restStartTime = new Date(submitted.getFullYear(), submitted.getMonth(), submitted.getDate() + 1, 0, 0, 0, 0).getTime();
         return {
-            restStartTime: startTime,
-            restEndTime: startTime + REST_PERIOD_MS
+            restStartTime: restStartTime,
+            restEndTime: restStartTime + REST_PERIOD_MS
         };
     }
 
@@ -2800,24 +2820,37 @@
         const history = JSON.parse(localStorage.getItem(STORAGE_KEYS.HISTORY) || '[]');
         if (history.length === 0) {
             hideTimer();
+            setRestDoneBanner(false);
             return true;
         }
 
         const lastWorkout = history[0];
         const lastWorkoutTime = getRecordTime(lastWorkout);
         const now = Date.now();
-        const { restEndTime } = getRestEndTime(lastWorkoutTime);
+        const { restStartTime, restEndTime } = getRestEndTime(lastWorkoutTime);
 
         if (now < restEndTime) {
-            showTimer(restEndTime, lastWorkout);
+            setRestDoneBanner(false);
+            showTimer(restStartTime, restEndTime, lastWorkout);
             return false;
         }
 
         hideTimer();
+        setRestDoneBanner(true);
         if (!readFreshDraft(lastWorkoutTime)) {
             applyProgression(lastWorkout);
         }
         return true;
+    }
+
+    function setRestDoneBanner(show) {
+        const banner = document.getElementById('restDoneBanner');
+        if (!banner) return;
+        if (show) {
+            banner.classList.add('active');
+        } else {
+            banner.classList.remove('active');
+        }
     }
 
     // اگر صفحه باز مانده باشد یا مرورگر تایمرها را کند کرده باشد، وضعیت قفل را دوباره بررسی کن.
@@ -2852,7 +2885,7 @@
         }
     }
 
-    function showTimer(restEndTime, lastWorkout) {
+    function showTimer(restStartTime, restEndTime, lastWorkout) {
         const timerDiv = document.getElementById('restTimer');
         const mainForm = document.getElementById('mainForm');
         const timerLabel = document.getElementById('timerLabel');
@@ -2861,7 +2894,10 @@
         if (submitInfo) {
             if (lastWorkout) {
                 const typeLabel = lastWorkout.type || '';
-                submitInfo.innerHTML = `✅ تمرین ${typeLabel} شما ثبت شد — 📅 ${lastWorkout.date || ''} ⏰ ${lastWorkout.time || ''}<br>استراحت ۴۸ ساعته از همین لحظه حساب می‌شود.`;
+                const startLabel = restStartTime
+                    ? new Intl.DateTimeFormat('fa-IR', { dateStyle: 'full' }).format(new Date(restStartTime))
+                    : '';
+                submitInfo.innerHTML = `✅ تمرین ${typeLabel} شما ثبت شد — 📅 ${lastWorkout.date || ''} ⏰ ${lastWorkout.time || ''}<br>۴۸ ساعت از ۱۲ شبِ ${startLabel} حساب می‌شود.`;
             } else {
                 submitInfo.innerText = '';
             }
@@ -2874,7 +2910,11 @@
         const tick = () => {
             const now = Date.now();
             if (now < restEndTime) {
-                if (timerLabel) timerLabel.innerText = 'زمان استراحت تا تمرین بعدی:';
+                if (timerLabel) {
+                    timerLabel.innerText = now < restStartTime
+                        ? 'زمان باقی‌مانده تا پایان استراحت (۴۸ ساعت از ۱۲ شبِ بعد از تمرین):'
+                        : 'زمان استراحت تا تمرین بعدی:';
+                }
                 updateTimerDisplay(restEndTime - now);
             } else {
                 clearInterval(restInterval);
